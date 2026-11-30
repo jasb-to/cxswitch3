@@ -5,7 +5,7 @@ import { generateSignal, getMarketSnapshot, shouldHold, setHysteresis, getStochH
 import type { Signal } from "@/lib/strategy";
 import { get4HEmaDiagnostic } from "@/lib/ema-diagnostic";
 import { CXSWITCH_VERSION } from "@/lib/version";
-import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, updateSignalHistoryStatus, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getCooldowns, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
+import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getCooldowns, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
 import { sendAlert, sendManagementAlert } from "@/lib/telegram";
 import { narratePairState, runJarvis, reviewFiredSignal } from "@/lib/jarvis";
 
@@ -178,7 +178,7 @@ async function observeAlertManagement(active:any[],marketData:any[],alerts:any[]
       const exitStatus=hold.reason==="tp_hit"?"TP_HIT":hold.reason==="sl_hit"?"SL_HIT":hold.reason==="expired_ttl"||hold.reason==="missed_entry"?"EXPIRED":"FAILED";
       const exitPrice=Number(hold.exitPrice??price);
       if(exitPrice!==price)throw new Error(`Exit audit mismatch for ${alert.pair}: shouldHold=${exitPrice} Kraken=${price}`);
-      await updateSignalHistoryStatus(alert.id,exitStatus,hold.reason,exitPrice);
+      await archiveClosedSignalHistory(alert.id,exitStatus,hold.reason,exitPrice);
       console.log(`[EXIT AUDIT] pair=${alert.pair} direction=${alert.direction} reason=${hold.reason} shouldHoldPrice=${exitPrice} historyExitPrice=${exitPrice} source=KrakenTicker`);
       const activeIndex=active.findIndex((item:any)=>item.id===alert.id);
       if(activeIndex>=0)active.splice(activeIndex,1);
@@ -217,14 +217,14 @@ async function reconcileAlertOutcomes(initialActive:any[], marketData:any[], ale
     const tp1IsSeparate=Number.isFinite(tp1)&&tp1>0&&Number.isFinite(tp2)&&tp2>0&&Math.abs(tp1-tp2)>Math.max(Math.abs(tp2)*1e-8,1e-10);
     const tp1Hit=tp1IsSeparate&&!alert.tp1HitAt&&(alert.direction==="LONG"?price>=tp1:price<=tp1);
     if(stopHit){
-      await updateSignalHistoryStatus(alert.id,"SL_HIT","sl_hit",price);
+      await archiveClosedSignalHistory(alert.id,"SL_HIT","sl_hit",price);
       active=active.filter((item:any)=>item.id!==alert.id);
       alerts.push({pair:alert.pair,direction:alert.direction,status:"sl_hit",price,level:stop});
       const exitKey=`management:${alert.id}:exit:hard_stop`;
       if(await claimTelegramAlert(exitKey))await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind:"STOP_HIT",price,stop,reason:"sl_hit"});
       console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — SL_HIT @ ${price} (SL ${stop})`);
     }else if(targetHit){
-      await updateSignalHistoryStatus(alert.id,"TP_HIT","tp_hit",price);
+      await archiveClosedSignalHistory(alert.id,"TP_HIT","tp_hit",price);
       active=active.filter((item:any)=>item.id!==alert.id);
       alerts.push({pair:alert.pair,direction:alert.direction,status:"tp_hit",price,level:tp2});
       const exitKey=`management:${alert.id}:exit:hard_target`;
@@ -303,7 +303,7 @@ export async function GET(request:Request){
  const retiredPaid=active.filter(x=>x.pair==="PAID");
  if(retiredPaid.length){
    for(const trade of retiredPaid){
-     await updateSignalHistoryStatus(trade.id,"EXPIRED","manual_symbol_reset",undefined);
+     await archiveClosedSignalHistory(trade.id,"EXPIRED","manual_symbol_reset",undefined);
    }
    active=active.filter(x=>x.pair!=="PAID");
    console.log(`[STATE] Retired PAID legacy positions=${retiredPaid.length}; removal queued for reconciliation commit`);
