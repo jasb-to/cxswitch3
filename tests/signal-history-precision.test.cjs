@@ -1,0 +1,52 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+const state = read("lib/state.ts");
+const strategy = read("lib/strategy.ts");
+const cron = read("app/api/cron/route.ts");
+const telegram = read("lib/telegram.ts");
+const migration = read("supabase/migrations/20261130232135_create_signal_history_log.sql");
+
+test("priceRound uses the requested price-aware precision boundaries", () => {
+  const match = strategy.match(/export function priceRound\(price:number\):number \{([\s\S]*?)\n\}/);
+  assert.ok(match, "priceRound must be exported");
+  const priceRound = new Function("price", match[1]);
+  assert.equal(priceRound(1000.129), 1000.13, ">1000 uses 2 decimals");
+  assert.equal(priceRound(100.12345), 100.123, ">1 uses 3 decimals");
+  assert.equal(priceRound(0.123456), 0.1235, ">0.1 uses 4 decimals");
+  assert.equal(priceRound(0.01234567), 0.012346, "<=0.1 uses 6 decimals");
+});
+
+test("Signal keeps raw entry, stop and targets; Telegram formats display prices", () => {
+  assert.match(strategy, /entry:price,stop:stop,tp1:tp1Target,tp2:target/);
+  assert.match(telegram, /if\(n>1000\)return n\.toFixed\(2\)/);
+  assert.match(telegram, /if\(n>1\)return n\.toFixed\(3\)/);
+  assert.match(telegram, /if\(n>0\.1\)return n\.toFixed\(4\)/);
+  assert.match(telegram, /return n\.toFixed\(6\)/);
+});
+
+test("signal history is stored permanently in paginated Supabase rows without a 50-record cap", () => {
+  assert.doesNotMatch(state, /SIGNAL_HISTORY_MAX/);
+  assert.doesNotMatch(state, /history\.slice\(-/);
+  assert.match(state, /from\("signal_history_log"\)/);
+  assert.match(state, /\.range\(from,from\+SIGNAL_HISTORY_PAGE_SIZE-1\)/);
+  assert.match(state, /\.upsert\(rows, \{ onConflict: "id" \}\)/);
+  assert.match(state, /Upsert only\. Never delete or truncate rows/);
+  assert.match(state, /regime:signal\.context\?\.regime/);
+  assert.match(migration, /create table if not exists public\.signal_history_log/);
+  assert.match(migration, /enable row level security/);
+  assert.match(migration, /on conflict \(id\) do nothing/);
+});
+
+test("shouldHold returns the exact input price on an exit and cron persists that same Kraken price and reason", () => {
+  assert.match(strategy, /export interface HoldResult[\s\S]*?exitPrice\?:number/);
+  assert.match(strategy, /if\(!v\.valid\)return\{shouldHold:false,reason:v\.reason,[\s\S]*?exitPrice:p\}/);
+  assert.match(cron, /const price=Number\(market\?\.currentPrice\)/);
+  assert.match(cron, /const exitPrice=Number\(hold\.exitPrice\?\?price\)/);
+  assert.match(cron, /if\(exitPrice!==price\)throw new Error/);
+  assert.match(cron, /updateSignalHistoryStatus\(alert\.id,exitStatus,hold\.reason,exitPrice\)/);
+  assert.match(cron, /reason=\$\{hold\.reason\} shouldHoldPrice=\$\{exitPrice\} historyExitPrice=\$\{exitPrice\} source=KrakenTicker/);
+});
