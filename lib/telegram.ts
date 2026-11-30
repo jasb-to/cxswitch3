@@ -176,7 +176,7 @@ export async function sendJarvisOpportunity(update:{
 export async function sendManagementAlert(update:{
   pair:string;
   direction:"LONG"|"SHORT";
-  kind:"TRAIL"|"TRAIL_EXIT"|"RSI_EXTREME"|"1D_REVERSAL"|"4H_REVERSAL"|"4H_MOMENTUM_MISALIGNED"|"STOCH_EXTREME_OPPOSITE"|"STOP_HIT"|"TARGET_HIT"|"EXPIRED";
+  kind:"TRAIL"|"TRAIL_EXIT"|"RSI_EXTREME"|"1D_REVERSAL"|"4H_REVERSAL"|"4H_MOMENTUM_MISALIGNED"|"STOCH_EXTREME_OPPOSITE"|"STOP_HIT"|"TARGET_HIT"|"PARTIAL_TARGET_HIT"|"EXPIRED";
   reason?:string;
   stop?:number;
   price?:number;
@@ -198,8 +198,10 @@ export async function sendManagementAlert(update:{
     text=`🛑 EXIT — ${update.pair} ${update.direction} closed at ${formatPrice(update.price)} (StochRSI Opposite Extreme)`;
   }else if(update.kind==="EXPIRED"){
     text=`⌛ EXPIRED — ${update.pair} ${update.direction} signal expired or price moved beyond the V28 entry window.`;
+  }else if(update.kind==="PARTIAL_TARGET_HIT"){
+    text=`💰 TP1 HIT — ${update.pair} ${update.direction} reached the 3% target at ${formatPrice(update.price)}. CLOSE 50% OF THE POSITION NOW; keep the remaining 50% open for the original TP2. The existing stop remains unchanged. This is a manual action — CX Switch does not execute exchange orders.`;
   }else if(update.kind==="TARGET_HIT"){
-    text=`🎯 TARGET HIT — ${update.pair} ${update.direction} reached ${formatPrice(update.price)}. Trade closed.`;
+    text=`🎯 TP2 HIT — ${update.pair} ${update.direction} reached ${formatPrice(update.price)}. Close the remaining position.`;
   }else if(update.kind==="TRAIL"){
     text=`CX — ${update.pair} ${update.direction}. Trail stop raised to ${formatPrice(update.stop)}.`;
   }else if(update.kind==="TRAIL_EXIT"){
