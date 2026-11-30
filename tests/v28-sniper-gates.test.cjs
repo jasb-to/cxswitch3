@@ -116,7 +116,7 @@ test("dashboard keeps macro, fast direction and management momentum separately v
   assert.match(dashboard, /PRICE \{m\?\.dailyFastPriceAboveEma5/);
   assert.match(dashboard, /EMA5 SLOPE/);
   assert.match(dashboard, /4H EMA5\/13 MOMENTUM/);
-  assert.match(dashboard, /WEAK \(HOLD\)/);
-  assert.doesNotMatch(dashboard, /WEAK \(EXIT\)/);
+  assert.match(dashboard, /fourHSpreadPct>=0\.5\?"STRONG":fourHSpreadPct>=0\.1\?"MEDIUM":"WEAK"/);
+  assert.match(dashboard, /fourHAlignment=macroSide&&fourHSide\?\(macroSide===fourHSide\?"ALIGNED":"OPPOSING"\):"WAITING"/);
   assert.match(dashboard, /HARD CAP/);
 });

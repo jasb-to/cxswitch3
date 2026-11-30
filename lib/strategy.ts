@@ -34,6 +34,11 @@ export interface SignalResult {
   breakoutRecord?: BreakoutRecord;
 }
 
+export function priceRound(price:number):number {
+ const decimals=price>1000?2:price>1?3:price>0.1?4:6;
+ return Number(price.toFixed(decimals));
+}
+
 export const CURRENT_SIGNAL_VERSION = 28;
 const MIN_RR = 1.5;
 const MAX_LEVERAGE = 15;
@@ -579,15 +584,15 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  if(!Number.isFinite(actualRr)||actualRisk<=0||actualReward<=0){
   return{debug:["[SIGNAL BLOCKED] Invalid protected trade risk/reward"]};
  }
- if(stopClamped)debug.push("[STOP] Clamped to 15x liquidation buffer: "+stop.toFixed(2)+" (was "+originalStop.toFixed(2)+")");
+ if(stopClamped)debug.push("[STOP] Clamped to 15x liquidation buffer: "+priceRound(stop)+" (was "+priceRound(originalStop)+")");
  debug.push("[RR] Original V28 R:R="+originalRr.toFixed(2)+" | Protected trade R:R="+actualRr.toFixed(2));
  const size=regime.sizeMultiplier===0.5?0.5:1;
  // TP1 takes 50% off at a 3% favourable underlying-price move. TP2 retains
  // the existing V28 ATR/swing target without changing its calculation.
  const tp1Target=signalDirection==="LONG"?price*1.03:price*0.97;
- const signal:Signal={id:pair+"_"+finalType+"_"+now,pair,direction:signalDirection!,type:finalType,signalClass:"TREND",sizeMultiplier:size,entry:Math.round(price*100)/100,stop:Math.round(stop*100)/100,tp1:Math.round(tp1Target*1e8)/1e8,tp2:Math.round(target*100)/100,rr:Math.round(actualRr*100)/100,adx:Math.round(av*10)/10,rsi:Math.round(rv*10)/10,stochK:st.k,stochD:st.d,expectedMove:Math.round(Math.abs(target-price)/price*1000)/10,reason:signalDirection+" "+finalType+" | "+(finalType==="ENTRY_1"?"Fast daily EMA5/13 + price vs EMA5 + EMA5 slope, with 4H Stoch extreme":"Daily macro EMA8/21 direction")+" + V28 trigger | "+regime.state,timestamp:now,version:CURRENT_SIGNAL_VERSION,context:{regime:regime.state,trendlinePrice:signalTl.price,momentumAligned,fourHDirection,dailyDirection:macro.direction,entry1Direction:fast.direction}};
+ const signal:Signal={id:pair+"_"+finalType+"_"+now,pair,direction:signalDirection!,type:finalType,signalClass:"TREND",sizeMultiplier:size,entry:price,stop:stop,tp1:tp1Target,tp2:target,rr:Math.round(actualRr*100)/100,adx:Math.round(av*10)/10,rsi:Math.round(rv*10)/10,stochK:st.k,stochD:st.d,expectedMove:Math.round(Math.abs(target-price)/price*1000)/10,reason:signalDirection+" "+finalType+" | "+(finalType==="ENTRY_1"?"Fast daily EMA5/13 + price vs EMA5 + EMA5 slope, with 4H Stoch extreme":"Daily macro EMA8/21 direction")+" + V28 trigger | "+regime.state,timestamp:now,version:CURRENT_SIGNAL_VERSION,context:{regime:regime.state,trendlinePrice:signalTl.price,momentumAligned,fourHDirection,dailyDirection:macro.direction,entry1Direction:fast.direction}};
  signal.context!.closed4hTimestamp=candleTimestamp;
- debug.push("[STOP] "+signal.stop+" | V28 swing/ATR stop");debug.push("[TARGET] TP1 "+signal.tp1+" | 3% favourable move (50% partial) · TP2 "+signal.tp2+" | existing V28 ATR/swing target");debug.push("[SIGNAL] "+signal.direction+" "+signal.type+" entry="+signal.entry+" SL="+signal.stop+" TP="+signal.tp1+" RR="+signal.rr);
+ debug.push("[STOP] "+priceRound(signal.stop)+" | V28 swing/ATR stop");debug.push("[TARGET] TP1 "+priceRound(signal.tp1)+" | 3% favourable move (50% partial) · TP2 "+priceRound(signal.tp2)+" | existing V28 ATR/swing target");debug.push("[SIGNAL] "+signal.direction+" "+signal.type+" entry="+priceRound(signal.entry)+" SL="+priceRound(signal.stop)+" TP="+priceRound(signal.tp1)+" RR="+signal.rr);
  return{signal,market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};
 }
 
@@ -620,7 +625,7 @@ export function isSignalStillValid(signal:Signal,p:number,now:number=Date.now())
 export function filterExpiredSignals(signals:Signal[],prices:Record<string,number>,now?:number){const active:Signal[]=[],exited:{signal:Signal;reason:string}[]=[];for(const s of signals){const p=prices[s.pair];if(p===undefined){active.push(s);continue}const v=isSignalStillValid(s,p,now);if(v.valid)active.push(s);else exited.push({signal:s,reason:v.reason});}return{active,exited};}
 export type TradeStatus="ACTIVE"|"TP_HIT"|"SL_HIT"|"EXPIRED";
 export function checkTradeStatus(s:Signal,p:number,now=Date.now()):TradeStatus{const v=isSignalStillValid(s,p,now);if(v.reason==="expired_ttl")return"EXPIRED";if(v.reason==="sl_hit")return"SL_HIT";if(v.reason==="tp_hit")return"TP_HIT";return"ACTIVE";}
-export interface HoldResult{shouldHold:boolean;reason:string;managementState:"STAY"|"EXIT";recommendation:"STAY IN TRADE"|"EXIT TRADE";newStop?:number;fourHDirection:Direction|null;momentumAligned:boolean|null;profitable:boolean|null}
+export interface HoldResult{shouldHold:boolean;reason:string;managementState:"STAY"|"EXIT";recommendation:"STAY IN TRADE"|"EXIT TRADE";newStop?:number;exitPrice?:number;fourHDirection:Direction|null;momentumAligned:boolean|null;profitable:boolean|null}
 export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExitAlertAt?:number):HoldResult{
   // Fresh positions get two complete 4H candles to develop before the
   // losing-trade EMA5/13 momentum exit is enforced. Price-based SL/TP checks
@@ -635,7 +640,7 @@ export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExit
   const momentumAligned=fourHDirection===null?null:fourHDirection===s.direction;
   const profitable=s.direction==="LONG"?p>s.entry:p<s.entry, state={fourHDirection,momentumAligned,profitable};
   const v=isSignalStillValid(s,p,now);
-  if(!v.valid)return{shouldHold:false,reason:v.reason,managementState:"EXIT",recommendation:"EXIT TRADE",...state};
+  if(!v.valid)return{shouldHold:false,reason:v.reason,managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
 
   // Daily reversal is determined only by the slower EMA8/21 macro trend.
   const dailyTrend=trend1DMacro(aggregateTo1D(bars));
@@ -644,12 +649,12 @@ export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExit
   // Do not let 4H EMA5/13 misalignment close a fresh, unprofitable position
   // during its first eight hours. Stop loss and take profit remain authoritative.
   if(momentumAligned===false&&!profitable&&!inGracePeriod)
-    return{shouldHold:false,reason:"4h_ema5_13_misaligned_unprofitable_exit",managementState:"EXIT",recommendation:"EXIT TRADE",...state};
+    return{shouldHold:false,reason:"4h_ema5_13_misaligned_unprofitable_exit",managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
   if(momentumAligned===false&&profitable)
     return{shouldHold:true,reason:"4h_ema5_13_misaligned_profitable_hold",managementState:"STAY",recommendation:"STAY IN TRADE",...state};
 
   if(dailyReversed&&!profitable)
-    return{shouldHold:false,reason:"daily_ema8_21_reversed_unprofitable",managementState:"EXIT",recommendation:"EXIT TRADE",...state};
+    return{shouldHold:false,reason:"daily_ema8_21_reversed_unprofitable",managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
 
   const st=stochRsi(closes),opposite=s.direction==="LONG"?st.k>80:st.k<20;
   // Oversold Stoch during a SHORT downtrend (or overbought Stoch during a LONG
@@ -659,7 +664,7 @@ export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExit
   // is the requested confirmation, including during fast impulsive moves.
   const strongTrendAligned=dailyTrend.direction===s.direction&&momentumAligned===true;
   if(opposite&&!strongTrendAligned)
-    return{shouldHold:false,reason:"stoch_extreme_opposite_exit",managementState:"EXIT",recommendation:"EXIT TRADE",...state};
+    return{shouldHold:false,reason:"stoch_extreme_opposite_exit",managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
   if(opposite&&strongTrendAligned)
     return{shouldHold:true,reason:"stoch_extreme_held_strong_trend",managementState:"STAY",recommendation:"STAY IN TRADE",...state};
   return{shouldHold:true,reason:"4h_momentum_and_daily_macro_valid",managementState:"STAY",recommendation:"STAY IN TRADE",...state};
