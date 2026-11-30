@@ -50,26 +50,8 @@ function getSignalHistoryClient(): any {
   signalHistoryClient = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   return signalHistoryClient;
 }
-const SIGNAL_HISTORY_PAGE_SIZE = 1000;
-const SIGNAL_HISTORY_WRITE_BATCH = 250;
 const SIGNAL_HISTORY_MAX = 50;
 const HISTORY_CACHE_MIGRATED_KEY = "cxswitch:signal_history_cache_v1";
-function signalHistoryRow(entry: SignalHistoryEntry) {
-  return {
-    id: entry.id, pair: entry.pair, signal_timestamp: entry.timestamp,
-    status: entry.status, regime: entry.regime ?? (entry as any).context?.regime ?? null,
-    record: entry, updated_at: new Date().toISOString(),
-  };
-}
-async function persistSignalHistoryEntries(entries: SignalHistoryEntry[]): Promise<void> {
-  if (!entries.length) return;
-  const client = getSignalHistoryClient();
-  for (let i = 0; i < entries.length; i += SIGNAL_HISTORY_WRITE_BATCH) {
-    const rows = entries.slice(i, i + SIGNAL_HISTORY_WRITE_BATCH).map(signalHistoryRow);
-    const { error } = await client.from("signal_history_log").upsert(rows, { onConflict: "id" });
-    if (error) throw new Error(`Permanent signal history write failed: ${error.message}`);
-  }
-}
 async function getSignalHistoryEntry(id: string): Promise<SignalHistoryEntry | undefined> {
   const { data, error } = await getSignalHistoryClient().from("signal_history_log")
     .select("record").eq("id", id).maybeSingle();
