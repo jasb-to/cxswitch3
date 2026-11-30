@@ -22,7 +22,7 @@ test("closed trades are durably upserted before removal from KV and retries are 
   const evict = archive.indexOf("await setSignalHistory(history.filter");
   assert.ok(upsert >= 0 && evict > upsert, "archive SQL must confirm before hot-cache eviction");
   assert.ok(archive.includes("already archived; treating retry as successful"));
-  assert.ok(archive.includes('["TP_HIT","SL_HIT","EXPIRED","FAILED"]'));
+  assert.ok(state.includes('new Set<HistoryStatus>(["TP_HIT","SL_HIT","EXPIRED","FAILED"])'));
   assert.ok(archive.includes("pnl:tradePnlPct(entry)"));
   assert.ok(archive.includes("regime:entry.regime"));
 });
