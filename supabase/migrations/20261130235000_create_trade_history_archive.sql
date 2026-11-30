@@ -5,6 +5,7 @@ create table if not exists public.trade_history (
   type text not null,
   entry numeric,
   stop numeric,
+  initial_stop numeric,
   tp1 numeric,
   tp2 numeric,
   status text not null,
@@ -33,12 +34,13 @@ create index if not exists trade_history_regime_timestamp_idx
 -- Backfill terminal records from the previous permanent history table.
 -- The id primary key makes this safe to rerun.
 insert into public.trade_history
-  (id, pair, direction, type, entry, stop, tp1, tp2, status, reason,
+  (id, pair, direction, type, entry, stop, initial_stop, tp1, tp2, status, reason,
    signal_timestamp, exit_price, pnl, regime, record)
 select
   id, pair, record->>'direction', record->>'type',
   nullif(record->>'entry','')::numeric,
   nullif(record->>'stop','')::numeric,
+  coalesce(nullif(record->>'initialStop','')::numeric, nullif(record->>'stop','')::numeric),
   nullif(record->>'tp1','')::numeric,
   nullif(record->>'tp2','')::numeric,
   status, coalesce(record->>'exitReason', record->>'reason'),
