@@ -18,6 +18,9 @@ create table if not exists public.trade_history (
   created_at timestamptz not null default now()
 );
 
+alter table public.trade_history add column if not exists initial_stop numeric;
+comment on column public.trade_history.pnl is 'Directional underlying-price move in percent; not leveraged account P&L.';
+
 alter table public.trade_history enable row level security;
 revoke all on table public.trade_history from public, anon, authenticated;
 grant select, insert, update, delete on public.trade_history to service_role;
