@@ -426,7 +426,12 @@ export async function archiveClosedSignalHistory(id:string,status:HistoryStatus,
     if(exitPrice!==undefined&&(!Number.isFinite(exitPrice)||exitPrice<=0))throw new Error(`Invalid exit price for archived trade ${id}`);
     const history=await getSignalHistory();
     let entry=history.find(item=>item.id===id);
-    if(!entry)entry=await getSignalHistoryEntry(id);
+    if(!entry){
+      const {data:alreadyArchived,error:archiveLookupError}=await getSignalHistoryClient().from("trade_history").select("id").eq("id",id).maybeSingle();
+      if(archiveLookupError)throw new Error(`Trade archive idempotency lookup failed for ${id}: ${archiveLookupError.message}`);
+      if(alreadyArchived){console.log(`[TRADE ARCHIVE] ${id} already archived; treating retry as successful`);return;}
+      entry=await getSignalHistoryEntry(id);
+    }
     if(!entry)throw new Error(`Cannot archive trade ${id}: signal history record not found`);
     entry={...entry,status,exitReason:reason,...(exitPrice===undefined?{}:{exitPrice}),exitTimestamp:Date.now()};
     const row={
