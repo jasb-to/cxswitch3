@@ -320,7 +320,10 @@ export async function getSignalHistory():Promise<SignalHistoryEntry[]>{
   return recent.slice(-SIGNAL_HISTORY_MAX);
 }
 export async function setSignalHistory(history:SignalHistoryEntry[]):Promise<void>{
-  const bounded=history.slice(-SIGNAL_HISTORY_MAX);
+  const active=history.filter(entry=>entry.status==="ACTIVE").sort((a,b)=>b.timestamp-a.timestamp);
+  const closed=history.filter(entry=>entry.status!=="ACTIVE").sort((a,b)=>b.timestamp-a.timestamp);
+  const bounded=[...active.slice(0,SIGNAL_HISTORY_MAX),...closed.slice(0,Math.max(0,SIGNAL_HISTORY_MAX-active.length))]
+    .sort((a,b)=>a.timestamp-b.timestamp);
   const result=await redis.set(SIGNAL_HISTORY_KEY,bounded);
   if(result!=="OK")throw new Error("Recent signal history KV write failed");
   await redis.set(HISTORY_CACHE_MIGRATED_KEY,true);
@@ -413,19 +416,19 @@ function tradePnlPct(entry:SignalHistoryEntry):number|null{
   const move=(Number(entry.exitPrice)-entry.entry)/entry.entry*100;
   return entry.direction==="LONG"?move:-move;
 }
-export async function archiveClosedSignalHistory(id:string,status:HistoryStatus,reason:string,exitPrice:number):Promise<void>{
+export async function archiveClosedSignalHistory(id:string,status:HistoryStatus,reason:string,exitPrice?:number):Promise<void>{
   return runSignalHistoryMutation(async()=>{
     if(!ARCHIVED_TRADE_STATUSES.has(status))throw new Error(`Cannot archive non-terminal trade status ${status}`);
-    if(!Number.isFinite(exitPrice)||exitPrice<=0)throw new Error(`Invalid exit price for archived trade ${id}`);
+    if(exitPrice!==undefined&&(!Number.isFinite(exitPrice)||exitPrice<=0))throw new Error(`Invalid exit price for archived trade ${id}`);
     const history=await getSignalHistory();
     let entry=history.find(item=>item.id===id);
     if(!entry)entry=await getSignalHistoryEntry(id);
     if(!entry)throw new Error(`Cannot archive trade ${id}: signal history record not found`);
-    entry={...entry,status,exitReason:reason,exitPrice,exitTimestamp:Date.now()};
+    entry={...entry,status,exitReason:reason,...(exitPrice===undefined?{}:{exitPrice}),exitTimestamp:Date.now()};
     const row={
       id:entry.id,pair:entry.pair,direction:entry.direction,type:entry.type,
       entry:entry.entry,stop:entry.stop,tp1:entry.tp1??null,tp2:entry.tp2??entry.target??null,
-      status,reason,signal_timestamp:entry.timestamp,exit_price:exitPrice,
+      status,reason,signal_timestamp:entry.timestamp,exit_price:exitPrice??null,
       pnl:tradePnlPct(entry),regime:entry.regime??entry.context?.regime??null,record:entry,
     };
     const {error}=await getSignalHistoryClient().from("trade_history").upsert(row,{onConflict:"id"});
@@ -439,7 +442,6 @@ export async function archiveClosedSignalHistory(id:string,status:HistoryStatus,
 }
 export async function updateSignalHistoryStatus(id:string,status:HistoryStatus,exitReason?:string,exitPrice?:number):Promise<void>{
   if(ARCHIVED_TRADE_STATUSES.has(status)){
-    if(exitPrice===undefined)throw new Error(`Closed trade ${id} requires an exit price before archival`);
     return archiveClosedSignalHistory(id,status,exitReason??status,exitPrice);
   }
   return runSignalHistoryMutation(async()=>{
