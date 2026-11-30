@@ -53,6 +53,6 @@ test("shouldHold returns the exact input price on an exit and cron persists that
   assert.match(cron, /const price=Number\(market\?\.currentPrice\)/);
   assert.match(cron, /const exitPrice=Number\(hold\.exitPrice\?\?price\)/);
   assert.match(cron, /if\(exitPrice!==price\)throw new Error/);
-  assert.match(cron, /archiveClosedSignalHistory\\(alert\\.id,exitStatus,hold\\.reason,exitPrice\\)/);
+  assert.ok(cron.includes("archiveClosedSignalHistory(alert.id,exitStatus,hold.reason,exitPrice)"));
   assert.match(cron, /reason=\$\{hold\.reason\} shouldHoldPrice=\$\{exitPrice\} historyExitPrice=\$\{exitPrice\} source=KrakenTicker/);
 });
