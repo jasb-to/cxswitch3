@@ -41,8 +41,8 @@ export async function getHysteresisState():Promise<Record<string,unknown>>{retur
 export async function setHysteresisState(v:Record<string,unknown>):Promise<void>{if(await redis.set(STRATEGY_HYSTERESIS_KEY,v)!=="OK")throw new Error("V28 hysteresis persistence failed");}
 
 
-let signalHistoryClient: ReturnType<typeof createClient> | null = null;
-function getSignalHistoryClient() {
+let signalHistoryClient: any = null;
+function getSignalHistoryClient(): any {
   if (signalHistoryClient) return signalHistoryClient;
   const url = process.env.SUPABASE_URL?.trim().replace(/\/$/, "");
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
