@@ -11,7 +11,7 @@ select
   round(100.0 * count(*) filter (where pnl > 0) / nullif(count(*) filter (where pnl is not null), 0), 2) as win_rate_pct,
   round(avg(pnl)::numeric, 3) as avg_directional_move_pct,
   round(avg(
-    pnl / nullif(abs(entry - stop) / nullif(entry, 0) * 100, 0)
+    pnl / nullif(abs(entry - initial_stop) / nullif(entry, 0) * 100, 0)
   )::numeric, 3) as expectancy_r
 from public.trade_history
 where status in ('TP_HIT', 'SL_HIT', 'EXPIRED', 'FAILED')
