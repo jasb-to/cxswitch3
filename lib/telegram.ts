@@ -5,11 +5,9 @@ function formatPrice(value:any):string{
   if(value===undefined||value===null||value==="-")return "-";
   const n=Number(value);
   if(!Number.isFinite(n))return String(value);
-  if(n>=1000)return n.toFixed(0);
-  if(n>=100)return n.toFixed(1);
-  if(n>=1)return n.toFixed(2);
-  if(n>=0.1)return n.toFixed(3);
-  if(n>=0.01)return n.toFixed(5); // Preserve five-decimal runtime prices such as DOGE.
+  if(n>1000)return n.toFixed(2);
+  if(n>1)return n.toFixed(3);
+  if(n>0.1)return n.toFixed(4);
   return n.toFixed(6);
 }
 
