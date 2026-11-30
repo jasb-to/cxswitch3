@@ -263,7 +263,7 @@ export async function updateActiveSignalStop(pair:string,direction:"LONG"|"SHORT
       historyChanged=true;
     }
   }
-  if(historyChanged)await persistSignalHistoryEntries(history.filter(h=>byId.has(h.id)));
+  if(historyChanged)await persistSignalHistoryEntries(history.filter(entry=>entry.id===active[index].id&&entry.status==="ACTIVE"));
   const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};
   const latestEntry=latest[pair];
   if(latestEntry?.id===active[index].id&&
