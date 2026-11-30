@@ -32,8 +32,8 @@ test("Layerbase cutover migrates bounded critical state before serving reads", (
   assert.ok(state.includes('from("cxswitch_kv")'));
   assert.ok(state.includes('.select("key,value,expires_at").in("key", keys)'));
   assert.ok(state.includes("source active_signals is missing or invalid"));
-  assert.ok(state.includes("source signal_history is missing or invalid"));
-  assert.ok(state.includes("historyRow.value.slice(-SIGNAL_HISTORY_MAX)"));
+  assert.ok(!state.includes("SIGNAL_HISTORY_MAX"), "permanent history is no longer copied into a bounded KV array");
+  assert.ok(state.includes('from("signal_history_log")'), "trade history is read from its dedicated Supabase table");
   assert.ok(state.includes("Supabase -> Layerbase completed"));
   assert.ok(state.includes("refusing to read uninitialised state"));
   assert.ok(state.includes("cxswitch:cleanup:btc_short_20260923"));
