@@ -219,21 +219,21 @@ async function reconcileAlertOutcomes(initialActive:any[], marketData:any[], ale
       const exitKey=`management:${alert.id}:exit:hard_stop`;
       if(await claimTelegramAlert(exitKey))await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind:"STOP_HIT",price,stop,reason:"sl_hit"});
       console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — SL_HIT @ ${price} (SL ${stop})`);
+    }else if(targetHit){
+      await updateSignalHistoryStatus(alert.id,"TP_HIT","tp_hit",price);
+      active=active.filter((item:any)=>item.id!==alert.id);
+      alerts.push({pair:alert.pair,direction:alert.direction,status:"tp_hit",price,level:tp2});
+      const exitKey=`management:${alert.id}:exit:hard_target`;
+      if(await claimTelegramAlert(exitKey))await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind:"TARGET_HIT",price});
+      console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — TP2_HIT @ ${price} (TP2 ${tp2})`);
     }else if(tp1Hit){
       // This is an advisory/manual partial close: CX Switch does not send exchange orders.
       // Persist the milestone in active state so the 50% close instruction is sent once.
       alert.tp1HitAt=Date.now();
       alerts.push({pair:alert.pair,direction:alert.direction,status:"tp1_partial_hit",price,level:tp1,closePct:50,remainingPct:50});
       const partialKey=`management:${alert.id}:tp1:partial_close`;
-      if(await claimTelegramAlert(partialKey))await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind:"PARTIAL_TARGET_HIT",price,stop:Number(alert.stop),reason:"tp1_3_percent_partial_close"});
+      if(await claimTelegramAlert(partialKey))await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind:"PARTIAL_TARGET_HIT",price,reason:"tp1_3_percent_partial_close"});
       console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — TP1 reached @ ${price}; 50% partial-close instruction sent, remaining 50% tracked to TP2 ${tp2}`);
-    }else if(targetHit){
-      await updateSignalHistoryStatus(alert.id,"TP_HIT","tp_hit",price);
-      active=active.filter((item:any)=>item.id!==alert.id);
-      alerts.push({pair:alert.pair,direction:alert.direction,status:"tp_hit",price,level:target});
-      const exitKey=`management:${alert.id}:exit:hard_target`;
-      if(await claimTelegramAlert(exitKey))await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind:"TARGET_HIT",price});
-      console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — TP_HIT @ ${price} (TP ${target})`);
     }
     } catch(error) {
       console.error(`[RECONCILE] ${alert.pair} ${alert.direction} failed; retaining position for next run`,error);
