@@ -8,7 +8,7 @@ const state = read("lib/state.ts");
 const strategy = read("lib/strategy.ts");
 const cron = read("app/api/cron/route.ts");
 const telegram = read("lib/telegram.ts");
-const migration = read("supabase/migrations/20261130232135_create_signal_history_log.sql");
+const migration = read("supabase/migrations/20261130235000_create_trade_history_archive.sql");
 
 test("priceRound uses the requested price-aware precision boundaries", () => {
   const match = strategy.match(/export function priceRound\(price:number\):number \{([\s\S]*?)\n\}/);
@@ -28,15 +28,20 @@ test("Signal keeps raw entry, stop and targets; Telegram formats display prices"
   assert.match(telegram, /return n\.toFixed\(6\)/);
 });
 
-test("signal history is stored permanently in paginated Supabase rows without a 50-record cap", () => {
-  assert.doesNotMatch(state, /SIGNAL_HISTORY_MAX/);
-  assert.doesNotMatch(state, /history\.slice\(-/);
-  assert.match(state, /from\("signal_history_log"\)/);
-  assert.match(state, /\.range\(from,from\+SIGNAL_HISTORY_PAGE_SIZE-1\)/);
-  assert.match(state, /\.upsert\(rows, \{ onConflict: "id" \}\)/);
-  assert.match(state, /Upsert only\. Never delete or truncate rows/);
-  assert.match(state, /regime:signal\.context\?\.regime/);
-  assert.match(migration, /create table if not exists public\.signal_history_log/);
+test("recent signal history stays capped in KV while terminal trades are archived in SQL", () => {
+  assert.match(state, /const SIGNAL_HISTORY_MAX = 50/);
+  assert.match(state, /const bounded=\[\.\.\.active\.slice\(0,SIGNAL_HISTORY_MAX\),\.\.\.closed\.slice/);
+  assert.match(state, /redis\.set\(SIGNAL_HISTORY_KEY,bounded\)/);
+  assert.match(state, /from\("trade_history"\)\.upsert\(row,\{onConflict:"id"\}\)/);
+  assert.match(state, /Only evict from the hot KV cache after the idempotent SQL upsert confirms/);
+  assert.match(state, /already archived; treating retry as successful/);
+  assert.match(state, /tradePnlPct/);
+  assert.match(state, /regime:entry\.regime\?\?entry\.context\?\.regime/);
+  assert.match(migration, /create table if not exists public\.trade_history/);
+  assert.match(migration, /signal_timestamp bigint not null/);
+  assert.match(migration, /exit_price numeric/);
+  assert.match(migration, /pnl numeric/);
+  assert.match(migration, /regime text/);
   assert.match(migration, /enable row level security/);
   assert.match(migration, /on conflict \(id\) do nothing/);
 });
@@ -48,6 +53,6 @@ test("shouldHold returns the exact input price on an exit and cron persists that
   assert.match(cron, /const price=Number\(market\?\.currentPrice\)/);
   assert.match(cron, /const exitPrice=Number\(hold\.exitPrice\?\?price\)/);
   assert.match(cron, /if\(exitPrice!==price\)throw new Error/);
-  assert.match(cron, /updateSignalHistoryStatus\(alert\.id,exitStatus,hold\.reason,exitPrice\)/);
+  assert.match(cron, /archiveClosedSignalHistory\\(alert\\.id,exitStatus,hold\\.reason,exitPrice\\)/);
   assert.match(cron, /reason=\$\{hold\.reason\} shouldHoldPrice=\$\{exitPrice\} historyExitPrice=\$\{exitPrice\} source=KrakenTicker/);
 });
