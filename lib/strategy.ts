@@ -649,12 +649,12 @@ export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExit
   // Do not let 4H EMA5/13 misalignment close a fresh, unprofitable position
   // during its first eight hours. Stop loss and take profit remain authoritative.
   if(momentumAligned===false&&!profitable&&!inGracePeriod)
-    return{shouldHold:false,reason:"4h_ema5_13_misaligned_unprofitable_exit",managementState:"EXIT",recommendation:"EXIT TRADE",...state};
+    return{shouldHold:false,reason:"4h_ema5_13_misaligned_unprofitable_exit",managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
   if(momentumAligned===false&&profitable)
     return{shouldHold:true,reason:"4h_ema5_13_misaligned_profitable_hold",managementState:"STAY",recommendation:"STAY IN TRADE",...state};
 
   if(dailyReversed&&!profitable)
-    return{shouldHold:false,reason:"daily_ema8_21_reversed_unprofitable",managementState:"EXIT",recommendation:"EXIT TRADE",...state};
+    return{shouldHold:false,reason:"daily_ema8_21_reversed_unprofitable",managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
 
   const st=stochRsi(closes),opposite=s.direction==="LONG"?st.k>80:st.k<20;
   // Oversold Stoch during a SHORT downtrend (or overbought Stoch during a LONG
@@ -664,7 +664,7 @@ export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExit
   // is the requested confirmation, including during fast impulsive moves.
   const strongTrendAligned=dailyTrend.direction===s.direction&&momentumAligned===true;
   if(opposite&&!strongTrendAligned)
-    return{shouldHold:false,reason:"stoch_extreme_opposite_exit",managementState:"EXIT",recommendation:"EXIT TRADE",...state};
+    return{shouldHold:false,reason:"stoch_extreme_opposite_exit",managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
   if(opposite&&strongTrendAligned)
     return{shouldHold:true,reason:"stoch_extreme_held_strong_trend",managementState:"STAY",recommendation:"STAY IN TRADE",...state};
   return{shouldHold:true,reason:"4h_momentum_and_daily_macro_valid",managementState:"STAY",recommendation:"STAY IN TRADE",...state};
