@@ -322,6 +322,7 @@ export async function getSignalHistory():Promise<SignalHistoryEntry[]>{
   return all;
 }
 export async function setSignalHistory(history:SignalHistoryEntry[]):Promise<void>{
+  // Upsert only. Never delete or truncate rows; signal history is permanent.
   await persistSignalHistoryEntries(history);
   console.log(`[STATE] signal_history_log upserted records=${history.length}`);
 }
