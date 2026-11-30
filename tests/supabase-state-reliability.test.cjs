@@ -27,13 +27,14 @@ test("Redis REST operations use bounded timeouts, one retry, and timing logs", (
   assert.ok(kv.includes("expires_at: expiresAt"), "Supabase KV stores TTL as expires_at");
 });
 
-test("Layerbase cutover migrates bounded critical state before serving reads", () => {
+test("Layerbase cutover keeps the hot history cache bounded and bootstraps it once", () => {
   assert.ok(state.includes("LAYERBASE_MIGRATION_FLAG_KEY"));
   assert.ok(state.includes('from("cxswitch_kv")'));
   assert.ok(state.includes('.select("key,value,expires_at").in("key", keys)'));
   assert.ok(state.includes("source active_signals is missing or invalid"));
-  assert.ok(!state.includes("SIGNAL_HISTORY_MAX"), "permanent history is no longer copied into a bounded KV array");
-  assert.ok(state.includes('from("signal_history_log")'), "trade history is read from its dedicated Supabase table");
+  assert.ok(state.includes("SIGNAL_HISTORY_MAX = 50"));
+  assert.ok(state.includes('from("signal_history_log")'), "legacy SQL history is used only for one-time cache bootstrap");
+  assert.ok(state.includes("HISTORY_CACHE_MIGRATED_KEY"));
   assert.ok(state.includes("Supabase -> Layerbase completed"));
   assert.ok(state.includes("refusing to read uninitialised state"));
   assert.ok(state.includes("cxswitch:cleanup:btc_short_20260923"));

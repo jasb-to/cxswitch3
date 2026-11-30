@@ -50,24 +50,8 @@ function getSignalHistoryClient(): any {
   signalHistoryClient = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   return signalHistoryClient;
 }
-const SIGNAL_HISTORY_PAGE_SIZE = 1000;
-const SIGNAL_HISTORY_WRITE_BATCH = 250;
-function signalHistoryRow(entry: SignalHistoryEntry) {
-  return {
-    id: entry.id, pair: entry.pair, signal_timestamp: entry.timestamp,
-    status: entry.status, regime: entry.regime ?? (entry as any).context?.regime ?? null,
-    record: entry, updated_at: new Date().toISOString(),
-  };
-}
-async function persistSignalHistoryEntries(entries: SignalHistoryEntry[]): Promise<void> {
-  if (!entries.length) return;
-  const client = getSignalHistoryClient();
-  for (let i = 0; i < entries.length; i += SIGNAL_HISTORY_WRITE_BATCH) {
-    const rows = entries.slice(i, i + SIGNAL_HISTORY_WRITE_BATCH).map(signalHistoryRow);
-    const { error } = await client.from("signal_history_log").upsert(rows, { onConflict: "id" });
-    if (error) throw new Error(`Permanent signal history write failed: ${error.message}`);
-  }
-}
+const SIGNAL_HISTORY_MAX = 50;
+const HISTORY_CACHE_MIGRATED_KEY = "cxswitch:signal_history_cache_v1";
 async function getSignalHistoryEntry(id: string): Promise<SignalHistoryEntry | undefined> {
   const { data, error } = await getSignalHistoryClient().from("signal_history_log")
     .select("record").eq("id", id).maybeSingle();
@@ -79,6 +63,7 @@ async function getSignalHistoryEntry(id: string): Promise<SignalHistoryEntry | u
 // within a warm serverless instance so every state read does not issue extra KV queries.
 let btcShortCleanupVerified = false;
 let historyCleanupVerified = false;
+let historyCacheVerified = false;
 
 export interface ActiveTrade {
   id: string; pair: string; direction: "LONG" | "SHORT"; type: "ENTRY_1" | "ENTRY_2" | "ADD" | "ENTRY" | "REVERSAL_SHORT" | "REVERSAL_LONG";
@@ -92,7 +77,7 @@ export type HistoryStatus = "ACTIVE" | "TP_HIT" | "SL_HIT" | "FAILED" | "EXPIRED
 export interface SignalHistoryEntry {
   id: string; pair: string; direction: "LONG" | "SHORT"; type: "ENTRY_1" | "ENTRY_2" | "ADD" | "REVERSAL_SHORT" | "REVERSAL_LONG";
   regime?: string;
-  entry: number; stop: number; target: number; tp1?: number; tp2?: number; tp3?: number;
+  entry: number; stop: number; initialStop?: number; target: number; tp1?: number; tp2?: number; tp3?: number;
   tp1HitAt?: number; tp2HitAt?: number; tp3HitAt?: number; slToEntryAt?: number; timestamp: number; rr: number;
   status: HistoryStatus; exitReason?: string; exitPrice?: number; exitTimestamp?: number; context?: any; version: number; confirmedManually?: boolean; confirmedAt?: number;
 }
@@ -212,7 +197,8 @@ export async function getActiveSignals(): Promise<ActiveTrade[]> {
           h.exitTimestamp = Date.now();
         }
       }
-      await setSignalHistory(history);
+      for (const h of history) if (badIds.has(h.id) && h.status === "FAILED")
+        await archiveClosedSignalHistory(h.id,"FAILED","invalidated_bad_entry");
       const latest = await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY) || {};
       if (latest.BTC && badIds.has(latest.BTC.id)) {
         latest.BTC.status = "FAILED";
@@ -263,7 +249,7 @@ export async function updateActiveSignalStop(pair:string,direction:"LONG"|"SHORT
       historyChanged=true;
     }
   }
-  if(historyChanged)await persistSignalHistoryEntries(history.filter(entry=>entry.id===active[index].id&&entry.status==="ACTIVE"));
+  if(historyChanged)await setSignalHistory(history);
   const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};
   const latestEntry=latest[pair];
   if(latestEntry?.id===active[index].id&&
@@ -291,23 +277,21 @@ export async function removeActiveSignal(pair:string,direction:"LONG"|"SHORT"):P
 export async function removeActiveSignalById(id:string):Promise<void>{const active=await getActiveSignals();const filtered=active.filter(a=>a.id!==id);if(filtered.length!==active.length){await setActiveSignals(filtered);console.log(`[ACTIVE] Removed signal ${id}`);}}
 export async function updateActiveTradeMilestones(id:string,price:number):Promise<ActiveTrade|undefined>{const active=await getActiveSignals();const trade=active.find(a=>a.id===id);if(!trade)return undefined;const hit=(level:number|undefined,direction:"LONG"|"SHORT")=>level!==undefined&&(direction==="LONG"?price>=level:price<=level);let changed=false;if(!trade.tp1HitAt&&hit(trade.tp1,trade.direction)){trade.tp1HitAt=Date.now();changed=true;console.log(`[MILESTONE] ${trade.pair} — TP1 reached @ ${price}`);}if(!trade.tp2HitAt&&hit(trade.tp2,trade.direction)){trade.tp2HitAt=Date.now();changed=true;console.log(`[MILESTONE] ${trade.pair} — TP2 reached @ ${price}`);}if(changed)await setActiveSignals(active);return trade;}
 export async function getSignalHistory():Promise<SignalHistoryEntry[]>{
-  const client=getSignalHistoryClient();
-  const all:SignalHistoryEntry[]=[];
-  for(let from=0;;from+=SIGNAL_HISTORY_PAGE_SIZE){
-    const {data,error}=await client.from("signal_history_log").select("record")
-      .order("signal_timestamp",{ascending:true}).range(from,from+SIGNAL_HISTORY_PAGE_SIZE-1);
-    if(error)throw new Error(`Permanent signal history read failed: ${error.message}`);
-    const rows=data??[];
-    all.push(...rows.map((row:any)=>row.record as SignalHistoryEntry));
-    if(rows.length<SIGNAL_HISTORY_PAGE_SIZE)break;
-  }
-  if(all.length===0){
-    const legacy=(await redis.get<SignalHistoryEntry[]>(SIGNAL_HISTORY_KEY))||[];
-    if(legacy.length){
-      await persistSignalHistoryEntries(legacy);
-      all.push(...legacy);
-      console.log(`[HISTORY MIGRATION] Imported ${legacy.length} legacy KV records into signal_history_log`);
+  let recent=(await redis.get<SignalHistoryEntry[]>(SIGNAL_HISTORY_KEY))||[];
+  // One-time bridge from the former SQL-backed full-history store. After this
+  // cache is seeded, routine reads only touch the bounded KV row.
+  if(!historyCacheVerified){
+    const migrated=await redis.get<boolean>(HISTORY_CACHE_MIGRATED_KEY);
+    if(!recent.length&&!migrated){
+      const {data,error}=await getSignalHistoryClient().from("signal_history_log")
+        .select("record").order("signal_timestamp",{ascending:false}).limit(SIGNAL_HISTORY_MAX);
+      if(error)throw new Error(`Recent signal-history bootstrap failed: ${error.message}`);
+      recent=(data??[]).map((row:any)=>row.record as SignalHistoryEntry).reverse();
+      await redis.set(SIGNAL_HISTORY_KEY,recent);
+      console.log(`[HISTORY CACHE] Bootstrapped recent records=${recent.length} from legacy SQL history`);
     }
+    if(!migrated)await redis.set(HISTORY_CACHE_MIGRATED_KEY,true);
+    historyCacheVerified=true;
   }
   if(!historyCleanupVerified){
     const cleaned=await redis.get<boolean>(CLEANUP_KEY);
@@ -316,15 +300,20 @@ export async function getSignalHistory():Promise<SignalHistoryEntry[]>{
       await redis.del(LEGACY_1D_LOG_KEY);
       await redis.set(CLEANUP_KEY,true);
       historyCleanupVerified=true;
-      console.log("[STATE CLEANUP] Permanent history retained in signal_history_log; deleted legacy 1D v2 log");
+      console.log("[STATE CLEANUP] Recent history cached in KV; closed-trade analytics retained in trade_history");
     }
   }
-  return all;
+  return recent.slice(-SIGNAL_HISTORY_MAX);
 }
 export async function setSignalHistory(history:SignalHistoryEntry[]):Promise<void>{
-  // Upsert only. Never delete or truncate rows; signal history is permanent.
-  await persistSignalHistoryEntries(history);
-  console.log(`[STATE] signal_history_log upserted records=${history.length}`);
+  const active=history.filter(entry=>entry.status==="ACTIVE").sort((a,b)=>b.timestamp-a.timestamp);
+  const closed=history.filter(entry=>entry.status!=="ACTIVE").sort((a,b)=>b.timestamp-a.timestamp);
+  const bounded=[...active.slice(0,SIGNAL_HISTORY_MAX),...closed.slice(0,Math.max(0,SIGNAL_HISTORY_MAX-active.length))]
+    .sort((a,b)=>a.timestamp-b.timestamp);
+  const result=await redis.set(SIGNAL_HISTORY_KEY,bounded);
+  if(result!=="OK")throw new Error("Recent signal history KV write failed");
+  await redis.set(HISTORY_CACHE_MIGRATED_KEY,true);
+  console.log(`[STATE] recent signal_history KV records=${bounded.length}/${SIGNAL_HISTORY_MAX}`);
 }
 
 // Persistent Telegram alert idempotency. The key represents a lifecycle event
@@ -371,7 +360,10 @@ export async function reconcileSymbolCard(pair:string):Promise<{pair:string;rese
       historyChanged=true;
     }
   }
-  if(historyChanged) await setSignalHistory(history);
+  if(historyChanged){
+    for(const h of history)if(h.pair===pair&&h.status==="EXPIRED"&&h.exitReason==="manual_symbol_reset")
+      await archiveClosedSignalHistory(h.id,"EXPIRED","manual_symbol_reset");
+  }
 
   // Always remove the persisted latest-alert pointer. getLatestAlerts() will
   // respect the reset timestamp and therefore will not derive this old alert
@@ -397,8 +389,66 @@ export async function getLatestAlerts():Promise<Record<string,SignalHistoryEntry
   return derived;
 }
 
-export async function appendSignalHistory(signal:Signal):Promise<void>{return runSignalHistoryMutation(async()=>{if(await getSignalHistoryEntry(signal.id)){console.log(`[HISTORY] Signal ${signal.id} already recorded`);return;}const entry:SignalHistoryEntry={id:signal.id,pair:signal.pair,direction:signal.direction,type:signal.type,entry:signal.entry,stop:signal.stop,target:signal.tp2 ?? 0,tp1:signal.tp1,tp2:signal.tp2,timestamp:signal.timestamp,rr:signal.rr,status:"ACTIVE",version:signal.version,regime:signal.context?.regime};await persistSignalHistoryEntries([entry]);const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};latest[entry.pair]=entry;await redis.set(LATEST_ALERTS_KEY,latest);console.log(`[HISTORY] Appended ${signal.pair} ${signal.direction} ${signal.type} regime=${entry.regime??"unknown"} | TP1 ${entry.tp1 ?? "—"} | TP2 ${entry.tp2 ?? "—"} | latest alert persisted`);});}
-export async function updateSignalHistoryStatus(id:string,status:HistoryStatus,exitReason?:string,exitPrice?:number):Promise<void>{return runSignalHistoryMutation(async()=>{const entry=await getSignalHistoryEntry(id);if(!entry){console.log(`[HISTORY] Warning: could not find ${id}`);return;}entry.status=status;if(exitReason)entry.exitReason=exitReason;if(exitPrice!==undefined)entry.exitPrice=exitPrice;entry.exitTimestamp=Date.now();await persistSignalHistoryEntries([entry]);const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};if(latest[entry.pair]?.id===id){latest[entry.pair]=entry;await redis.set(LATEST_ALERTS_KEY,latest);}console.log(`[HISTORY] Updated ${id} -> ${status}${exitReason?` (${exitReason})`:""}${exitPrice!==undefined?` exitPrice=${exitPrice}`:""}`);});}
+export async function appendSignalHistory(signal:Signal):Promise<void>{return runSignalHistoryMutation(async()=>{
+  const history=await getSignalHistory();
+  if(history.some(entry=>entry.id===signal.id)){console.log(`[HISTORY] Signal ${signal.id} already recorded in recent KV`);return;}
+  const entry:SignalHistoryEntry={id:signal.id,pair:signal.pair,direction:signal.direction,type:signal.type,entry:signal.entry,stop:signal.stop,initialStop:signal.stop,target:signal.tp2 ?? 0,tp1:signal.tp1,tp2:signal.tp2,timestamp:signal.timestamp,rr:signal.rr,status:"ACTIVE",version:signal.version,regime:signal.context?.regime};
+  history.push(entry);
+  await setSignalHistory(history);
+  const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};
+  latest[entry.pair]=entry;await redis.set(LATEST_ALERTS_KEY,latest);
+  console.log(`[HISTORY] Appended ${signal.pair} ${signal.direction} ${signal.type} to bounded KV | regime=${entry.regime??"unknown"}`);
+});}
+const ARCHIVED_TRADE_STATUSES=new Set<HistoryStatus>(["TP_HIT","SL_HIT","EXPIRED","FAILED"]);
+function tradePnlPct(entry:SignalHistoryEntry):number|null{
+  if(!Number.isFinite(entry.entry)||entry.entry<=0||!Number.isFinite(entry.exitPrice))return null;
+  const move=(Number(entry.exitPrice)-entry.entry)/entry.entry*100;
+  return entry.direction==="LONG"?move:-move;
+}
+export async function archiveClosedSignalHistory(id:string,status:HistoryStatus,reason:string,exitPrice?:number):Promise<void>{
+  return runSignalHistoryMutation(async()=>{
+    if(!ARCHIVED_TRADE_STATUSES.has(status))throw new Error(`Cannot archive non-terminal trade status ${status}`);
+    if(exitPrice!==undefined&&(!Number.isFinite(exitPrice)||exitPrice<=0))throw new Error(`Invalid exit price for archived trade ${id}`);
+    const history=await getSignalHistory();
+    let entry=history.find(item=>item.id===id);
+    if(!entry){
+      const {data:alreadyArchived,error:archiveLookupError}=await getSignalHistoryClient().from("trade_history").select("id").eq("id",id).maybeSingle();
+      if(archiveLookupError)throw new Error(`Trade archive idempotency lookup failed for ${id}: ${archiveLookupError.message}`);
+      if(alreadyArchived){console.log(`[TRADE ARCHIVE] ${id} already archived; treating retry as successful`);return;}
+      entry=await getSignalHistoryEntry(id);
+    }
+    if(!entry)throw new Error(`Cannot archive trade ${id}: signal history record not found`);
+    entry={...entry,status,exitReason:reason,...(exitPrice===undefined?{}:{exitPrice}),exitTimestamp:Date.now()};
+    const row={
+      id:entry.id,pair:entry.pair,direction:entry.direction,type:entry.type,
+      entry:entry.entry,stop:entry.stop,initial_stop:entry.initialStop??entry.stop,tp1:entry.tp1??null,tp2:entry.tp2??entry.target??null,
+      status,reason,signal_timestamp:entry.timestamp,exit_price:exitPrice??null,
+      pnl:tradePnlPct(entry),regime:entry.regime??entry.context?.regime??null,record:entry,
+    };
+    const {error}=await getSignalHistoryClient().from("trade_history").upsert(row,{onConflict:"id"});
+    if(error)throw new Error(`Trade archive write failed for ${id}: ${error.message}`);
+    // Only evict from the hot KV cache after the idempotent SQL upsert confirms.
+    await setSignalHistory(history.filter(item=>item.id!==id));
+    const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};
+    if(latest[entry.pair]?.id===id){latest[entry.pair]=entry;await redis.set(LATEST_ALERTS_KEY,latest);}
+    console.log(`[TRADE ARCHIVE] ${id} -> trade_history status=${status} pnl_pct=${row.pnl??"unknown"}; removed from recent KV`);
+  });
+}
+export async function updateSignalHistoryStatus(id:string,status:HistoryStatus,exitReason?:string,exitPrice?:number):Promise<void>{
+  if(ARCHIVED_TRADE_STATUSES.has(status)){
+    return archiveClosedSignalHistory(id,status,exitReason??status,exitPrice);
+  }
+  return runSignalHistoryMutation(async()=>{
+    const history=await getSignalHistory(),entry=history.find(item=>item.id===id);
+    if(!entry){console.log(`[HISTORY] Warning: could not find recent signal ${id}`);return;}
+    entry.status=status;if(exitReason)entry.exitReason=exitReason;
+    if(exitPrice!==undefined)entry.exitPrice=exitPrice;
+    entry.exitTimestamp=Date.now();
+    await setSignalHistory(history);
+    const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};
+    if(latest[entry.pair]?.id===id){latest[entry.pair]=entry;await redis.set(LATEST_ALERTS_KEY,latest);}
+  });
+}
 export async function updateHistoryMilestonesBatch(updates:{id:string;price:number}[]):Promise<void>{
   if(!updates.length)return;
   const history=await getSignalHistory();
@@ -418,11 +468,11 @@ export async function updateHistoryMilestonesBatch(updates:{id:string;price:numb
       console.log(`[MILESTONE] ${h.pair} — batched target milestone updated @ ${price}`);
     }
   }
-  if(historyChanged)await persistSignalHistoryEntries(history.filter(h=>byId.has(h.id)));
+  if(historyChanged)await setSignalHistory(history);
   if(latestChanged)await redis.set(LATEST_ALERTS_KEY,latest);
 }
-export async function updateHistoryMilestones(id:string,price:number):Promise<SignalHistoryEntry|undefined>{const history=await getSignalHistory();const h=history.find(x=>x.id===id);if(!h)return undefined;const hit=(level:number|undefined,direction:"LONG"|"SHORT")=>level!==undefined&&(direction==="LONG"?price>=level:price<=level);let changed=false;if(!h.tp1HitAt&&hit(h.tp1,h.direction)){h.tp1HitAt=Date.now();changed=true;}if(!h.tp2HitAt&&hit(h.tp2,h.direction)){h.tp2HitAt=Date.now();changed=true;}if(changed){await persistSignalHistoryEntries([h]);const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};if(latest[h.pair]?.id===id){latest[h.pair]=h;await redis.set(LATEST_ALERTS_KEY,latest);}}return h;}
-export async function updateHistoryStopMilestone(id:string,stop:number):Promise<SignalHistoryEntry|undefined>{const history=await getSignalHistory();const h=history.find(x=>x.id===id);if(!h)return undefined;const atEntry=Math.abs(stop-h.entry)<=Math.max(Math.abs(h.entry)*0.000001,0.000001);if(!h.slToEntryAt&&atEntry){h.slToEntryAt=Date.now();await persistSignalHistoryEntries([h]);const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};if(latest[h.pair]?.id===id){latest[h.pair]=h;await redis.set(LATEST_ALERTS_KEY,latest);}console.log(`[MILESTONE] ${h.pair} — SL moved to entry @ ${stop}`);}return h;}
+export async function updateHistoryMilestones(id:string,price:number):Promise<SignalHistoryEntry|undefined>{const history=await getSignalHistory();const h=history.find(x=>x.id===id);if(!h)return undefined;const hit=(level:number|undefined,direction:"LONG"|"SHORT")=>level!==undefined&&(direction==="LONG"?price>=level:price<=level);let changed=false;if(!h.tp1HitAt&&hit(h.tp1,h.direction)){h.tp1HitAt=Date.now();changed=true;}if(!h.tp2HitAt&&hit(h.tp2,h.direction)){h.tp2HitAt=Date.now();changed=true;}if(changed){await setSignalHistory(history);const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};if(latest[h.pair]?.id===id){latest[h.pair]=h;await redis.set(LATEST_ALERTS_KEY,latest);}}return h;}
+export async function updateHistoryStopMilestone(id:string,stop:number):Promise<SignalHistoryEntry|undefined>{const history=await getSignalHistory();const h=history.find(x=>x.id===id);if(!h)return undefined;const atEntry=Math.abs(stop-h.entry)<=Math.max(Math.abs(h.entry)*0.000001,0.000001);if(!h.slToEntryAt&&atEntry){h.slToEntryAt=Date.now();await setSignalHistory(history);const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};if(latest[h.pair]?.id===id){latest[h.pair]=h;await redis.set(LATEST_ALERTS_KEY,latest);}console.log(`[MILESTONE] ${h.pair} — SL moved to entry @ ${stop}`);}return h;}
 export async function getCooldowns():Promise<Record<string,number>>{return(await redis.get<Record<string,number>>(COOLDOWN_KEY))||{};}
 export async function setCooldowns(cooldowns:Record<string,number>):Promise<void>{await redis.set(COOLDOWN_KEY,cooldowns);}
 export async function getExitAlertCooldowns():Promise<Record<string,number>>{return(await redis.get<Record<string,number>>(EXIT_ALERT_COOLDOWNS_KEY))||{};}
