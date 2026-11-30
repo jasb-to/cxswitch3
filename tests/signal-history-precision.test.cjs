@@ -43,7 +43,8 @@ test("signal history is stored permanently in paginated Supabase rows without a 
 
 test("shouldHold returns the exact input price on an exit and cron persists that same Kraken price and reason", () => {
   assert.match(strategy, /export interface HoldResult[\s\S]*?exitPrice\?:number/);
-  assert.match(strategy, /if\(!v\.valid\)return\{shouldHold:false,reason:v\.reason,[\s\S]*?exitPrice:p\}/);
+  assert.equal((strategy.slice(strategy.indexOf("export function shouldHold(")).match(/shouldHold:false/g) || []).length, 4, "all four existing exit branches remain represented");
+  assert.equal((strategy.slice(strategy.indexOf("export function shouldHold(")).match(/exitPrice:p/g) || []).length, 4, "every shouldHold exit carries the exact input price");
   assert.match(cron, /const price=Number\(market\?\.currentPrice\)/);
   assert.match(cron, /const exitPrice=Number\(hold\.exitPrice\?\?price\)/);
   assert.match(cron, /if\(exitPrice!==price\)throw new Error/);
