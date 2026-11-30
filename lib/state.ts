@@ -417,7 +417,7 @@ export async function updateHistoryMilestonesBatch(updates:{id:string;price:numb
       console.log(`[MILESTONE] ${h.pair} — batched target milestone updated @ ${price}`);
     }
   }
-  if(historyChanged)await persistSignalHistoryEntries(history.filter(entry=>entry.id===active[index].id&&entry.status==="ACTIVE"));
+  if(historyChanged)await persistSignalHistoryEntries(history.filter(h=>byId.has(h.id)));
   if(latestChanged)await redis.set(LATEST_ALERTS_KEY,latest);
 }
 export async function updateHistoryMilestones(id:string,price:number):Promise<SignalHistoryEntry|undefined>{const history=await getSignalHistory();const h=history.find(x=>x.id===id);if(!h)return undefined;const hit=(level:number|undefined,direction:"LONG"|"SHORT")=>level!==undefined&&(direction==="LONG"?price>=level:price<=level);let changed=false;if(!h.tp1HitAt&&hit(h.tp1,h.direction)){h.tp1HitAt=Date.now();changed=true;}if(!h.tp2HitAt&&hit(h.tp2,h.direction)){h.tp2HitAt=Date.now();changed=true;}if(changed){await persistSignalHistoryEntries([h]);const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};if(latest[h.pair]?.id===id){latest[h.pair]=h;await redis.set(LATEST_ALERTS_KEY,latest);}}return h;}
