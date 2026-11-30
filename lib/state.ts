@@ -214,7 +214,8 @@ export async function getActiveSignals(): Promise<ActiveTrade[]> {
           h.exitTimestamp = Date.now();
         }
       }
-      await setSignalHistory(history);
+      for (const h of history) if (badIds.has(h.id) && h.status === "FAILED")
+        await archiveClosedSignalHistory(h.id,"FAILED","invalidated_bad_entry");
       const latest = await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY) || {};
       if (latest.BTC && badIds.has(latest.BTC.id)) {
         latest.BTC.status = "FAILED";
@@ -265,7 +266,7 @@ export async function updateActiveSignalStop(pair:string,direction:"LONG"|"SHORT
       historyChanged=true;
     }
   }
-  if(historyChanged)await persistSignalHistoryEntries(history.filter(entry=>entry.id===active[index].id&&entry.status==="ACTIVE"));
+  if(historyChanged)await setSignalHistory(history);
   const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};
   const latestEntry=latest[pair];
   if(latestEntry?.id===active[index].id&&
@@ -374,7 +375,10 @@ export async function reconcileSymbolCard(pair:string):Promise<{pair:string;rese
       historyChanged=true;
     }
   }
-  if(historyChanged) await setSignalHistory(history);
+  if(historyChanged){
+    for(const h of history)if(h.pair===pair&&h.status==="EXPIRED"&&h.exitReason==="manual_symbol_reset")
+      await archiveClosedSignalHistory(h.id,"EXPIRED","manual_symbol_reset");
+  }
 
   // Always remove the persisted latest-alert pointer. getLatestAlerts() will
   // respect the reset timestamp and therefore will not derive this old alert
@@ -474,10 +478,10 @@ export async function updateHistoryMilestonesBatch(updates:{id:string;price:numb
       console.log(`[MILESTONE] ${h.pair} — batched target milestone updated @ ${price}`);
     }
   }
-  if(historyChanged)await persistSignalHistoryEntries(history.filter(h=>byId.has(h.id)));
+  if(historyChanged)await setSignalHistory(history);
   if(latestChanged)await redis.set(LATEST_ALERTS_KEY,latest);
 }
-export async function updateHistoryMilestones(id:string,price:number):Promise<SignalHistoryEntry|undefined>{const history=await getSignalHistory();const h=history.find(x=>x.id===id);if(!h)return undefined;const hit=(level:number|undefined,direction:"LONG"|"SHORT")=>level!==undefined&&(direction==="LONG"?price>=level:price<=level);let changed=false;if(!h.tp1HitAt&&hit(h.tp1,h.direction)){h.tp1HitAt=Date.now();changed=true;}if(!h.tp2HitAt&&hit(h.tp2,h.direction)){h.tp2HitAt=Date.now();changed=true;}if(changed){await persistSignalHistoryEntries([h]);const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};if(latest[h.pair]?.id===id){latest[h.pair]=h;await redis.set(LATEST_ALERTS_KEY,latest);}}return h;}
+export async function updateHistoryMilestones(id:string,price:number):Promise<SignalHistoryEntry|undefined>{const history=await getSignalHistory();const h=history.find(x=>x.id===id);if(!h)return undefined;const hit=(level:number|undefined,direction:"LONG"|"SHORT")=>level!==undefined&&(direction==="LONG"?price>=level:price<=level);let changed=false;if(!h.tp1HitAt&&hit(h.tp1,h.direction)){h.tp1HitAt=Date.now();changed=true;}if(!h.tp2HitAt&&hit(h.tp2,h.direction)){h.tp2HitAt=Date.now();changed=true;}if(changed){await setSignalHistory(history);const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};if(latest[h.pair]?.id===id){latest[h.pair]=h;await redis.set(LATEST_ALERTS_KEY,latest);}}return h;}
 export async function updateHistoryStopMilestone(id:string,stop:number):Promise<SignalHistoryEntry|undefined>{const history=await getSignalHistory();const h=history.find(x=>x.id===id);if(!h)return undefined;const atEntry=Math.abs(stop-h.entry)<=Math.max(Math.abs(h.entry)*0.000001,0.000001);if(!h.slToEntryAt&&atEntry){h.slToEntryAt=Date.now();await persistSignalHistoryEntries([h]);const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};if(latest[h.pair]?.id===id){latest[h.pair]=h;await redis.set(LATEST_ALERTS_KEY,latest);}console.log(`[MILESTONE] ${h.pair} — SL moved to entry @ ${stop}`);}return h;}
 export async function getCooldowns():Promise<Record<string,number>>{return(await redis.get<Record<string,number>>(COOLDOWN_KEY))||{};}
 export async function setCooldowns(cooldowns:Record<string,number>):Promise<void>{await redis.set(COOLDOWN_KEY,cooldowns);}
