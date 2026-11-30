@@ -158,7 +158,8 @@ async function observeAlertManagement(active:any[],marketData:any[],alerts:any[]
     try {
     const market=marketData.find((item:any)=>item?.pair===alert.pair);
     const candles=Array.isArray(market?.momentumCandles4h)?market.momentumCandles4h:[];
-    const price=Number(market?.currentPrice??market?.price);
+    // currentPrice is the Kraken ticker captured in the preflight snapshot.
+    const price=Number(market?.currentPrice);
     if(!candles.length||!Number.isFinite(price)||price<=0)continue;
     const hold=shouldHold(toSignalLike(alert),candles,price,Date.now(),cooldowns[alert.pair]);
      const livePnlPct=alert.entry>0?((price-Number(alert.entry))/Number(alert.entry)*100)*(alert.direction==="LONG"?1:-1):null;alert.currentPrice=price;if(livePnlPct!==null)alert.unrealizedPnlPct=livePnlPct;alert.shouldHold=hold.shouldHold;alert.fourHDirection=hold.fourHDirection;alert.momentumAligned=hold.momentumAligned;alert.managementState=hold.managementState;alert.managementRecommendation=hold.recommendation;alert.momentumProfit=hold.profitable??(livePnlPct!==null?livePnlPct>0:null);
@@ -175,15 +176,18 @@ async function observeAlertManagement(active:any[],marketData:any[],alerts:any[]
       }
       // Commit the exit to history and active state before attempting Telegram delivery.
       const exitStatus=hold.reason==="tp_hit"?"TP_HIT":hold.reason==="sl_hit"?"SL_HIT":hold.reason==="expired_ttl"||hold.reason==="missed_entry"?"EXPIRED":"FAILED";
-      await updateSignalHistoryStatus(alert.id,exitStatus,hold.reason,price);
+      const exitPrice=Number(hold.exitPrice??price);
+      if(exitPrice!==price)throw new Error(`Exit audit mismatch for ${alert.pair}: shouldHold=${exitPrice} Kraken=${price}`);
+      await updateSignalHistoryStatus(alert.id,exitStatus,hold.reason,exitPrice);
+      console.log(`[EXIT AUDIT] pair=${alert.pair} direction=${alert.direction} reason=${hold.reason} shouldHoldPrice=${exitPrice} historyExitPrice=${exitPrice} source=KrakenTicker`);
       const activeIndex=active.findIndex((item:any)=>item.id===alert.id);
       if(activeIndex>=0)active.splice(activeIndex,1);
       console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — EXIT @ ${price} (${hold.reason})`);
-      alerts.push({pair:alert.pair,direction:alert.direction,status:"management_exit",reason:hold.reason,price});
+      alerts.push({pair:alert.pair,direction:alert.direction,status:"management_exit",reason:hold.reason,price:exitPrice,exitPrice});
       const kind=hold.reason==="tp_hit"?"TARGET_HIT":hold.reason==="sl_hit"?"STOP_HIT":hold.reason==="stoch_extreme_opposite_exit"?"STOCH_EXTREME_OPPOSITE":hold.reason==="4h_ema5_13_misaligned_unprofitable_exit"?"4H_MOMENTUM_MISALIGNED":"4H_REVERSAL";
       const key=`management:${alert.id}:exit:${hold.reason}`;
       if(hold.reason!=="expired_ttl"&&hold.reason!=="missed_entry"&&await claimTelegramAlert(key))
-        await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind,price,stop:Number(alert.stop),reason:hold.reason});
+        await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind,price:exitPrice,stop:Number(alert.stop),reason:hold.reason});
     }
     } catch(error) {
       if(/Supabase KV|TimeoutError|AbortError|KV .*failed|state store/i.test(String(error)))stateStoreFailed=true;
@@ -205,7 +209,7 @@ async function reconcileAlertOutcomes(initialActive:any[], marketData:any[], ale
   for(const alert of [...active]){
     try {
     const market=marketData.find((item:any)=>item?.pair===alert.pair);
-    const price=Number(market?.currentPrice??market?.price);
+    const price=Number(market?.currentPrice);
     if(!Number.isFinite(price)||price<=0)continue;
     const stop=Number(alert.stop),tp1=Number(alert.tp1),tp2=Number(alert.tp2??alert.target??alert.tp1);
     const stopHit=Number.isFinite(stop)&&stop>0&&(alert.direction==="LONG"?price<=stop:price>=stop);
