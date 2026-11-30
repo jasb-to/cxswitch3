@@ -2,7 +2,7 @@
 // ============================================================
 // Architecture: stateful trendline, TV-exact StochRSI
 // EXIT: Stoch extreme opposite (matches chart)
-// ALERTS: ENTRY_1, ENTRY_2 and ADD
+// ALERTS: ENTRY_1 and ENTRY_2
 
 import { getTrendlineState, setTrendlineState, getHysteresisState, setHysteresisState } from "./state";
 
@@ -17,9 +17,9 @@ export interface Candle {
 
 export interface Signal {
  id:string; pair:string; direction:"LONG"|"SHORT";
- type:"ENTRY_1"|"ENTRY_2"|"ADD"|"REVERSAL_SHORT"|"REVERSAL_LONG";
+ type:"ENTRY_1"|"ENTRY_2"|"REVERSAL_SHORT"|"REVERSAL_LONG";
  orderType?:"MARKET"|"LIMIT";
- signalClass:"TREND"|"REVERSAL"; sizeMultiplier:0.5|1;
+ signalClass:"TREND"|"REVERSAL"; sizeMultiplier:0.25|0.5|1;
  entry:number; stop:number; tp1:number; tp2:number; rr:number;
  adx:number; rsi:number; stochK:number; stochD:number; expectedMove:number;
  reason:string; timestamp:number; version:number; context?:{regime?:RegimeState;trendlinePrice?:number;momentumAligned?:boolean|null;fourHDirection?:Direction|null;dailyDirection?:Direction|null;entry1Direction?:Direction|null;closed4hTimestamp?:number};
@@ -88,15 +88,15 @@ interface TrendlineState {
 }
 
 const trendlineStore: Map<string, TrendlineState> = new Map();
-interface HysteresisState { lastSignalType: "ENTRY_1" | "ENTRY_2" | "ADD"; lastSignalPrice: number; lastSignalCandleTimestamp: number; }
+interface HysteresisState { lastSignalType: "ENTRY_1" | "ENTRY_2"; lastSignalPrice: number; lastSignalCandleTimestamp: number; }
 const hysteresisStore: Map<string, HysteresisState> = new Map();
 const HYSTERESIS_BAND = 0.005;
-function isHysteresisBlocked(pair:string,type:"ENTRY_1"|"ENTRY_2"|"ADD",price:number,candleTimestamp:number):boolean {
+function isHysteresisBlocked(pair:string,type:"ENTRY_1"|"ENTRY_2",price:number,candleTimestamp:number):boolean {
  const previous=hysteresisStore.get(pair);
  if(!previous||previous.lastSignalType!==type||previous.lastSignalCandleTimestamp!==candleTimestamp||previous.lastSignalPrice<=0)return false;
  return Math.abs(price-previous.lastSignalPrice)/previous.lastSignalPrice<HYSTERESIS_BAND;
 }
-export function setHysteresis(pair:string,type:"ENTRY_1"|"ENTRY_2"|"ADD",price:number,candleTimestamp:number):void {
+export function setHysteresis(pair:string,type:"ENTRY_1"|"ENTRY_2",price:number,candleTimestamp:number):void {
  hysteresisStore.set(pair,{lastSignalType:type,lastSignalPrice:price,lastSignalCandleTimestamp:candleTimestamp});
 }
 
@@ -391,8 +391,8 @@ function getTrendline(pair: string, candles: Candle[], direction: "LONG" | "SHOR
 }
 
 // --- 1D TREND ---
-// Daily EMA8/21 is the macro direction for ENTRY_2 and ADD.
-// DAILY MACRO: slower EMA8/21 direction used by ENTRY_2, ADD and daily reversal exits.
+// Daily EMA8/21 is the macro direction for ENTRY_2.
+// DAILY MACRO: slower EMA8/21 direction used by ENTRY_2 and daily reversal exits.
 export function trend1DMacro(candles1d: Candle[]): { direction: Direction | null; strength: string; ema8: number; ema21: number; price: number } {
   const closes = candles1d.map(c => c.close);
   if (closes.length < 25) return { direction: null, strength: "WEAK", ema8: 0, ema21: 0, price: closes.at(-1) ?? 0 };
@@ -447,7 +447,7 @@ export function evaluateGates(pair:string,candles4h:Candle[],currentPrice:number
  const bars=[...candles4h],price=currentPrice??bars.at(-1)?.close??0;
  const dailyCandles=aggregateTo1D(bars),macro=trend1DMacro(dailyCandles),fast=trend1DFast(dailyCandles);
  const closes=bars.map(x=>x.close),st=stochRsi(closes),av=adx(bars);
- // ENTRY_1 uses a fast-direction 4H trendline; ENTRY_2 and ADD use the macro-direction line.
+ // ENTRY_1 uses a fast-direction 4H trendline; ENTRY_2 use the macro-direction line.
  const entry1TradeDirection:Direction|null=fast.direction;
 
  const trendlineFast=fast.direction?getTrendline(pair,bars,fast.direction,"FAST"):null;
@@ -472,32 +472,26 @@ export function evaluateGates(pair:string,candles4h:Candle[],currentPrice:number
  const e8=ema(closes,8),e21=ema(closes,21);
  const emaAligned=macro.direction==="LONG"?price>(e8.at(-1)??0)&&price>(e21.at(-1)??0):macro.direction==="SHORT"?price<(e8.at(-1)??0)&&price<(e21.at(-1)??0):false;
  const activePairPosition=activeSignals.some(x=>x.pair===pair);
- const activeMatch=!!macro.direction&&activeSignals.some(x=>x.pair===pair&&x.direction===macro.direction);
- const activePosition=activeSignals.find(x=>x.pair===pair&&x.direction===macro.direction);
- const activeTarget=activePosition?.tp1??activePosition?.tp2??activePosition?.target;
- const activeTargetHit=typeof activeTarget==="number"&&(macro.direction==="LONG"?price>=activeTarget:macro.direction==="SHORT"?price<=activeTarget:false);
- const entry2Continuation=activeMatch&&activeSignals.some(x=>x.pair===pair&&x.direction===macro.direction&&x.type==="ENTRY_1");
- const volUp=!!last&&last.volume>avg(bars.slice(-10).map(x=>x.volume))*1.3;
- const stochMomentum=macro.direction==="LONG"?st.k>st.d:macro.direction==="SHORT"?st.k<st.d:false;
- const adxStrong=av>20;
- let rawType:"ENTRY_1"|"ENTRY_2"|"ADD"|null=null,direction:Direction|null=null;
+ let rawType:"ENTRY_1"|"ENTRY_2"|null=null,direction:Direction|null=null;
  if(entry1Ready&&!activePairPosition){rawType="ENTRY_1";direction=entry1TradeDirection;}
- else if(entry2Ready&&(!activePairPosition||entry2Continuation)){rawType="ENTRY_2";direction=macro.direction;}
- else if(activeMatch&&macro.direction&&trendlineMacro&&beyond&&confirming&&emaAligned&&(volUp||stochMomentum||adxStrong)&&!hardCap){if(!activeTargetHit){rawType="ADD";direction=macro.direction;}}
+ else if(entry2Ready&&!activePairPosition){rawType="ENTRY_2";direction=macro.direction;}
+ if(rawType&&direction&&activeSignals.filter(x=>x.direction===direction).length>=2){
+   console.log(`[WAIT] Correlation cap reached: already 2 active ${direction} positions.`);
+   rawType=null;direction=null;
+ }
  const regime=computeRegime(bars),missing:string[]=[];
- if(!macro.direction)missing.push("Daily macro EMA8/21 unavailable: ENTRY_2 and ADD unavailable");
+ if(!macro.direction)missing.push("Daily macro EMA8/21 unavailable: ENTRY_2 unavailable");
  if(!trendlineFast&&!trendlineMacro)missing.push("directional 4H trendline unavailable");
  if(!nearFast)missing.push("ENTRY_1 outside 1.2% fast-direction 4H trendline proximity");
- if(!nearMacro)missing.push("ENTRY_2/ADD outside 1.2% macro-direction 4H trendline proximity");
+ if(!nearMacro)missing.push("ENTRY_2 outside 1.2% macro-direction 4H trendline proximity");
  if(!entry1TradeDirection)missing.push("ENTRY_1 fast daily bias unavailable: requires EMA5/13 stack, price vs EMA5 and EMA5 slope");
  if(!stochExtremeFast)missing.push("ENTRY_1 Stoch extreme not met");
  if(!stochTurningMacro||stochExtremeMacro)missing.push("ENTRY_2 requires a Stoch turn outside its directional extreme");
- if(!activeMatch)missing.push("ADD requires an active same-direction position");
- if(activeTargetHit)missing.push("ADD blocked: original active trade target crossed (tp_hit)");
+
  if(hardCap)missing.push("hard Stoch exhaustion cap");
  if(!rawType)missing.push("V28 stage trigger not met");
  const selectedTrendline=rawType==="ENTRY_1"?trendlineFast:trendlineMacro;
- return {direction,zone:null,trendlineSlope:0,trendline:selectedTrendline?{price:selectedTrendline.price,distancePct:Math.abs(rawType==="ENTRY_1"?(fastTrendlineDistancePct??Infinity):(macroTrendlineDistancePct??Infinity)),r2:selectedTrendline.r2,reason:rawType==="ENTRY_1"?"V28 fast-direction 4H trendline":"V28 macro-direction 4H trendline"}:null,trendlines:{fast:trendlineFast?{price:trendlineFast.price,distancePct:fastTrendlineDistancePct}:null,macro:trendlineMacro?{price:trendlineMacro.price,distancePct:macroTrendlineDistancePct}:null},alignment:{daily:macro.direction,entry1Daily:fast.direction,fourH:fourHDirection,regime:regime.state,sizeMultiplier:regime.sizeMultiplier,momentumAligned,exhaustion:hardCap?"Stoch hard cap":null},momentumAligned,exhaustion:hardCap?"Stoch hard cap":null,filtersPass:!hardCap,trigger:{entry1:rawType==="ENTRY_1",entry2:rawType==="ENTRY_2",add:rawType==="ADD",signalType:rawType,nearTrendline:nearFast||nearMacro,stochExtreme:stochExtremeFast,stochTurning:stochTurningMacro,beyondTrendline:beyond,confirming,emaAligned,volUp,stochMomentum,adxStrong,entry1Reason:entry1Ready?"Fast daily bias + directional 4H Stoch extreme + fast-direction trendline proximity":"not_ready",entry2Reason:entry2Ready?"Daily macro EMA8/21 + macro-direction trendline proximity + Stoch turn outside directional extreme":"not_ready",addMomentumConfirmed:volUp||stochMomentum||adxStrong},stopCalc:null,missing:[...new Set(missing)],allPassed:!!rawType};
+ return {direction,zone:null,trendlineSlope:0,trendline:selectedTrendline?{price:selectedTrendline.price,distancePct:Math.abs(rawType==="ENTRY_1"?(fastTrendlineDistancePct??Infinity):(macroTrendlineDistancePct??Infinity)),r2:selectedTrendline.r2,reason:rawType==="ENTRY_1"?"V28 fast-direction 4H trendline":"V28 macro-direction 4H trendline"}:null,trendlines:{fast:trendlineFast?{price:trendlineFast.price,distancePct:fastTrendlineDistancePct}:null,macro:trendlineMacro?{price:trendlineMacro.price,distancePct:macroTrendlineDistancePct}:null},alignment:{daily:macro.direction,entry1Daily:fast.direction,fourH:fourHDirection,regime:regime.state,sizeMultiplier:regime.sizeMultiplier,momentumAligned,exhaustion:hardCap?"Stoch hard cap":null},momentumAligned,exhaustion:hardCap?"Stoch hard cap":null,filtersPass:!hardCap,trigger:{entry1:rawType==="ENTRY_1",entry2:rawType==="ENTRY_2",signalType:rawType,nearTrendline:nearFast||nearMacro,stochExtreme:stochExtremeFast,stochTurning:stochTurningMacro,beyondTrendline:beyond,confirming,emaAligned,entry1Reason:entry1Ready?"Fast daily bias + directional 4H Stoch extreme + fast-direction trendline proximity":"not_ready",entry2Reason:entry2Ready?"Daily macro EMA8/21 + macro-direction trendline proximity + Stoch turn outside directional extreme":"not_ready"},stopCalc:null,missing:[...new Set(missing)],allPassed:!!rawType};
 }
 export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[],candles15m:Candle[],currentPrice?:number,nowOverride?:number,_lastBreakout?:any,_entry1State?:any,_entry2AlreadyFired=false,_activeSignals:Array<{pair:string;direction:"LONG"|"SHORT";type?:string;tp1?:number;tp2?:number;target?:number}> =[]):SignalResult{
  const debug:string[]=[],bars=[...candles4h],now=nowOverride??Date.now();
@@ -529,20 +523,14 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  const ema8_4h=ema(closes,8),ema21_4h=ema(closes,21);
  const emaAligned=macro.direction==="LONG"?price>(ema8_4h.at(-1)??0)&&price>(ema21_4h.at(-1)??0):macro.direction==="SHORT"?price<(ema8_4h.at(-1)??0)&&price<(ema21_4h.at(-1)??0):false;
  const activePairPosition=_activeSignals.some(x=>x.pair===pair);
- const activeMatch=!!macro.direction&&_activeSignals.some(x=>x.pair===pair&&x.direction===macro.direction);
- const activePosition=_activeSignals.find(x=>x.pair===pair&&x.direction===macro.direction);
- const activeTarget=activePosition?.tp1??activePosition?.tp2??activePosition?.target;
- const activeTargetHit=typeof activeTarget==="number"&&(macro.direction==="LONG"?price>=activeTarget:macro.direction==="SHORT"?price<=activeTarget:false);
- if(activeTargetHit)debug.push("[ADD BLOCKED] Original active trade target crossed; expected tp_hit lifecycle exit");
- const entry2Continuation=activeMatch&&_activeSignals.some(x=>x.pair===pair&&x.direction===macro.direction&&x.type==="ENTRY_1");
- const volUp=last.volume>avg(bars.slice(-10).map(x=>x.volume))*1.3;
- const stochMomentum=macro.direction==="LONG"?st.k>st.d:macro.direction==="SHORT"?st.k<st.d:false;
- const adxStrong=av>20;
- let rawType:"ENTRY_1"|"ENTRY_2"|"ADD"|null=null;
+ let rawType:"ENTRY_1"|"ENTRY_2"|null=null;
  let rawDirection:Direction|null=null;
  if(entry1Eligible&&!activePairPosition){rawType="ENTRY_1";rawDirection=entry1TradeDirection;}
- else if(entry2Eligible&&(!activePairPosition||entry2Continuation)){rawType="ENTRY_2";rawDirection=macro.direction;}
- else if(activeMatch&&macro.direction&&trendlineMacro&&beyondTrendline&&confirming&&emaAligned&&(volUp||stochMomentum||adxStrong)&&!hardCap){if(!activeTargetHit){rawType="ADD";rawDirection=macro.direction;}}
+ else if(entry2Eligible&&!activePairPosition){rawType="ENTRY_2";rawDirection=macro.direction;}
+ if(rawType&&rawDirection&&_activeSignals.filter(x=>x.direction===rawDirection).length>=2){
+   const wait=`[WAIT] Correlation cap reached: already 2 active ${rawDirection} positions.`;
+   console.log(wait);debug.push(wait);rawType=null;rawDirection=null;
+ }
  debug.push("[V28] "+pair+" | DAILY_MACRO="+(macro.direction??"NONE")+" FAST_BIAS="+(fast.direction??"NEUTRAL")+" (EMA5="+fast.ema5.toFixed(4)+" EMA13="+fast.ema13.toFixed(4)+" priceVsEMA5="+(fast.priceAboveEma5?"ABOVE":"BELOW")+" slope="+(fast.slopeUp?"UP":"DOWN")+") | ENTRY_1="+entry1TradeDirection+" | FastTL Dist="+(fastTrendlineDistancePct===null?"N/A":fastTrendlineDistancePct.toFixed(2)+"%")+" | MacroTL Dist="+(macroTrendlineDistancePct===null?"N/A":macroTrendlineDistancePct.toFixed(2)+"%")+" | Stoch="+st.k+" | Type="+rawType);
  if(rawType)debug.push("[TRIGGER] "+rawType+" "+rawDirection);
  const finalType=rawType;
@@ -586,7 +574,7 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  }
  if(stopClamped)debug.push("[STOP] Clamped to 15x liquidation buffer: "+priceRound(stop)+" (was "+priceRound(originalStop)+")");
  debug.push("[RR] Original V28 R:R="+originalRr.toFixed(2)+" | Protected trade R:R="+actualRr.toFixed(2));
- const size=regime.sizeMultiplier===0.5?0.5:1;
+ const size=regime.sizeMultiplier===1?0.5:0.25;
  // TP1 takes 50% off at a 3% favourable underlying-price move. TP2 retains
  // the existing V28 ATR/swing target without changing its calculation.
  const tp1Target=signalDirection==="LONG"?price*1.03:price*0.97;
@@ -611,11 +599,11 @@ export function getMarketSnapshot(pair:string,_candles1h:Candle[],candles4h:Cand
 // --- VALIDITY ---
 export interface ValidityCheck{valid:boolean;reason:string;exited:boolean}
 export function isSignalStillValid(signal:Signal,p:number,now:number=Date.now()):ValidityCheck{
- const ttl=signal.type==="ADD"?4*60*60*1000:24*60*60*1000;
+ const ttl=24*60*60*1000;
  if(now-signal.timestamp>ttl)return{valid:false,reason:"expired_ttl",exited:true};
  // V28 alerts are MARKET entries by default. Only explicitly pending LIMIT orders can be missed.
  if(signal.orderType==="LIMIT"){
-  const entryBuffer=signal.type==="ADD"?1.005:1.02;
+  const entryBuffer=1.02;
   if((signal.direction==="LONG"&&p>signal.entry*entryBuffer)||(signal.direction==="SHORT"&&p<signal.entry*(2-entryBuffer)))return{valid:false,reason:"missed_entry",exited:true};
  }
  if((signal.direction==="LONG"&&p<=signal.stop)||(signal.direction==="SHORT"&&p>=signal.stop))return{valid:false,reason:"sl_hit",exited:true};
