@@ -27,9 +27,6 @@ export async function sendAlert(signal:any){
   const tp1=rawTp1;
   const tp2=rawTp2;
   const stop=Number(signal.stopLoss??signal.stop);
-  const riskDistance=Number.isFinite(entry)&&Number.isFinite(stop)?Math.abs(entry-stop):0;
-  const rrTp1=riskDistance>0&&Number.isFinite(Number(tp1))?Math.abs(Number(tp1)-entry)/riskDistance:null;
-  const rrTp2=riskDistance>0&&Number.isFinite(Number(tp2))?Math.abs(Number(tp2)-entry)/riskDistance:null;
 
   const signalClass=signal.signalClass??signal.context?.signalClass;
   const sizeMultiplier=signal.sizeMultiplier??signal.context?.sizeMultiplier;
@@ -67,8 +64,6 @@ export async function sendAlert(signal:any){
     `SL: ${formatPrice(stop)}`,
     singleTarget?`TP: ${formatPrice(tp1)}`:`TP1: ${formatPrice(tp1)}`,
     ...(singleTarget?[]:[`TP2: ${formatPrice(tp2)}`]),
-    `RR${singleTarget?"":" (TP1)"}: ${rrTp1==null?"-":rrTp1.toFixed(2)+"R"}`,
-    ...(singleTarget?[]:[`RR (TP2): ${rrTp2==null?"-":rrTp2.toFixed(2)+"R"}`]),
     `Size: ${sizeText}`,
     skepticLine ? "" : jarvis?.verdict ? `JARVIS: ${jarvis.verdict}` : "",
     reasonText,
@@ -180,7 +175,7 @@ export async function sendManagementAlert(update:{
      if(!actualStopReached)throw new Error("Refusing to send STOP_HIT: live price has not reached the original stop level");
      text=`🛑 EXIT — ${update.pair} ${update.direction} hit stop at ${formatPrice(stop)} (live price ${formatPrice(price)})`;
   }else if(update.reason==="4h_ema5_13_misaligned_unprofitable_exit"){
-    text=`🛑 EXIT — ${update.pair} ${update.direction} closed at ${formatPrice(update.price)} (4H Momentum Misaligned)`;
+    text=`🛑 EXIT — ${update.pair} ${update.direction}\nClosed: ${formatPrice(update.price)}\nReason: 4H EMA5/13 momentum misalignment while the trade was unprofitable.`;
   }else if(update.reason==="stoch_extreme_opposite_exit"){
     text=`🛑 EXIT — ${update.pair} ${update.direction} closed at ${formatPrice(update.price)} (StochRSI Opposite Extreme)`;
   }else if(update.kind==="EXPIRED"){
