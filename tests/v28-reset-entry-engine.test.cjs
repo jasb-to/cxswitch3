@@ -7,7 +7,7 @@ const cron = fs.readFileSync("app/api/cron/route.ts", "utf8");
 
 function section(source, start, end) {
   const a = source.indexOf(start);
-  const b = source.indexOf(end, a);
+  const b = end ? source.indexOf(end, a) : source.length;
   assert.notEqual(a, -1, "missing section start: " + start);
   assert.notEqual(b, -1, "missing section end: " + end);
   return source.slice(a, b);
