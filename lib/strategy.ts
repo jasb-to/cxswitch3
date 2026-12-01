@@ -548,8 +548,8 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  const avalue=atr(bars,14),recent=bars.slice(-20);
  if(!Number.isFinite(avalue)||avalue<=0)return{debug:["[SIGNAL BLOCKED] invalid ATR"]};
  const low=Math.min(...recent.map(x=>x.low)),high=Math.max(...recent.map(x=>x.high));let stop:number,target:number;
- if(finalType==="ENTRY_1"||finalType==="ENTRY_2"){stop=signalDirection==="LONG"?Math.min(low,price-2*avalue):Math.max(high,price+2*avalue);target=signalDirection==="LONG"?price+5*avalue:price-5*avalue;}
- else{stop=signalDirection==="LONG"?Math.min(signalTl.price*0.995,price-1.5*avalue):Math.max(signalTl.price*1.005,price+1.5*avalue);const floor=signalDirection==="LONG"?price+(price-stop)*MIN_RR:price-(stop-price)*MIN_RR;target=signalDirection==="LONG"?Math.max(high,floor):Math.min(low,floor);}
+ stop=signalDirection==="LONG"?Math.min(low,price-2*avalue):Math.max(high,price+2*avalue);
+ target=signalDirection==="LONG"?price+5*avalue:price-5*avalue;
  // Qualify the setup against the original V28 swing/ATR stop before applying
  // the 15x liquidation safety clamp. The clamp protects the live stop; it must
  // not retroactively invalidate a setup that passed V28's original MIN_RR gate.
