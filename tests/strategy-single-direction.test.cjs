@@ -76,41 +76,35 @@ test("Strong bearish regime uses full size; daily macro and 4H tactical directio
   assert.match(source, /ema\(closes,\s*13\)/);
 });
 
-test("daily macro uses EMA8/21 and the ENTRY_1 fast direction uses EMA5/13", () => {
+test("daily EMA8/21 is the sole ENTRY_1 directional source", () => {
   const macroStart = source.indexOf("export function trend1DMacro(");
-  const macroEnd = source.indexOf(String.fromCharCode(10) + "}", macroStart);
+  const macroEnd = source.indexOf("\n}", macroStart);
   const macro = source.slice(macroStart, macroEnd);
-  const fastStart = source.indexOf("export function trend1DFast(");
-  const fastEnd = source.indexOf(String.fromCharCode(10) + "}", fastStart);
-  const fast = source.slice(fastStart, fastEnd);
+  const generateStart = source.indexOf("export function generateSignal(");
+  const generateEnd = source.indexOf("// --- MARKET SNAPSHOT ---", generateStart);
+  const generate = source.slice(generateStart, generateEnd);
   assert.ok(macro.includes("ema(closes, 8)"));
   assert.ok(macro.includes("ema(closes, 21)"));
-  assert.ok(!macro.includes("ema(closes, 5)"));
-  assert.ok(!macro.includes("ema(closes, 13)"));
-  assert.ok(fast.includes("ema(closes, 5)"));
-  assert.ok(fast.includes("ema(closes, 13)"));
+  assert.match(generate, /trend1DMacro\(daily\)/);
+  assert.doesNotMatch(generate, /trend1DFast\(daily\)/);
+  assert.match(generate, /type:"ENTRY_1"/);
+  assert.doesNotMatch(generate, /type:"ENTRY_2"/);
 });
-test("ENTRY_1 is gated by fast daily bias, its directional trendline and Stoch extreme, not macro opposition", () => {
-  assert.match(source, /entry1Eligible=!!entry1TradeDirection&&nearFast&&stochExtremeFast&&!hardCap/);
-  assert.doesNotMatch(source, /entry1DailyOpposes/);
-  assert.match(source, /if\(entry1Eligible&&!activePairPosition\)\{rawType="ENTRY_1";rawDirection=entry1TradeDirection;\}/);
-  assert.doesNotMatch(source, /filtersPass=!!dailyTrend/);
+test("ENTRY_1 uses the macro-direction trendline and never gates on 4H EMA5/13", () => {
+  const generateStart = source.indexOf("export function generateSignal(");
+  const generateEnd = source.indexOf("// --- MARKET SNAPSHOT ---", generateStart);
+  const generate = source.slice(generateStart, generateEnd);
+  assert.match(generate, /getTrendline\(pair,bars,direction,"MACRO"\)/);
+  assert.match(generate, /fourH5=ema\(closes,5\)/);
+  assert.doesNotMatch(generate, /if\(momentumAligned/);
+  assert.doesNotMatch(generate, /type:"ENTRY_2"/);
 });
-
-
-test("Fast and Macro trendline distances are calculated and logged independently", () => {
-  assert.match(source, /const fastTrendlineDistancePct=trendlineFast&&trendlineFast\.price>0/);
-  assert.match(source, /const macroTrendlineDistancePct=trendlineMacro&&trendlineMacro\.price>0/);
-  assert.match(source, /const nearFast=fastTrendlineDistancePct!==null&&Math\.abs\(fastTrendlineDistancePct\)<1\.2/);
-  assert.match(source, /const nearMacro=macroTrendlineDistancePct!==null&&Math\.abs\(macroTrendlineDistancePct\)<1\.2/);
-  assert.match(source, /FastTL Dist=/);
-  assert.match(source, /MacroTL Dist=/);
-  assert.doesNotMatch(source, /Shared 4H TL=/);
-  assert.match(source, /finalType==="ENTRY_1"\?trendlineFast:trendlineMacro/);
-});
-
-test("ADD is fully removed and ENTRY_2 remains tied to the Macro trendline", () => {
-  assert.doesNotMatch(source, /ADD/);
-  assert.match(source, /entry2Eligible=!!macro\.direction&&nearMacro&&stochTurningMacro&&!stochExtremeMacro&&!hardCap/);
-  assert.ok(source.includes("const signalTl=finalType===\"ENTRY_1\"?trendlineFast:trendlineMacro"));
+test("Fast EMA5/13 remains diagnostic while macro and management directions remain visible", () => {
+  const candles = candlesFromDaily(trendTargets("bearMed"));
+  const snapshot = strategy.getMarketSnapshot("TEST", [], candles, []);
+  assert.equal(snapshot.dailyDirection, "SHORT");
+  assert.equal(snapshot.entry1Direction, "SHORT");
+  assert.ok(["LONG", "SHORT", "NEUTRAL"].includes(snapshot.fourHTacticalDirection));
+  assert.match(source, /dailyFastEma5/);
+  assert.match(source, /dailyFastEma13/);
 });

@@ -2,7 +2,7 @@ name: CXSwitch CI
 
 on:
   push:
-    branches: [fix/v28-entry-exit-consistency, fix/dashboard-momentum-hold-label]
+    branches: [fix/v28-entry-exit-consistency, fix/dashboard-momentum-hold-label, reset/original-v28-clean-rebuild]
   pull_request:
     branches: [main]
 
@@ -30,3 +30,11 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run regression suite
         run: pnpm test
+      - name: Run Kraken V28 historical replay
+        run: node scripts/v28-kraken-replay.mjs
+      - name: Upload replay report
+        uses: actions/upload-artifact@v4
+        with:
+          name: v28-kraken-replay-report
+          path: artifacts/v28-kraken-replay.json
+          if-no-files-found: error

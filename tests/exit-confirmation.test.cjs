@@ -14,7 +14,7 @@ test("V28 active trade exit checks include hard stop, one target, daily reversal
 });
 
 test("target is one 5 ATR objective; TP2 is compatibility mirror only", () => {
-  assert.match(strategy, /target=signalDirection==="LONG"\?price\+5\*avalue:price-5\*avalue/);
+  assert.match(strategy, /const target=direction==="LONG"\?price\+5\*avalue:price-5\*avalue/);
   assert.ok(strategy.includes("tp2:target"));
   assert.doesNotMatch(strategy, /entry\+15\*a|entry-15\*a/);
 });

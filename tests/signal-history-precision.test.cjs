@@ -21,7 +21,7 @@ test("priceRound uses the requested price-aware precision boundaries", () => {
 });
 
 test("Signal keeps raw entry, stop and targets; Telegram formats display prices", () => {
-  assert.match(strategy, /entry:price,stop:stop,tp1:tp1Target,tp2:target/);
+  assert.match(strategy, /entry:price,stop,tp1,tp2:target/);
   assert.match(telegram, /if\(n>1000\)return n\.toFixed\(2\)/);
   assert.match(telegram, /if\(n>1\)return n\.toFixed\(3\)/);
   assert.match(telegram, /if\(n>0\.1\)return n\.toFixed\(4\)/);

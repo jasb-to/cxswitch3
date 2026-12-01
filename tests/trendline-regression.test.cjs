@@ -2,32 +2,31 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const strategy = fs.readFileSync("lib/strategy.ts", "utf8");
+const entry = strategy.slice(strategy.indexOf("export function generateSignal("), strategy.indexOf("// --- MARKET SNAPSHOT ---"));
 
-test("V28 ENTRY_1/ENTRY_2 stops use the last 20 4H candles or 2 ATR, whichever is wider", () => {
-  assert.ok(strategy.includes("recent=bars.slice(-20)"));
-  assert.ok(strategy.includes("Math.min(low,price-2*avalue)"));
-  assert.ok(strategy.includes("Math.max(high,price+2*avalue)"));
+test("ENTRY_1 stop uses the last 20 4H candles or 2 ATR, whichever is wider", () => {
+  assert.ok(entry.includes("recent=bars.slice(-20)"));
+  assert.ok(entry.includes("Math.min(low,price-2*avalue)"));
+  assert.ok(entry.includes("Math.max(high,price+2*avalue)"));
 });
 
-test("Only ENTRY_1 and ENTRY_2 use the existing 2 ATR protective-stop calculation", () => {
-  assert.ok(strategy.includes('stop=signalDirection==="LONG"?Math.min(low,price-2*avalue):Math.max(high,price+2*avalue)'));
-  assert.doesNotMatch(strategy,/signalTl\.price\*0\.995|signalTl\.price\*1\.005|price-1\.5\*avalue|price\+1\.5\*avalue/);
-  assert.doesNotMatch(strategy,/ADD/);
-});
-
-test("Current V28 risk layer clamps stops to the configured 15x liquidation buffer", () => {
+test("ENTRY_1 retains the 15x liquidation-buffer stop clamp and recalculates protected R:R", () => {
   assert.match(strategy, /const MAX_LEVERAGE = 15/);
   assert.match(strategy, /MAINTENANCE_MARGIN_RATE = 0\.01/);
-  assert.match(strategy, /liquidationPrice/);
-  assert.match(strategy, /Protected trade R:R=/);
+  assert.match(entry, /liquidationPrice/);
+  assert.match(entry, /stop=liquidationPrice/);
+  assert.match(entry, /actualRr=actualRisk>0\?actualReward\/actualRisk:NaN/);
 });
 
-test("ENTRY_1 and macro stages persist independent direction-specific 4H trendlines", () => {
-  assert.ok(strategy.includes('function getTrendline(pair: string, candles: Candle[], direction: "LONG" | "SHORT", track: "FAST" | "MACRO")'));
-  assert.ok(strategy.includes('const stateKey = `${pair}:${track}:${direction}`'));
-  assert.ok(strategy.includes('getTrendline(pair,bars,fast.direction,"FAST")'));
-  assert.ok(strategy.includes('getTrendline(pair,bars,macro.direction,"MACRO")'));
-  assert.match(strategy, /finalType==="ENTRY_1"\?trendlineFast:trendlineMacro/);
+test("ENTRY_1 uses one macro-direction trendline refit from the current rolling window", () => {
+  assert.match(entry, /getTrendline\(pair,bars,direction,"MACRO"\)/);
+  const trendlineStart = strategy.indexOf("function getTrendline(");
+  const trendlineEnd = strategy.indexOf("// --- 1D TREND ---", trendlineStart);
+  const trendline = strategy.slice(trendlineStart, trendlineEnd);
+  assert.match(trendline, /const recentPivots = pivots\.slice\(-5\)/);
+  assert.match(trendline, /const price = slope \* \(len - 1\) \+ intercept/);
+  assert.doesNotMatch(trendline, /r2:\s*0\.85/);
+  assert.doesNotMatch(trendline, /const existing = trendlineStore\.get/);
 });
 
 test("Track-scoped trendline KV migration preserves scoped keys and duplicates legacy pair:direction keys", () => {

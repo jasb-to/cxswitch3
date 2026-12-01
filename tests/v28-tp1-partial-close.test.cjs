@@ -9,9 +9,9 @@ const cron = read("app/api/cron/route.ts");
 const telegram = read("lib/telegram.ts");
 
 test("V28 TP1 is a 3% favourable underlying-price move for both directions", () => {
-  assert.match(strategy, /const tp1Target=signalDirection==="LONG"\?price\*1\.03:price\*0\.97;/);
-  const expression = strategy.match(/const tp1Target=signalDirection==="LONG"\?price\*1\.03:price\*0\.97;/)[0];
-  const calculate = new Function("signalDirection", "price", expression + " return tp1Target;");
+  assert.match(strategy, /const tp1=direction==="LONG"\?price\*1\.03:price\*0\.97;/);
+  const expression = strategy.match(/const tp1=direction==="LONG"\?price\*1\.03:price\*0\.97;/)[0];
+  const calculate = new Function("direction", "price", expression + " return tp1;");
   assert.equal(calculate("LONG", 100), 103);
   assert.equal(calculate("SHORT", 100), 97);
 });
@@ -19,7 +19,7 @@ test("V28 TP1 is a 3% favourable underlying-price move for both directions", () 
 test("V28 TP2 retains the existing ATR/swing target and remains the terminal target", () => {
   assert.match(strategy, /tp2:target/);
   assert.match(strategy, /const tp=signal\.tp2\?\?signal\.tp1;/);
-  assert.match(strategy, /target=signalDirection==="LONG"\?price\+5\*avalue:price-5\*avalue/);
+  assert.match(strategy, /const target=direction==="LONG"\?price\+5\*avalue:price-5\*avalue/);
 });
 
 test("TP1 sends one 50% partial-close instruction and keeps the remaining position active", () => {

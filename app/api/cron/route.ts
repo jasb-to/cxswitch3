@@ -1,7 +1,7 @@
 // app/api/cron/route.ts — canonical CXSwitch execution loop
 import { NextResponse } from "next/server";
 import { getCandles, getCurrentPrice, krakenPairFormat, markKrakenOhlcPairSuccess } from "@/lib/kraken";
-import { generateSignal, getMarketSnapshot, shouldHold, setHysteresis, getStochHistoryPointCount, loadTrendlinesFromKV, saveTrendlinesToKV } from "@/lib/strategy";
+import { generateSignal, getMarketSnapshot, shouldHold, setHysteresis, setExhaustionLock, getStochHistoryPointCount, loadTrendlinesFromKV, saveTrendlinesToKV } from "@/lib/strategy";
 import type { Signal } from "@/lib/strategy";
 import { get4HEmaDiagnostic } from "@/lib/ema-diagnostic";
 import { CXSWITCH_VERSION } from "@/lib/version";
@@ -417,10 +417,8 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
   let signal=result.signal;
-  // Commit hysteresis for generated entry signals before downstream dispatch checks.
-  if(signal&&(signal.type==="ENTRY_1"||signal.type==="ENTRY_2")&&typeof signal.context?.closed4hTimestamp==="number"){
-    setHysteresis(signal.pair,signal.type,signal.entry,signal.context.closed4hTimestamp);
-  }
+  // Hysteresis and the Stoch exhaustion lock are committed only after Telegram
+  // confirms delivery. Suppressed or failed alerts must not consume an entry.
   let recentExitCooldown=false;
   if(signal){
     // Read history after signal generation: an exit earlier in this same cron
@@ -508,6 +506,11 @@ export async function GET(request:Request){
   try{
     
     const telegramDelivery=await sendAlert({symbol:signal.pair,state:"ENTRY",price:signal.entry,bias:signal.direction,stopLoss:signal.stop,takeProfit:signal.tp2,takeProfit1:signal.tp1,takeProfit2:signal.tp2,rr:signal.rr,expectedMove:signal.expectedMove,signalClass:signal.signalClass,sizeMultiplier:signal.sizeMultiplier,context:signal.context,adx:signal.adx,rsi:signal.rsi,stochK:signal.stochK,stochD:signal.stochD,reason:signal.reason,updatedAt:new Date(signal.timestamp).toISOString(),signalType:signal.type,signalEmoji:"📊",jarvis:jarvisReview});
+    if(signal.type==="ENTRY_1"&&typeof signal.context?.closed4hTimestamp==="number"){
+      setHysteresis(signal.pair,"ENTRY_1",signal.entry,signal.context.closed4hTimestamp);
+      setExhaustionLock(signal.pair,signal.direction,signal.context.closed4hTimestamp);
+      console.log(`[ENTRY PROTECTION] ${pair} hysteresis=committed exhaustion_lock=${signal.direction} reason=telegram_api_accepted`);
+    }
     alerts.push({pair,direction:signal.direction,type:signal.type,status:"sent",telegramMessageId:telegramDelivery.messageId});
     newSignals.push(signal);
     console.log(`[ALERT] ${pair} — ${signal.type} sent @ ${signal.entry} | SL ${signal.stop} | TP ${signal.tp2}`);
