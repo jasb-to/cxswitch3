@@ -30,3 +30,11 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run regression suite
         run: pnpm test
+      - name: Run Kraken V28 historical replay
+        run: node scripts/v28-kraken-replay.mjs
+      - name: Upload replay report
+        uses: actions/upload-artifact@v4
+        with:
+          name: v28-kraken-replay-report
+          path: artifacts/v28-kraken-replay.json
+          if-no-files-found: error
