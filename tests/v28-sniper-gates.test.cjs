@@ -60,7 +60,7 @@ test("hysteresis is 24-hour and 0.5% price-banded, committed after successful Te
 test("active pair and two-position directional cap remain enforced", () => {
   assert.match(entry, /activePairPosition/);
   assert.match(entry, /correlationCapBlocked/);
-  assert.match(entry, /maximum two active positions/);
+  assert.match(entry, /Correlation cap reached: already 2 active/);
 });
 
 test("trendline cache is refit on the current rolling window without fabricated R2", () => {
