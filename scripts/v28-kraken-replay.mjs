@@ -195,7 +195,7 @@ function returnPct(direction, entry, exit) {
 function simulate(pair, candles, withSafeguards, splitTimestamp) {
   const trades = [];
   let position = null, hysteresis = null, exhaustion = null;
-  let rawCandidates = 0, hysteresisBlocks = 0, exhaustionBlocks = 0, momentumExits = 0;
+  let rawCandidates = 0, internalEntry2 = 0, hysteresisBlocks = 0, exhaustionBlocks = 0, momentumExits = 0;
   const firstValidIndex = candles.findIndex((_, i) => aggregateDaily(candles.slice(0, i + 1)).length >= 25);
   const start = Math.max(firstValidIndex, 0);
   for (let i = start; i < candles.length - 1; i++) {
@@ -241,6 +241,9 @@ function simulate(pair, candles, withSafeguards, splitTimestamp) {
     const signal = evaluateEntry(history);
     if (!signal) continue;
     rawCandidates++;
+    // Original V28 compatibility layer suppresses ENTRY_2 alerts. It is internal only.
+    // Do not open a simulated position or consume a delivery hysteresis lock for it.
+    if (signal.type === "ENTRY_2") { internalEntry2++; continue; }
     if (hysteresis && signal.timestamp < hysteresis.lockUntil && hysteresis.type === signal.type &&
         Math.abs(signal.signalPrice - hysteresis.price) / hysteresis.price < 0.005) {
       hysteresisBlocks++; continue;
@@ -263,7 +266,7 @@ function simulate(pair, candles, withSafeguards, splitTimestamp) {
     const last = candles.at(-1), exit = last.close;
     trades.push({ pair, type: position.type, direction: position.direction, entryTimestamp: position.entryTimestamp, entry: position.entry, exitTimestamp: last.timestamp, exit, reason: "end_of_data", grossReturnPct: returnPct(position.direction, position.entry, exit), ageHours: (last.timestamp - position.entryTimestamp) / 3600000 });
   }
-  return { pair, bars: candles.length, firstBar: candles[0].timestamp, lastBar: candles.at(-1).timestamp, rawCandidates, hysteresisBlocks, exhaustionBlocks, momentumExits, trades, splitTimestamp };
+  return { pair, bars: candles.length, firstBar: candles[0].timestamp, lastBar: candles.at(-1).timestamp, rawCandidates, internalEntry2, hysteresisBlocks, exhaustionBlocks, momentumExits, trades, splitTimestamp };
 }
 function metrics(trades, costBps) {
   const returns = trades.map(t => t.grossReturnPct - costBps / 100);
@@ -329,7 +332,7 @@ async function main() {
     source: "Kraken public Spot OHLC, interval=240 minutes, maximum recent 720 bars per pair",
     methodology: {
       warmup: "At least 25 UTC daily candles before signals are evaluated",
-      entry: "Original V28 daily EMA8/21 direction, confirmed 4H pivots/trendline, Stoch RSI ENTRY_1/ENTRY_2 and ADD conditions",
+      entry: "Original V28 daily EMA8/21 direction, confirmed 4H pivots/trendline, Stoch RSI ENTRY_1 and ADD alerts; ENTRY_2 is counted as internal and suppressed by the original compatibility layer",
       trendline: "Refit on the last five confirmed pivots each closed 4H candle; no rolling-index cache reuse",
       fill: "Next 4H candle open after the signal candle closes",
       exits: "Stop/target first-touch; original daily reversal and opposite Stoch extreme; 24h ENTRY or 4h ADD TTL",
@@ -337,7 +340,7 @@ async function main() {
       execution: "No order-book simulation, funding, partial fills or account sizing; cost sensitivity is deducted as round-trip basis points",
       oos: "Last 30% of each pair's post-warmup time window; fixed rules, no parameter optimisation"
     },
-    coverage: allRuns.map(run => ({ pair: run.baseline.pair, bars: run.baseline.bars, from: new Date(run.baseline.firstBar).toISOString(), to: new Date(run.baseline.lastBar).toISOString(), baselineTrades: run.baseline.trades.length, protectedTrades: run.protected.trades.length, rawCandidates: run.baseline.rawCandidates, exhaustionBlocks: run.protected.exhaustionBlocks, momentumExits: run.protected.momentumExits })),
+    coverage: allRuns.map(run => ({ pair: run.baseline.pair, bars: run.baseline.bars, from: new Date(run.baseline.firstBar).toISOString(), to: new Date(run.baseline.lastBar).toISOString(), baselineTrades: run.baseline.trades.length, protectedTrades: run.protected.trades.length, rawCandidates: run.baseline.rawCandidates, internalEntry2: run.baseline.internalEntry2, exhaustionBlocks: run.protected.exhaustionBlocks, momentumExits: run.protected.momentumExits })),
     scenarios
   };
   fs.mkdirSync("artifacts", { recursive: true });
