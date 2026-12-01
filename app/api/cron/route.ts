@@ -417,10 +417,6 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
   let signal=result.signal;
-  // Commit hysteresis for generated entry signals before downstream dispatch checks.
-  if(signal&&(signal.type==="ENTRY_1"||signal.type==="ENTRY_2")&&typeof signal.context?.closed4hTimestamp==="number"){
-    setHysteresis(signal.pair,signal.type,signal.entry,signal.context.closed4hTimestamp);
-  }
   let recentExitCooldown=false;
   if(signal){
     // Read history after signal generation: an exit earlier in this same cron
@@ -512,6 +508,11 @@ export async function GET(request:Request){
     newSignals.push(signal);
     console.log(`[ALERT] ${pair} — ${signal.type} sent @ ${signal.entry} | SL ${signal.stop} | TP ${signal.tp2}`);
     console.log(`[ALERT DISPATCH] pair=${pair} type=${signal.type} status=sent reason=telegram_api_accepted`);
+     // Commit only after Telegram confirms delivery; rejected candidates do not consume the lock.
+     if((signal.type==="ENTRY_1"||signal.type==="ENTRY_2")&&typeof signal.context?.closed4hTimestamp==="number"){
+       setHysteresis(signal.pair,signal.type,signal.entry,signal.context.closed4hTimestamp);
+       console.log(`[HYSTERESIS] ${pair} committed after confirmed Telegram delivery`);
+     }
   }catch(e){
     if(isDefinitivelyRejectedBeforeDelivery(e)){
       try{await releaseTelegramAlert(alertKey);telegramClaimed=false;}
