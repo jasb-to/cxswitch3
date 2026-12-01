@@ -177,6 +177,21 @@ export async function runPersistenceCleanup(): Promise<{expired:number;telegramP
 export async function getActiveSignals(): Promise<ActiveTrade[]> {
   await runMigrationIfNeeded();
   let active = (await redis.get<ActiveTrade[]>(ACTIVE_SIGNALS_KEY)) || [];
+  // Enforce reset markers on reads as well as writes. This immediately prevents
+  // a stale active row from being displayed or managed if the reset endpoint
+  // persisted its marker but failed before completing the active-list cleanup.
+  const resets = await redis.get<Record<string, number>>(CARD_RESETS_KEY) || {};
+  const resetFiltered = active.filter(signal => {
+    const resetAt = Number(resets[signal.pair] || 0);
+    const entryAt = Number(signal.timestamp || 0);
+    const keep = !Number.isFinite(resetAt) || resetAt <= 0 || !Number.isFinite(entryAt) || entryAt > resetAt;
+    if (!keep) console.log(`[STATE RESET GUARD] Removed stale active trade on read pair=${signal.pair} id=${signal.id} entryAt=${entryAt} resetAt=${resetAt}`);
+    return keep;
+  });
+  if (resetFiltered.length !== active.length) {
+    active = resetFiltered;
+    await redis.set(ACTIVE_SIGNALS_KEY, active);
+  }
   // One-time cleanup for the BTC short that was identified as an invalid/stale position.
   // Preserve its history for auditability, but remove it from live position state so the
   // entry engine is allowed to evaluate BTC normally again.
