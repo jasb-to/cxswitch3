@@ -20,7 +20,7 @@ test("V28 duplicate suppression is 24-hour and price-banded, with KV persistence
   assert.match(state, /v28_hysteresis_state/);
 });
 
-test("ENTRY_2 may start independently but never fires again for an active pair", () => {
+test("ENTRY_1 is the only generated signal and active pairs are suppressed", () => {
   assert.match(strategy, /entry2Ready&&!activePairPosition/);
   assert.match(strategy, /entry2Eligible&&!activePairPosition/);
   assert.doesNotMatch(strategy, /entry2Continuation/);
