@@ -122,7 +122,9 @@ function dailyContext(candles) {
   const closes = daily.map(x => x.close);
   const e8 = ema(closes, 8).at(-1), e21 = ema(closes, 21).at(-1);
   const dAtr = atr(daily);
-  return { direction: e8 > e21 ? "LONG" : e8 < e21 ? "SHORT" : null, ema8: e8, atr: dAtr };
+  const e5 = ema(closes, 5).at(-1), e13 = ema(closes, 13).at(-1);
+  return { direction: e8 > e21 ? "LONG" : e8 < e21 ? "SHORT" : null,
+    fastDirection: e5 > e13 ? "LONG" : e5 < e13 ? "SHORT" : null, ema8: e8, atr: dAtr };
 }
 function replay(pair, candles, splitTimestamp, options = {}) {
   const trades = [];
@@ -131,7 +133,9 @@ function replay(pair, candles, splitTimestamp, options = {}) {
   for (let i = Math.max(firstValid, 0); i < candles.length - 1; i++) {
     const bar = candles[i], history = candles.slice(0, i + 1);
     const ctx = dailyContext(history);
-    const k = stochK(history.map(x => x.close));
+    const closes = history.map(x => x.close), k = stochK(closes);
+    const fourH5 = ema(closes, 5).at(-1), fourH13 = ema(closes, 13).at(-1);
+    const fourHDirection = fourH5 > fourH13 ? "LONG" : fourH5 < fourH13 ? "SHORT" : null;
     if (position) {
       const favourable = position.direction === "LONG" ? Math.max(0, bar.high - position.entry) : Math.max(0, position.entry - bar.low);
       const adverse = position.direction === "LONG" ? Math.max(0, position.entry - bar.low) : Math.max(0, bar.high - position.entry);
@@ -142,11 +146,18 @@ function replay(pair, candles, splitTimestamp, options = {}) {
       const dailyFlip = options.management === "daily_flip" && ctx?.direction && ctx.direction !== position.direction;
       const oppositeExtreme = position.direction === "LONG" ? k > 80 : k < 20;
       const stochExit = options.management === "daily_guard" && oppositeExtreme && ctx?.direction !== position.direction;
+      const ageMs = bar.timestamp - position.entryTimestamp;
+      const unrealisedPct = pct(position.direction, position.entry, bar.close);
+      const momentumExit = options.management === "momentum" && ageMs >= 8 * 60 * 60 * 1000
+        && unrealisedPct <= 0 && fourHDirection !== position.direction;
+      const trendProtectedStochExit = options.management === "momentum" && oppositeExtreme
+        && !(ctx?.direction === position.direction && fourHDirection === position.direction);
       let reason = null, exit = bar.close;
       if (stopHit) { reason = "stop"; exit = position.stop; }
       else if (targetHit) { reason = "target"; exit = position.target; }
       else if (dailyFlip) reason = "daily_ema_flip";
-      else if (stochExit) reason = "opposite_stoch_with_daily_conflict";
+      else if (momentumExit) reason = "4h_ema5_13_misaligned_unprofitable_after_grace";
+      else if (stochExit || trendProtectedStochExit) reason = "opposite_stoch_without_daily_and_4h_alignment";
       if (reason) {
         trades.push({ pair, direction: position.direction, entryTimestamp: position.entryTimestamp, entry: position.entry,
           exitTimestamp: bar.timestamp + INTERVAL_MS, exit, reason,
@@ -157,7 +168,8 @@ function replay(pair, candles, splitTimestamp, options = {}) {
       }
     }
     if (position) continue;
-    const direction = ctx?.direction;
+    const direction = options.directionMode === "daily_fast" ? ctx?.fastDirection
+      : options.directionMode === "fourh_fast" ? fourHDirection : ctx?.direction;
     const extreme = direction === "LONG" ? k < 20 : direction === "SHORT" ? k > 80 : false;
     // Re-arm only after Stoch RSI has left the same extreme. This prevents
     // repeated alerts from a continuously oversold/overbought condition.
@@ -212,12 +224,15 @@ async function main() {
       rearmed: replay(symbol, candles, splitTimestamp, { rearm: true }),
       noChase2ATR: replay(symbol, candles, splitTimestamp, { rearm: true, maxExtensionAtr: 2 }),
       dailyGuard: replay(symbol, candles, splitTimestamp, { rearm: true, management: "daily_guard" }),
-      dailyFlip: replay(symbol, candles, splitTimestamp, { rearm: true, management: "daily_flip" })
+      dailyFlip: replay(symbol, candles, splitTimestamp, { rearm: true, management: "daily_flip" }),
+      dailyFast513: replay(symbol, candles, splitTimestamp, { directionMode: "daily_fast" }),
+      fourHFast513: replay(symbol, candles, splitTimestamp, { directionMode: "fourh_fast" }),
+      momentumManaged: replay(symbol, candles, splitTimestamp, { management: "momentum" })
     });
     console.log(`FETCHED ${symbol}: ${candles.length} closed 4H bars`);
   }
   if (runs.length < 5) throw new Error(`Only ${runs.length} pairs; need at least five`);
-  const variants = ["baseline","rearmed","noChase2ATR","dailyGuard","dailyFlip"];
+  const variants = ["baseline","rearmed","noChase2ATR","dailyFast513","fourHFast513","momentumManaged","dailyGuard","dailyFlip"];
   const variantRuns = Object.fromEntries(variants.map(v => [v, runs.map(r => r[v])]));
   const all = variantRuns.baseline.flatMap(r => r.trades).sort((a, b) => a.entryTimestamp - b.entryTimestamp);
   const oos = variantRuns.baseline.flatMap(r => r.trades.filter(t => t.entryTimestamp >= r.splitTimestamp));
@@ -225,7 +240,7 @@ async function main() {
     generatedAt: new Date().toISOString(),
     source: "Kraken public Spot OHLC, 4H, up to 720 closed candles per pair",
     strategy: {
-      entry: "Daily EMA8/21 direction; closed 4H Stoch RSI K<20 for LONG or K>80 for SHORT; fill at next 4H open",
+      entry: "Baseline uses completed daily EMA8/21; comparison variants use completed daily EMA5/13 or closed 4H EMA5/13. All use closed 4H Stoch RSI extreme and next 4H open fills.",
       exit: "Fixed 2x ATR(14) stop and 5x ATR(14) target, measured from actual next-bar entry; stop-first if both levels touched in one candle",
       deliberatelyRemoved: ["trendline and pivot requirements","Stoch K/D turning or cross","4H EMA5/13 entry or management","daily reversal exit","opposite-Stoch exit","hysteresis","exhaustion lock","minimum R:R gate","partial take-profit","trade TTL","regime-based sizing"]
     },
@@ -240,12 +255,18 @@ async function main() {
     coverage: runs.map(r => ({ pair: r.baseline.pair, bars: r.baseline.bars, from: r.baseline.from, to: r.baseline.to,
       baselineTrades: r.baseline.trades.length, rearmedTrades: r.rearmed.trades.length })),
     methodology: {
-      ...({}),
+      warmup: "Signals begin after at least 25 completed UTC daily bars",
+      fill: "Next 4H candle open after signal candle closes",
+      costs: "0, 10, 20 and 40 round-trip basis points deducted per completed trade",
+      outOfSample: "Last 30% of each pair's post-warmup period; rules fixed, no parameter optimisation",
+      concurrency: "At most one open position per pair; no portfolio-wide position cap or sizing",
+      directionalSpeed: "dailyFast513 uses completed daily EMA5/13 instead of EMA8/21; fourHFast513 uses closed 4H EMA5/13 to change direction earlier. Signals fill next 4H open.",
+      momentumManagement: "momentumManaged retains baseline entries and 2x ATR stop / 5x ATR target. After 8h, exits an unprofitable position if closed 4H EMA5/13 opposes; opposite Stoch exits are suppressed only while daily EMA8/21 and 4H EMA5/13 both align.",
       duplicateSuppression: "After an entry, same-direction setup remains disarmed until Stoch RSI K exits its extreme; a new entry requires a fresh extreme.",
       overextension: "Distance from daily EMA8 divided by daily ATR(14); noChase2ATR skips entries above 2 daily ATR.",
       dailyManagement: "dailyGuard preserves stop/target and only permits an opposite Stoch extreme exit when daily EMA8/21 no longer agrees; dailyFlip preserves the stop but exits at close on completed daily EMA direction reversal.",
       excursions: "Each trade records maximum favourable and adverse excursion (MFE/MAE) in percentage terms.",
-      limitations: "These are isolated per-pair replay variants, not a portfolio simulation. Same-day daily bars use the existing six-4H-bar completeness rule."
+      limitations: "These are isolated per-pair replay variants, not a portfolio simulation. Same-day daily bars use the six-4H-bar completeness rule; OHLC-only execution cannot resolve intrabar ordering beyond stop-first."
     },
     results: COST_BPS.map(bps => ({
       roundTripCostBps: bps,
