@@ -45,7 +45,9 @@ function dailyBars(candles) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(c);
   }
-  return [...groups.values()].map(bars => ({
+  // Only use complete UTC days (six closed 4H candles). Never let a
+  // developing daily candle move the EMA8/21 direction during the day.
+  return [...groups.values()].filter(bars => bars.length === 6).map(bars => ({
     timestamp: bars[0].timestamp, open: bars[0].open,
     high: Math.max(...bars.map(x => x.high)), low: Math.min(...bars.map(x => x.low)),
     close: bars.at(-1).close, volume: bars.reduce((s, x) => s + x.volume, 0)
@@ -176,7 +178,7 @@ async function main() {
       deliberatelyRemoved: ["trendline and pivot requirements","Stoch K/D turning or cross","4H EMA5/13 entry or management","daily reversal exit","opposite-Stoch exit","hysteresis","exhaustion lock","minimum R:R gate","partial take-profit","trade TTL","regime-based sizing"]
     },
     methodology: {
-      warmup: "Signals begin after at least 25 UTC daily bars",
+      warmup: "Signals begin after at least 25 completed UTC daily bars",
       fill: "Next 4H candle open after signal candle closes",
       costs: "0, 10, 20 and 40 round-trip basis points deducted per completed trade",
       outOfSample: "Last 30% of each pair's post-warmup period; rules fixed, no parameter optimisation",
