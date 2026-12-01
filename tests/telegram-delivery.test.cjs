@@ -36,6 +36,8 @@ test("ambiguous Telegram outcomes retain the claim to avoid duplicate messages",
 test("protected test endpoint can exercise each alert type without creating trades", () => {
   const endpoint = fs.readFileSync(path.join(root, "app/api/cron/test-telegram/route.ts"), "utf8");
   assert.match(endpoint, /requestedType === "all"/);
+  assert.match(endpoint, /ALERT_TYPES = \["ENTRY_1", "ENTRY_2"\]/);
+  assert.doesNotMatch(endpoint, /ADD/);
   assert.match(endpoint, /sendAlert\(/);
   assert.match(endpoint, /testOnly: true/);
   assert.match(endpoint, /messageId: delivery\.messageId/);
