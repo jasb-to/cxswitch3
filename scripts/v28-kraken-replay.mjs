@@ -48,12 +48,12 @@ function rsiSeries(closes, period = 14) {
     if (change > 0) gain += change; else loss += Math.abs(change);
   }
   gain /= period; loss /= period;
-  const result = [loss === 0 ? 100 : 100 - 100 / (1 + gain / loss)];
+  const result = [Math.round((loss === 0 ? 100 : 100 - 100 / (1 + gain / loss)) * 10) / 10];
   for (let i = period + 1; i < closes.length; i++) {
     const change = closes[i] - closes[i - 1];
     gain = (gain * (period - 1) + Math.max(change, 0)) / period;
     loss = (loss * (period - 1) + Math.max(-change, 0)) / period;
-    result.push(loss === 0 ? 100 : 100 - 100 / (1 + gain / loss));
+    result.push(Math.round((loss === 0 ? 100 : 100 - 100 / (1 + gain / loss)) * 10) / 10);
   }
   return result;
 }
@@ -97,7 +97,7 @@ function adx(candles, period = 14) {
     const pdi = plusSmoothed[i] / value * 100, mdi = minusSmoothed[i] / value * 100;
     return pdi + mdi === 0 ? 0 : Math.abs(pdi - mdi) / (pdi + mdi) * 100;
   });
-  return wilder(dx).at(-1) ?? 0;
+  return Math.round((wilder(dx).at(-1) ?? 0) * 10) / 10;
 }
 function aggregateDaily(candles) {
   const groups = new Map();
@@ -287,9 +287,10 @@ async function main() {
   const allRuns = [];
   for (const symbol of SYMBOLS) {
     const base = symbol === "BTC" ? "XBT" : symbol;
-    const match = Object.entries(assetPairs).find(([, value]) => value.wsname?.toUpperCase() === `${base}/USD` && value.status === "online");
-    if (!match) { console.log(`SKIP ${symbol}: no online Kraken ${base}/USD spot pair`); continue; }
-    const [pairKey, pairInfo] = match;
+    const matches = Object.entries(assetPairs).filter(([, value]) => value.status === "online" && [`${base}/USD`, `${base}/USDT`].includes(value.wsname?.toUpperCase()));
+    matches.sort((a, b) => (a[1].wsname.endsWith("/USD") ? -1 : 1) - (b[1].wsname.endsWith("/USD") ? -1 : 1));
+    if (!matches.length) { console.log(`SKIP ${symbol}: no online Kraken ${base}/USD or ${base}/USDT spot pair`); continue; }
+    const [pairKey, pairInfo] = matches[0];
     await sleep(1100);
     const result = await getJson(`${API}/OHLC?pair=${encodeURIComponent(pairInfo.altname || pairKey)}&interval=240`);
     const dataKey = Object.keys(result).find(key => key !== "last");
@@ -306,7 +307,7 @@ async function main() {
       baseline: simulate(symbol, candles, false, splitTimestamp),
       protected: simulate(symbol, candles, true, splitTimestamp)
     });
-    console.log(`FETCHED ${symbol}: ${candles.length} closed 4H bars, ${new Date(candles[0].timestamp).toISOString()} to ${new Date(candles.at(-1).timestamp).toISOString()}`);
+    console.log(`FETCHED ${symbol} (${pairInfo.wsname}): ${candles.length} closed 4H bars, ${new Date(candles[0].timestamp).toISOString()} to ${new Date(candles.at(-1).timestamp).toISOString()}`);
   }
   if (allRuns.length < 5) throw new Error(`Only ${allRuns.length} supported pairs; need at least 5 to run a meaningful cross-market replay.`);
 
