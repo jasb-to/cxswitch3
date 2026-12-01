@@ -215,7 +215,19 @@ export async function getActiveSignals(): Promise<ActiveTrade[]> {
   return active;
 }
 export async function setActiveSignals(signals: ActiveTrade[]): Promise<void> {
-  const compact = signals.map(signal => {
+  // A card reset is a durable lifecycle boundary. A cron run may have loaded an
+  // older active list before the reset and attempt to save it afterwards; always
+  // re-read reset markers at the persistence boundary so that stale in-memory
+  // positions cannot be resurrected by that overlapping writer.
+  const resets = await redis.get<Record<string, number>>(CARD_RESETS_KEY) || {};
+  const eligible = signals.filter(signal => {
+    const resetAt = Number(resets[signal.pair] || 0);
+    const entryAt = Number(signal.timestamp || 0);
+    const keep = !Number.isFinite(resetAt) || resetAt <= 0 || !Number.isFinite(entryAt) || entryAt > resetAt;
+    if (!keep) console.log(`[STATE RESET GUARD] Dropped stale active trade pair=${signal.pair} id=${signal.id} entryAt=${entryAt} resetAt=${resetAt}`);
+    return keep;
+  });
+  const compact = eligible.map(signal => {
     const stored = { ...signal };
     delete stored.context;
     return stored;
