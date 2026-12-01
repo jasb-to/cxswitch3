@@ -120,11 +120,14 @@ function dailyContext(candles) {
   const daily = dailyBars(candles);
   if (daily.length < 25) return null;
   const closes = daily.map(x => x.close);
-  const e8 = ema(closes, 8).at(-1), e21 = ema(closes, 21).at(-1);
+  const e8s = ema(closes, 8), e21s = ema(closes, 21);
+  const e8 = e8s.at(-1), e21 = e21s.at(-1), e8Prev = e8s.at(-2);
   const dAtr = atr(daily);
   const e5 = ema(closes, 5).at(-1), e13 = ema(closes, 13).at(-1);
   return { direction: e8 > e21 ? "LONG" : e8 < e21 ? "SHORT" : null,
-    fastDirection: e5 > e13 ? "LONG" : e5 < e13 ? "SHORT" : null, ema8: e8, atr: dAtr };
+    fastDirection: e5 > e13 ? "LONG" : e5 < e13 ? "SHORT" : null,
+    slopeDirection: e8 > e8Prev ? "LONG" : e8 < e8Prev ? "SHORT" : null,
+    ema8: e8, atr: dAtr };
 }
 function replay(pair, candles, splitTimestamp, options = {}) {
   const trades = [];
@@ -140,6 +143,8 @@ function replay(pair, candles, splitTimestamp, options = {}) {
     const priorEma5 = ema(priorCloses, 5).at(-1), priorEma13 = ema(priorCloses, 13).at(-1);
     const fourHCrossDirection = priorEma5 <= priorEma13 && fourH5 > fourH13 ? "LONG"
       : priorEma5 >= priorEma13 && fourH5 < fourH13 ? "SHORT" : null;
+    const fourHCrossSlopeDirection = fourHCrossDirection && ctx?.slopeDirection === fourHCrossDirection
+      ? fourHCrossDirection : null;
     if (position) {
       const favourable = position.direction === "LONG" ? Math.max(0, bar.high - position.entry) : Math.max(0, position.entry - bar.low);
       const adverse = position.direction === "LONG" ? Math.max(0, position.entry - bar.low) : Math.max(0, bar.high - position.entry);
@@ -180,7 +185,8 @@ function replay(pair, candles, splitTimestamp, options = {}) {
     if (position) continue;
     const direction = options.directionMode === "daily_fast" ? ctx?.fastDirection
       : options.directionMode === "fourh_fast" ? fourHDirection
-      : options.directionMode === "fourh_cross" ? fourHCrossDirection : ctx?.direction;
+      : options.directionMode === "fourh_cross" ? fourHCrossDirection
+      : options.directionMode === "fourh_cross_slope" ? fourHCrossSlopeDirection : ctx?.direction;
     const extreme = options.directionMode === "fourh_cross" ? !!direction
       : direction === "LONG" ? k < 20 : direction === "SHORT" ? k > 80 : false;
     // Re-arm only after Stoch RSI has left the same extreme. This prevents
@@ -241,12 +247,14 @@ async function main() {
       fourHFast513: replay(symbol, candles, splitTimestamp, { directionMode: "fourh_fast" }),
       fourHCrossEntry: replay(symbol, candles, splitTimestamp, { directionMode: "fourh_cross" }),
       fourHCrossReversal: replay(symbol, candles, splitTimestamp, { directionMode: "fourh_cross", management: "fourh_cross_reverse" }),
+      fourHCrossSlopeEntry: replay(symbol, candles, splitTimestamp, { directionMode: "fourh_cross_slope" }),
+      fourHCrossSlopeReversal: replay(symbol, candles, splitTimestamp, { directionMode: "fourh_cross_slope", management: "fourh_cross_reverse" }),
       momentumManaged: replay(symbol, candles, splitTimestamp, { management: "momentum" })
     });
     console.log(`FETCHED ${symbol}: ${candles.length} closed 4H bars`);
   }
   if (runs.length < 5) throw new Error(`Only ${runs.length} pairs; need at least five`);
-  const variants = ["baseline","rearmed","noChase2ATR","dailyFast513","fourHFast513","fourHCrossEntry","fourHCrossReversal","momentumManaged","dailyGuard","dailyFlip"];
+  const variants = ["baseline","rearmed","noChase2ATR","dailyFast513","fourHFast513","fourHCrossEntry","fourHCrossReversal","fourHCrossSlopeEntry","fourHCrossSlopeReversal","momentumManaged","dailyGuard","dailyFlip"];
   const variantRuns = Object.fromEntries(variants.map(v => [v, runs.map(r => r[v])]));
   const all = variantRuns.baseline.flatMap(r => r.trades).sort((a, b) => a.entryTimestamp - b.entryTimestamp);
   const oos = variantRuns.baseline.flatMap(r => r.trades.filter(t => t.entryTimestamp >= r.splitTimestamp));
@@ -266,7 +274,7 @@ async function main() {
       costs: "0, 10, 20 and 40 round-trip basis points deducted per completed trade",
       outOfSample: "Last 30% of each pair's post-warmup period; rules fixed, no parameter optimisation",
       concurrency: "At most one open position per pair; no portfolio-wide position cap or sizing",
-      directionalSpeed: "dailyFast513 uses completed daily EMA5/13 instead of EMA8/21; fourHFast513 uses closed 4H EMA5/13 direction with Stoch extremes; fourHCrossEntry triggers directly on the closed 4H EMA5/13 crossover without waiting for a Stoch extreme; fourHCrossReversal also closes and reverses an existing position on an opposite closed 4H crossover. Signals fill next 4H open.",
+      directionalSpeed: "dailyFast513 uses completed daily EMA5/13 instead of EMA8/21; fourHFast513 uses closed 4H EMA5/13 direction with Stoch extremes; fourHCrossEntry triggers directly on the closed 4H EMA5/13 crossover without waiting for a Stoch extreme; fourHCrossReversal also closes and reverses an existing position on an opposite closed 4H crossover. Slope variants require daily EMA8 to be rising for a long crossover or falling for a short crossover, even before daily EMA8/21 flips. Signals fill next 4H open.",
       momentumManagement: "momentumManaged retains baseline entries and 2x ATR stop / 5x ATR target. After 8h, exits an unprofitable position if closed 4H EMA5/13 opposes; opposite Stoch exits are suppressed only while daily EMA8/21 and 4H EMA5/13 both align.",
       duplicateSuppression: "After an entry, same-direction setup remains disarmed until Stoch RSI K exits its extreme; a new entry requires a fresh extreme.",
       overextension: "Distance from daily EMA8 divided by daily ATR(14); noChase2ATR skips entries above 2 daily ATR.",
