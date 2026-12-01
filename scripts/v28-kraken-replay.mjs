@@ -192,10 +192,10 @@ function evaluateEntry(candles) {
 function returnPct(direction, entry, exit) {
   return (direction === "LONG" ? exit - entry : entry - exit) / entry * 100;
 }
-function simulate(pair, candles, withSafeguards, splitTimestamp) {
+function simulate(pair, candles, withSafeguards, splitTimestamp, allowedTypes = ["ENTRY_1", "ADD"]) {
   const trades = [];
   let position = null, hysteresis = null, exhaustion = null;
-  let rawCandidates = 0, internalEntry2 = 0, hysteresisBlocks = 0, exhaustionBlocks = 0, momentumExits = 0;
+  let rawCandidates = 0, internalEntry2 = 0, typeFiltered = 0, hysteresisBlocks = 0, exhaustionBlocks = 0, momentumExits = 0;
   const firstValidIndex = candles.findIndex((_, i) => aggregateDaily(candles.slice(0, i + 1)).length >= 25);
   const start = Math.max(firstValidIndex, 0);
   for (let i = start; i < candles.length - 1; i++) {
@@ -244,6 +244,7 @@ function simulate(pair, candles, withSafeguards, splitTimestamp) {
     // Original V28 compatibility layer suppresses ENTRY_2 alerts. It is internal only.
     // Do not open a simulated position or consume a delivery hysteresis lock for it.
     if (signal.type === "ENTRY_2") { internalEntry2++; continue; }
+    if (!allowedTypes.includes(signal.type)) { typeFiltered++; continue; }
     if (hysteresis && signal.timestamp < hysteresis.lockUntil && hysteresis.type === signal.type &&
         Math.abs(signal.signalPrice - hysteresis.price) / hysteresis.price < 0.005) {
       hysteresisBlocks++; continue;
@@ -266,7 +267,7 @@ function simulate(pair, candles, withSafeguards, splitTimestamp) {
     const last = candles.at(-1), exit = last.close;
     trades.push({ pair, type: position.type, direction: position.direction, entryTimestamp: position.entryTimestamp, entry: position.entry, exitTimestamp: last.timestamp, exit, reason: "end_of_data", grossReturnPct: returnPct(position.direction, position.entry, exit), ageHours: (last.timestamp - position.entryTimestamp) / 3600000 });
   }
-  return { pair, bars: candles.length, firstBar: candles[0].timestamp, lastBar: candles.at(-1).timestamp, rawCandidates, internalEntry2, hysteresisBlocks, exhaustionBlocks, momentumExits, trades, splitTimestamp };
+  return { pair, bars: candles.length, firstBar: candles[0].timestamp, lastBar: candles.at(-1).timestamp, rawCandidates, internalEntry2, typeFiltered, hysteresisBlocks, exhaustionBlocks, momentumExits, trades, splitTimestamp };
 }
 function metrics(trades, costBps) {
   const returns = trades.map(t => t.grossReturnPct - costBps / 100);
@@ -308,14 +309,16 @@ async function main() {
     const splitTimestamp = candles[firstValid].timestamp + (candles.at(-1).timestamp - candles[firstValid].timestamp) * 0.7;
     allRuns.push({
       baseline: simulate(symbol, candles, false, splitTimestamp),
-      protected: simulate(symbol, candles, true, splitTimestamp)
+      protected: simulate(symbol, candles, true, splitTimestamp),
+      protectedEntry1Only: simulate(symbol, candles, true, splitTimestamp, ["ENTRY_1"]),
+      protectedAddOnly: simulate(symbol, candles, true, splitTimestamp, ["ADD"])
     });
     console.log(`FETCHED ${symbol} (${pairInfo.wsname}): ${candles.length} closed 4H bars, ${new Date(candles[0].timestamp).toISOString()} to ${new Date(candles.at(-1).timestamp).toISOString()}`);
   }
   if (allRuns.length < 5) throw new Error(`Only ${allRuns.length} supported pairs; need at least 5 to run a meaningful cross-market replay.`);
 
   const scenarios = [];
-  for (const variant of ["baseline", "protected"]) {
+  for (const variant of ["baseline", "protected", "protectedEntry1Only", "protectedAddOnly"]) {
     const trades = allRuns.flatMap(run => run[variant].trades).sort((a, b) => a.entryTimestamp - b.entryTimestamp);
     const oosTrades = allRuns.flatMap(run => run[variant].trades.filter(t => t.entryTimestamp >= run[variant].splitTimestamp));
     for (const costBps of COST_BPS) {
@@ -340,11 +343,11 @@ async function main() {
       trendline: "Refit on the last five confirmed pivots each closed 4H candle; no rolling-index cache reuse",
       fill: "Next 4H candle open after the signal candle closes",
       exits: "Stop/target first-touch; original daily reversal and opposite Stoch extreme; 24h ENTRY or 4h ADD TTL",
-      protectedVariant: "Adds 4H EMA5/13 losing-trade exit after 8h; profitable misaligned trades are held; suppresses Stoch exit when daily and 4H momentum agree; after first ENTRY_1, blocks further entries in that direction while Stoch remains extreme",
+      protectedVariant: "Adds 4H EMA5/13 losing-trade exit after 8h; profitable misaligned trades are held; suppresses Stoch exit when daily and 4H momentum agree; after first ENTRY_1, blocks further entries in that direction while Stoch remains extreme. Additional diagnostic variants test ENTRY_1-only and ADD-only.",
       execution: "No order-book simulation, funding, partial fills or account sizing; cost sensitivity is deducted as round-trip basis points",
       oos: "Last 30% of each pair's post-warmup time window; fixed rules, no parameter optimisation"
     },
-    coverage: allRuns.map(run => ({ pair: run.baseline.pair, bars: run.baseline.bars, from: new Date(run.baseline.firstBar).toISOString(), to: new Date(run.baseline.lastBar).toISOString(), baselineTrades: run.baseline.trades.length, protectedTrades: run.protected.trades.length, rawCandidates: run.baseline.rawCandidates, internalEntry2: run.baseline.internalEntry2, exhaustionBlocks: run.protected.exhaustionBlocks, momentumExits: run.protected.momentumExits })),
+    coverage: allRuns.map(run => ({ pair: run.baseline.pair, bars: run.baseline.bars, from: new Date(run.baseline.firstBar).toISOString(), to: new Date(run.baseline.lastBar).toISOString(), baselineTrades: run.baseline.trades.length, protectedTrades: run.protected.trades.length, protectedEntry1OnlyTrades: run.protectedEntry1Only.trades.length, protectedAddOnlyTrades: run.protectedAddOnly.trades.length, rawCandidates: run.baseline.rawCandidates, internalEntry2: run.baseline.internalEntry2, exhaustionBlocks: run.protected.exhaustionBlocks, momentumExits: run.protected.momentumExits })),
     scenarios
   };
   fs.mkdirSync("artifacts", { recursive: true });
