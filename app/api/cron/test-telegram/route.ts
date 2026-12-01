@@ -4,7 +4,7 @@ import { sendAlert } from "@/lib/telegram";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const ALERT_TYPES = ["ENTRY_1", "ENTRY_2", "ADD"] as const;
+const ALERT_TYPES = ["ENTRY_1", "ENTRY_2"] as const;
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       ? [requestedType as typeof ALERT_TYPES[number]]
       : null;
   if (!types) {
-    return NextResponse.json({ error: "type must be ENTRY_1, ENTRY_2, ADD, or all" }, { status: 400 });
+    return NextResponse.json({ error: "type must be ENTRY_1, ENTRY_2, or all" }, { status: 400 });
   }
 
   const results: Array<{ type: string; ok: boolean; messageId?: number; error?: string }> = [];
