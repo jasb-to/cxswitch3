@@ -234,6 +234,10 @@ function simulate(pair, candles, withSafeguards, splitTimestamp) {
     }
 
     if (position || exitedThisBar) continue;
+    if (withSafeguards && exhaustion) {
+      const stillExtreme = exhaustion.direction === "LONG" ? stoch.k < 20 : stoch.k > 80;
+      if (!stillExtreme) exhaustion = null;
+    }
     const signal = evaluateEntry(history);
     if (!signal) continue;
     rawCandidates++;
@@ -242,9 +246,7 @@ function simulate(pair, candles, withSafeguards, splitTimestamp) {
       hysteresisBlocks++; continue;
     }
     if (withSafeguards && exhaustion && exhaustion.direction === signal.direction) {
-      const stillExtreme = signal.direction === "LONG" ? stoch.k < 20 : stoch.k > 80;
-      if (stillExtreme) { exhaustionBlocks++; continue; }
-      exhaustion = null;
+      exhaustionBlocks++; continue;
     }
 
     const nextBar = candles[i + 1];
@@ -311,12 +313,12 @@ async function main() {
   const scenarios = [];
   for (const variant of ["baseline", "protected"]) {
     const trades = allRuns.flatMap(run => run[variant].trades).sort((a, b) => a.entryTimestamp - b.entryTimestamp);
-    const split = allRuns[0][variant].splitTimestamp;
+    const oosTrades = allRuns.flatMap(run => run[variant].trades.filter(t => t.entryTimestamp >= run[variant].splitTimestamp));
     for (const costBps of COST_BPS) {
       scenarios.push({
         variant, roundTripCostBps: costBps,
         fullPeriod: metrics(trades, costBps),
-        outOfSampleLast30Pct: metrics(trades.filter(t => t.entryTimestamp >= split), costBps),
+        outOfSampleLast30Pct: metrics(oosTrades, costBps),
         perPair: allRuns.map(run => ({ pair: run[variant].pair, ...metrics(run[variant].trades, costBps) }))
       });
     }
