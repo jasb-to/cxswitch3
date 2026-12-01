@@ -28,6 +28,7 @@ test("active management calls V28 shouldHold with live price and persists exits"
 });
 
 test("alert matrix permits only ENTRY_1 and ENTRY_2", () => {
-  assert.ok(telegram.includes('type!=="ENTRY_1"&&type!=="ENTRY_2"&&type!=="ADD"'));
+  assert.ok(telegram.includes('type!=="ENTRY_1"&&type!=="ENTRY_2'));
+  assert.doesNotMatch(telegram,/ADD/);
   assert.ok(cron.includes("ENTRY_2"));
 });
