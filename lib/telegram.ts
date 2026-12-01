@@ -16,16 +16,13 @@ export async function sendAlert(signal:any){
   if(!token||!chatId)throw new Error("Telegram alerting is not configured: TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID missing");
 
   const type=signal.signalType||signal.state;
-  if(type!=="ENTRY_1"&&type!=="ENTRY_2"&&type!=="ADD") throw new Error("Only ENTRY_1, ENTRY_2 and ADD alerts are permitted: "+String(type));
+  if(type!=="ENTRY_1"&&type!=="ENTRY_2") throw new Error("Only ENTRY_1 and ENTRY_2 alerts are permitted: "+String(type));
 
   const emoji=signal.signalEmoji||"📊";
   const dir=signal.bias==="LONG"?"📈":"📉";
   const entry=Number(signal.price??signal.entry);
-  // ADD alerts share the original active position's target; keep the ADD leg's own entry and stop.
-  const sharedPositionTarget=Number(signal.sharedPositionTarget);
-  const useSharedPositionTarget=type==="ADD"&&Number.isFinite(sharedPositionTarget)&&sharedPositionTarget>0;
-  const rawTp1=useSharedPositionTarget?sharedPositionTarget:Number(signal.takeProfit1??signal.tp1);
-  const rawTp2=useSharedPositionTarget?sharedPositionTarget:Number(signal.takeProfit2??signal.tp2);
+  const rawTp1=Number(signal.takeProfit1??signal.tp1);
+  const rawTp2=Number(signal.takeProfit2??signal.tp2);
   const singleTarget=Number.isFinite(rawTp1)&&Number.isFinite(rawTp2)&&rawTp1===rawTp2;
   const tp1=rawTp1;
   const tp2=rawTp2;
@@ -47,16 +44,8 @@ export async function sendAlert(signal:any){
     .replace(/^⚠️\s*JARVIS SKEPTIC:\s*/i,"")
     .trim();
   const skepticLine=skepticReason?`⚠️ JARVIS SKEPTIC: ${skepticReason}`:"";
-  const regimePct=Math.round(Number(ctx.regimeSizeMultiplier??1)*100);
-  const entryPct=Math.round(Number(ctx.entrySizeMultiplier??1)*100);
-  const riskPct=Math.round(Number(ctx.riskSizeMultiplier??1)*100);
   const sizePct=Math.round(Number(sizeMultiplier??1)*100);
-  const riskAdjusted=Number(ctx.riskSizeMultiplier??1)<1;
-  const sizeText=riskAdjusted
-    ? `${sizePct}% (regime ${regimePct}% × entry ${entryPct}% × risk ${riskPct}%)`
-    : sizePct===25 ? "25% (recent cross + low regime)"
-    : sizePct===50 ? (ctx.entryCrossType==="recent"?"50% (recent cross)":ctx.entryCrossType==="fresh"?"50% (low regime)":signalClass==="REVERSAL"?"50% (counter-trend)":"50% (reduced size)")
-    : `${sizePct}%`;
+  const sizeText=`${sizePct}%`;
   const strategyReason=typeof signal.reason==="string"?signal.reason.trim():"";
   const contextReason=signal.context?.entryCrossType==="recent"
     ? "Reason: recent 4H Stoch RSI cross ("+(signal.context?.crossAgeInCandles??"?")+" candles ago)"
@@ -71,14 +60,14 @@ export async function sendAlert(signal:any){
   ].filter(Boolean);
   const reasonText=reasonLines.join("\n");
   const lines=[
-    `${emoji} CX SWITCH v${CXSWITCH_VERSION} — ${type==="ADD"?"ADD (Position Building)":type}`,
+    `${emoji} CX SWITCH v${CXSWITCH_VERSION} — ${type}`,
     ...(signal.testOnly===true?["🧪 TEST ONLY — NOT A TRADING SIGNAL",""]:[]),
     `${dir} ${signal.symbol} — ${signal.bias}`,
     `Entry: ${formatPrice(entry)} · MARKET`,
     `SL: ${formatPrice(stop)}`,
     useSharedPositionTarget?`TP (shared position): ${formatPrice(tp1)}`:singleTarget?`TP: ${formatPrice(tp1)}`:`TP1: ${formatPrice(tp1)}`,
     ...(singleTarget?[]:[`TP2: ${formatPrice(tp2)}`]),
-    `RR${useSharedPositionTarget?" (ADD leg)":singleTarget?"":" (TP1)"}: ${rrTp1==null?"-":rrTp1.toFixed(2)+"R"}`,
+    `RR${singleTarget?"":" (TP1)"}: ${rrTp1==null?"-":rrTp1.toFixed(2)+"R"}`,
     ...(singleTarget?[]:[`RR (TP2): ${rrTp2==null?"-":rrTp2.toFixed(2)+"R"}`]),
     `Size: ${sizeText}`,
     skepticLine ? "" : jarvis?.verdict ? `JARVIS: ${jarvis.verdict}` : "",
@@ -86,7 +75,7 @@ export async function sendAlert(signal:any){
     skepticLine
   ].filter(Boolean).join("\n");
 
-  // V28 mirrors its single executable target into tp1 and tp2 for compatibility; display it once.
+  // V28 mirrors its executable target into tp1 and tp2 for compatibility; display it once.
 
   const response=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:lines}),signal:AbortSignal.timeout(6000)});
   const body=await response.text().catch(()=>"");
