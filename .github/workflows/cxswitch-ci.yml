@@ -2,7 +2,7 @@ name: CXSwitch CI
 
 on:
   push:
-    branches: [fix/v28-entry-exit-consistency, fix/dashboard-momentum-hold-label]
+    branches: [fix/v28-entry-exit-consistency, fix/dashboard-momentum-hold-label, reset/original-v28-clean-rebuild]
   pull_request:
     branches: [main]
 
