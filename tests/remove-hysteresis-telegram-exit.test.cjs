@@ -13,6 +13,7 @@ test("V28 duplicate suppression is 24-hour and price-banded, with KV persistence
   assert.match(strategy, /const HYSTERESIS_BAND = 0\.005/);
   assert.match(strategy, /lastSignalCandleTimestamp/);
   assert.match(strategy, /isHysteresisBlocked\(/);
+  assert.match(strategy, /age>24\*60\*60\*1000/);
   assert.match(strategy, /getHysteresisState/);
   assert.match(strategy, /setHysteresisState/);
   assert.match(route, /loadTrendlinesFromKV\(\)/);
@@ -21,9 +22,11 @@ test("V28 duplicate suppression is 24-hour and price-banded, with KV persistence
 });
 
 test("ENTRY_1 is the only generated signal and active pairs are suppressed", () => {
-  assert.match(strategy, /entry2Ready&&!activePairPosition/);
-  assert.match(strategy, /entry2Eligible&&!activePairPosition/);
-  assert.doesNotMatch(strategy, /entry2Continuation/);
+  const entry = strategy.slice(strategy.indexOf("export function generateSignal("), strategy.indexOf("// --- MARKET SNAPSHOT ---"));
+  assert.match(entry, /type:"ENTRY_1"/);
+  assert.doesNotMatch(entry, /type:"ENTRY_2"/);
+  assert.match(entry, /activePairPosition/);
+  assert.match(entry, /correlationCapBlocked/);
 });
 
 test("4H EMA5/13 misalignment exits losing trades but never tightens profitable stops", () => {
