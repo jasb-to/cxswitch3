@@ -309,6 +309,8 @@ async function main() {
     const splitTimestamp = candles[firstValid].timestamp + (candles.at(-1).timestamp - candles[firstValid].timestamp) * 0.7;
     allRuns.push({
       baseline: simulate(symbol, candles, false, splitTimestamp),
+      baselineEntry1Only: simulate(symbol, candles, false, splitTimestamp, ["ENTRY_1"]),
+      baselineAddOnly: simulate(symbol, candles, false, splitTimestamp, ["ADD"]),
       protected: simulate(symbol, candles, true, splitTimestamp),
       protectedEntry1Only: simulate(symbol, candles, true, splitTimestamp, ["ENTRY_1"]),
       protectedAddOnly: simulate(symbol, candles, true, splitTimestamp, ["ADD"])
@@ -318,7 +320,7 @@ async function main() {
   if (allRuns.length < 5) throw new Error(`Only ${allRuns.length} supported pairs; need at least 5 to run a meaningful cross-market replay.`);
 
   const scenarios = [];
-  for (const variant of ["baseline", "protected", "protectedEntry1Only", "protectedAddOnly"]) {
+  for (const variant of ["baseline", "baselineEntry1Only", "baselineAddOnly", "protected", "protectedEntry1Only", "protectedAddOnly"]) {
     const trades = allRuns.flatMap(run => run[variant].trades).sort((a, b) => a.entryTimestamp - b.entryTimestamp);
     const oosTrades = allRuns.flatMap(run => run[variant].trades.filter(t => t.entryTimestamp >= run[variant].splitTimestamp));
     for (const costBps of COST_BPS) {
@@ -347,7 +349,7 @@ async function main() {
       execution: "No order-book simulation, funding, partial fills or account sizing; cost sensitivity is deducted as round-trip basis points",
       oos: "Last 30% of each pair's post-warmup time window; fixed rules, no parameter optimisation"
     },
-    coverage: allRuns.map(run => ({ pair: run.baseline.pair, bars: run.baseline.bars, from: new Date(run.baseline.firstBar).toISOString(), to: new Date(run.baseline.lastBar).toISOString(), baselineTrades: run.baseline.trades.length, protectedTrades: run.protected.trades.length, protectedEntry1OnlyTrades: run.protectedEntry1Only.trades.length, protectedAddOnlyTrades: run.protectedAddOnly.trades.length, rawCandidates: run.baseline.rawCandidates, internalEntry2: run.baseline.internalEntry2, exhaustionBlocks: run.protected.exhaustionBlocks, momentumExits: run.protected.momentumExits })),
+    coverage: allRuns.map(run => ({ pair: run.baseline.pair, bars: run.baseline.bars, from: new Date(run.baseline.firstBar).toISOString(), to: new Date(run.baseline.lastBar).toISOString(), baselineTrades: run.baseline.trades.length, baselineEntry1OnlyTrades: run.baselineEntry1Only.trades.length, baselineAddOnlyTrades: run.baselineAddOnly.trades.length, protectedTrades: run.protected.trades.length, protectedEntry1OnlyTrades: run.protectedEntry1Only.trades.length, protectedAddOnlyTrades: run.protectedAddOnly.trades.length, rawCandidates: run.baseline.rawCandidates, internalEntry2: run.baseline.internalEntry2, exhaustionBlocks: run.protected.exhaustionBlocks, momentumExits: run.protected.momentumExits })),
     scenarios
   };
   fs.mkdirSync("artifacts", { recursive: true });
