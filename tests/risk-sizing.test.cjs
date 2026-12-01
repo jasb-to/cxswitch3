@@ -14,7 +14,9 @@ test("base regime sizing remains unchanged before quarter-Kelly signal sizing", 
   assert.ok(strategy.includes('"CHOP"'));
 });
 
-test("generated signal applies half-Kelly for HIGH/MED and quarter-Kelly for LOW/CHOP", () => {\n  assert.ok(strategy.includes("sizeMultiplier:0.25|0.5|1"));\n  assert.ok(strategy.includes("const size=regime.sizeMultiplier===1?0.5:0.25"));
+test("generated signal applies half-Kelly for HIGH/MED and quarter-Kelly for LOW/CHOP", () => {
+  assert.ok(strategy.includes("sizeMultiplier:0.25|0.5|1"));
+  assert.ok(strategy.includes("const size=regime.sizeMultiplier===1?0.5:0.25"));
   assert.ok(strategy.includes('strength==="LOW"||state==="CHOP"?0.5:1'));
   assert.ok(strategy.includes("const MAX_LEVERAGE = 15"));
   assert.ok(strategy.includes("liquidationPrice"));
