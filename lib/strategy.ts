@@ -462,8 +462,9 @@ export function evaluateGates(pair:string,candles4h:Candle[],currentPrice:number
  const hardCap=direction==="LONG"?st.k<5:direction==="SHORT"?st.k>95:false;
  const exhausted=!!direction&&isExhaustionBlocked(pair,direction,st.k);
  const active=activeSignals.some(x=>x.pair===pair);
+ const correlationCapBlocked=!!direction&&activeSignals.filter(x=>x.direction===direction).length>=2;
  const hysteresis=!!direction&&isHysteresisBlocked(pair,"ENTRY_1",price,bars.at(-1)?.timestamp??0);
- const ready=!!direction&&!!trendline&&near&&extreme&&!hardCap&&!exhausted&&!active&&!hysteresis;
+ const ready=!!direction&&!!trendline&&near&&extreme&&!hardCap&&!exhausted&&!active&&!correlationCapBlocked&&!hysteresis;
  const regime=computeRegime(bars);
  const fourHCloses=closes,e5=ema(fourHCloses,5).at(-1)??0,e13=ema(fourHCloses,13).at(-1)??0;
  const fourHDirection=e5>e13?"LONG":e5<e13?"SHORT":null;
@@ -475,6 +476,7 @@ export function evaluateGates(pair:string,candles4h:Candle[],currentPrice:number
  if(hardCap)missing.push("Stoch RSI exhaustion hard cap");
  if(exhausted)missing.push("repeat ENTRY_1 blocked until Stoch RSI leaves extreme");
  if(active)missing.push("active position already exists for pair");
+ if(correlationCapBlocked)missing.push("maximum two active positions in the same direction");
  if(hysteresis)missing.push("24h/0.5% ENTRY_1 hysteresis");
  return {
   direction:ready?direction:null,zone:null,trendlineSlope:0,
@@ -503,6 +505,7 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  const hardCap=direction==="LONG"?st.k<5:direction==="SHORT"?st.k>95:false;
  const exhausted=!!direction&&isExhaustionBlocked(pair,direction,st.k);
  const activePairPosition=_activeSignals.some(x=>x.pair===pair);
+ const correlationCapBlocked=!!direction&&_activeSignals.filter(x=>x.direction===direction).length>=2;
  const hysteresis=!!direction&&isHysteresisBlocked(pair,"ENTRY_1",price,candleTimestamp);
  const fourH5=ema(closes,5).at(-1)??0,fourH13=ema(closes,13).at(-1)??0;
  const fourHDirection:Direction|null=fourH5>fourH13?"LONG":fourH5<fourH13?"SHORT":null;
@@ -516,8 +519,9 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  if(hardCap)debug.push("[WAIT] Stoch RSI hard exhaustion cap");
  if(exhausted)debug.push("[EXHAUSTION] Repeat ENTRY_1 blocked until Stoch RSI leaves the extreme zone");
  if(activePairPosition)debug.push("[SUPPRESSED] active_position_exists");
+ if(correlationCapBlocked)debug.push("[WAIT] Correlation cap reached: already 2 active "+direction+" positions.");
  if(hysteresis)debug.push("[HYSTERESIS] ENTRY_1 blocked inside 24h/0.5% band");
- if(!direction||!trendline||!near||!extreme||hardCap||exhausted||activePairPosition||hysteresis)
+ if(!direction||!trendline||!near||!extreme||hardCap||exhausted||activePairPosition||correlationCapBlocked||hysteresis)
   return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};
  const avalue=atr(bars,14),recent=bars.slice(-20);
  if(!Number.isFinite(avalue)||avalue<=0){debug.push("[SIGNAL BLOCKED] invalid ATR");return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};}
@@ -562,7 +566,7 @@ export function getMarketSnapshot(pair:string,_candles1h:Candle[],candles4h:Cand
  const momentumAligned=direction?fourHDirection===direction:null,rv=rsi(q),av=adx(bars);
  const hardCap=direction==="LONG"?st.k>95:direction==="SHORT"?st.k<5:false;
  const tl=macro.direction?getTrendline(pair,bars,macro.direction,"MACRO"):fast.direction?getTrendline(pair,bars,fast.direction,"FAST"):null,price=bars.at(-1)?.close??0,trendlineDistancePct=tl&&tl.price>0?Math.abs(price-tl.price)/tl.price*100:null;
- return{pair,price,timestamp:Date.now(),trend:reg.state,regime:reg.state,dailyDirection:macro.direction??null,entry1Direction:fast.direction??null,alignedDirection:macro.direction??null,dailyStrength:macro.strength,dailyClose:dq.at(-1)??0,dailyFastEma5:fast.ema5,dailyFastEma13:fast.ema13,dailyFastPrice:fast.price,dailyFastPriceAboveEma5:fast.priceAboveEma5,dailyFastEma5Slope:fast.slope,dailyFastEma5SlopeUp:fast.slopeUp,dailyE5:d5,dailyE8:d8,dailyE13:d13,dailyE21:d21,ema5_1d:d5,ema8_1d:d8,ema13_1d:d13,ema21_1d:d21,ema5_4h:e5,ema13_4h:e13,ema8_4h:e8,ema21_4h:e21,fourHTacticalDirection:fourHDirection??"NEUTRAL",fourHDirection:fourHDirection??"NEUTRAL",trendlineDistancePct,stochK:st.k,stochD:st.d,stochK4h:st.k,stochD4h:st.d,stochK1d:st1.k,stochD1d:st1.d,adx:av,rsi:rv,trendlinePrice:tl?.price??0,distToTrendline:trendlineDistancePct,sizeMultiplier:reg.sizeMultiplier,momentumAligned,exhaustion:hardCap?"Stoch hard cap":null,strategyStatus:"V28 ENTRY_1 ONLY — DAILY MACRO EMA8/21 "+(direction??"UNAVAILABLE")+" | 4H EMA5/13 MANAGEMENT ONLY"};
+ return{pair,price,timestamp:Date.now(),trend:reg.state,regime:reg.state,dailyDirection:macro.direction??null,entry1Direction:macro.direction??null,alignedDirection:macro.direction??null,dailyStrength:macro.strength,dailyClose:dq.at(-1)??0,dailyFastEma5:fast.ema5,dailyFastEma13:fast.ema13,dailyFastPrice:fast.price,dailyFastPriceAboveEma5:fast.priceAboveEma5,dailyFastEma5Slope:fast.slope,dailyFastEma5SlopeUp:fast.slopeUp,dailyE5:d5,dailyE8:d8,dailyE13:d13,dailyE21:d21,ema5_1d:d5,ema8_1d:d8,ema13_1d:d13,ema21_1d:d21,ema5_4h:e5,ema13_4h:e13,ema8_4h:e8,ema21_4h:e21,fourHTacticalDirection:fourHDirection??"NEUTRAL",fourHDirection:fourHDirection??"NEUTRAL",trendlineDistancePct,stochK:st.k,stochD:st.d,stochK4h:st.k,stochD4h:st.d,stochK1d:st1.k,stochD1d:st1.d,adx:av,rsi:rv,trendlinePrice:tl?.price??0,distToTrendline:trendlineDistancePct,sizeMultiplier:reg.sizeMultiplier,momentumAligned,exhaustion:hardCap?"Stoch hard cap":null,strategyStatus:"V28 ENTRY_1 ONLY — DAILY MACRO EMA8/21 "+(direction??"UNAVAILABLE")+" | 4H EMA5/13 MANAGEMENT ONLY"};
 }
 
 // --- VALIDITY ---
