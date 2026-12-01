@@ -82,6 +82,9 @@ export function getStochHistoryPointCount(closes:number[]):number{return Math.ma
 interface TrendlineState {
   slope: number;
   intercept: number;
+  // Absolute x-axis anchor; stable when the rolling candle window advances.
+  anchorTimestamp?: number;
+  r2?: number;
   pivots: { index: number; price: number; timestamp: number }[];
   lastUpdated: number;
   direction: "LONG" | "SHORT";
@@ -339,55 +342,77 @@ function findPivots(candles: Candle[], direction: "LONG" | "SHORT"): { index: nu
 function getTrendline(pair: string, candles: Candle[], direction: "LONG" | "SHORT", track: "FAST" | "MACRO"): { price: number; r2: number; age: number } | null {
   const len = candles.length;
   if (len < 20) return null;
-  
+
   const pivots = findPivots(candles, direction);
   if (pivots.length < 3) return null;
-  
+
   const recentPivots = pivots.slice(-5);
   const now = candles[candles.length - 1].timestamp;
-  
   const stateKey = `${pair}:${track}:${direction}`;
   const existing = trendlineStore.get(stateKey);
   const maxAge = 7 * 24 * 60 * 60 * 1000;
-  
-  if (existing && existing.direction === direction && (now - existing.lastUpdated) < maxAge) {
+  const barDurationMs = 4 * 60 * 60 * 1000;
+
+  // Ignore legacy index-based cache entries once, then rebuild them on an
+  // absolute timestamp axis. A rolling candle window cannot shift this axis.
+  if (
+    existing &&
+    existing.direction === direction &&
+    Number.isFinite(existing.anchorTimestamp) &&
+    (now - existing.lastUpdated) >= 0 &&
+    (now - existing.lastUpdated) < maxAge
+  ) {
     const lastPivot = recentPivots[recentPivots.length - 1];
-    const projectedPrice = existing.slope * lastPivot.index + existing.intercept;
-    const deviation = Math.abs(lastPivot.price - projectedPrice) / projectedPrice;
-    
+    const lastPivotX = (lastPivot.timestamp - existing.anchorTimestamp!) / barDurationMs;
+    const projectedPrice = existing.slope * lastPivotX + existing.intercept;
+    const deviation = projectedPrice > 0
+      ? Math.abs(lastPivot.price - projectedPrice) / projectedPrice
+      : Infinity;
+
     if (deviation < 0.02) {
-      const currentIndex = len - 1;
-      const price = existing.slope * currentIndex + existing.intercept;
-      return { price, r2: 0.85, age: now - existing.lastUpdated };
+      const currentX = (now - existing.anchorTimestamp!) / barDurationMs;
+      const price = existing.slope * currentX + existing.intercept;
+      if (Number.isFinite(price) && price > 0) {
+        return { price, r2: existing.r2 ?? 0, age: now - existing.lastUpdated };
+      }
     }
   }
-  
+
+  // Fit against elapsed 4H intervals from a fixed pivot timestamp, not
+  // array indices whose origin changes as Kraken's rolling history advances.
+  const anchorTimestamp = recentPivots[0].timestamp;
+  const xValues = recentPivots.map(p => (p.timestamp - anchorTimestamp) / barDurationMs);
   const n = recentPivots.length;
-  const sumX = recentPivots.reduce((s, p) => s + p.index, 0);
+  const sumX = xValues.reduce((s, x) => s + x, 0);
   const sumY = recentPivots.reduce((s, p) => s + p.price, 0);
-  const sumXY = recentPivots.reduce((s, p) => s + p.index * p.price, 0);
-  const sumX2 = recentPivots.reduce((s, p) => s + p.index * p.index, 0);
-  
-  const slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+  const sumXY = recentPivots.reduce((s, p, i) => s + xValues[i] * p.price, 0);
+  const sumX2 = xValues.reduce((s, x) => s + x * x, 0);
+  const denominator = n * sumX2 - sumX * sumX;
+  if (!Number.isFinite(denominator) || Math.abs(denominator) < Number.EPSILON) return null;
+
+  const slope = (n * sumXY - sumX * sumY) / denominator;
   const intercept = (sumY - slope * sumX) / n;
-  
   const yMean = sumY / n;
   const ssTotal = recentPivots.reduce((s, p) => s + Math.pow(p.price - yMean, 2), 0);
-  const ssResidual = recentPivots.reduce((s, p) => s + Math.pow(p.price - (slope * p.index + intercept), 2), 0);
+  const ssResidual = recentPivots.reduce((s, p, i) => s + Math.pow(p.price - (slope * xValues[i] + intercept), 2), 0);
   const r2 = ssTotal === 0 ? 0 : 1 - (ssResidual / ssTotal);
-  
+  const roundedR2 = Math.round(r2 * 100) / 100;
+
   trendlineStore.set(stateKey, {
     slope,
     intercept,
+    anchorTimestamp,
+    r2: roundedR2,
     pivots: recentPivots,
     lastUpdated: now,
     direction,
   });
-  
-  const currentIndex = len - 1;
-  const price = slope * currentIndex + intercept;
-  
-  return { price, r2: Math.round(r2 * 100) / 100, age: 0 };
+
+  const currentX = (now - anchorTimestamp) / barDurationMs;
+  const price = slope * currentX + intercept;
+  if (!Number.isFinite(price) || price <= 0) return null;
+
+  return { price, r2: roundedR2, age: 0 };
 }
 
 // --- 1D TREND ---
