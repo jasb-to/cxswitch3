@@ -2,7 +2,7 @@ name: CXSwitch CI
 
 on:
   push:
-    branches: [fix/v28-entry-exit-consistency, fix/dashboard-momentum-hold-label, reset/original-v28-clean-rebuild]
+    branches: [fix/v28-entry-exit-consistency, fix/dashboard-momentum-hold-label, reset/original-v28-clean-rebuild, research/minimal-ema-stoch-replay]
   pull_request:
     branches: [main]
 
@@ -12,7 +12,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -32,9 +32,17 @@ jobs:
         run: pnpm test
       - name: Run Kraken V28 historical replay
         run: node scripts/v28-kraken-replay.mjs
-      - name: Upload replay report
+      - name: Upload V28 replay report
         uses: actions/upload-artifact@v4
         with:
           name: v28-kraken-replay-report
           path: artifacts/v28-kraken-replay.json
+          if-no-files-found: error
+      - name: Run minimal EMA + Stoch RSI replay
+        run: node scripts/minimal-ema-stoch-replay.mjs
+      - name: Upload minimal strategy replay report
+        uses: actions/upload-artifact@v4
+        with:
+          name: minimal-ema-stoch-replay-report
+          path: artifacts/minimal-ema-stoch-replay.json
           if-no-files-found: error
