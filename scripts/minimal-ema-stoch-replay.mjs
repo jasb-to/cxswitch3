@@ -67,12 +67,14 @@ function rsiSeries(closes, period = 14) {
     if (change > 0) gain += change; else loss += Math.abs(change);
   }
   gain /= period; loss /= period;
-  const out = [loss === 0 ? 100 : 100 - 100 / (1 + gain / loss)];
+  const initial = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+  const out = [Math.round(initial * 10) / 10];
   for (let i = period + 1; i < closes.length; i++) {
     const change = closes[i] - closes[i - 1];
     gain = (gain * 13 + Math.max(change, 0)) / 14;
     loss = (loss * 13 + Math.max(-change, 0)) / 14;
-    out.push(loss === 0 ? 100 : 100 - 100 / (1 + gain / loss));
+    const value = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+    out.push(Math.round(value * 10) / 10);
   }
   return out;
 }
@@ -86,7 +88,7 @@ function stochK(closes) {
   }
   const smoothed = [];
   for (let i = 2; i < raw.length; i++) smoothed.push(mean(raw.slice(i - 2, i + 1)));
-  return smoothed.length ? smoothed.at(-1) : 50;
+  return smoothed.length ? Math.round(smoothed.at(-1) * 10) / 10 : 50;
 }
 function atr(candles, period = 14) {
   const tr = [];
