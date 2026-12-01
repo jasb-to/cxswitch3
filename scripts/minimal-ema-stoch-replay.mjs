@@ -148,6 +148,8 @@ function replay(pair, candles, splitTimestamp, options = {}) {
       const stochExit = options.management === "daily_guard" && oppositeExtreme && ctx?.direction !== position.direction;
       const ageMs = bar.timestamp - position.entryTimestamp;
       const unrealisedPct = pct(position.direction, position.entry, bar.close);
+      const dailyReversalExit = options.management === "momentum" && !!ctx?.direction
+        && ctx.direction !== position.direction && unrealisedPct <= 0;
       const momentumExit = options.management === "momentum" && ageMs >= 8 * 60 * 60 * 1000
         && unrealisedPct <= 0 && fourHDirection !== position.direction;
       const trendProtectedStochExit = options.management === "momentum" && oppositeExtreme
@@ -156,6 +158,7 @@ function replay(pair, candles, splitTimestamp, options = {}) {
       if (stopHit) { reason = "stop"; exit = position.stop; }
       else if (targetHit) { reason = "target"; exit = position.target; }
       else if (dailyFlip) reason = "daily_ema_flip";
+      else if (dailyReversalExit) reason = "daily_ema8_21_reversed_unprofitable";
       else if (momentumExit) reason = "4h_ema5_13_misaligned_unprofitable_after_grace";
       else if (stochExit || trendProtectedStochExit) reason = "opposite_stoch_without_daily_and_4h_alignment";
       if (reason) {
@@ -183,7 +186,7 @@ function replay(pair, candles, splitTimestamp, options = {}) {
     const stop = direction === "LONG" ? entry - 2 * volatility : entry + 2 * volatility;
     const target = direction === "LONG" ? entry + 5 * volatility : entry - 5 * volatility;
     position = { direction, entry, entryTimestamp: next.timestamp, stop, target, entryExtensionAtr: dailyExtensionAtr,
-      dailyDirectionAtEntry: direction, mfePct: 0, maePct: 0 };
+      dailyDirectionAtEntry: ctx?.direction ?? null, mfePct: 0, maePct: 0 };
     if (options.rearm) armed = false;
   }
   if (position) {
@@ -243,14 +246,6 @@ async function main() {
       entry: "Baseline uses completed daily EMA8/21; comparison variants use completed daily EMA5/13 or closed 4H EMA5/13. All use closed 4H Stoch RSI extreme and next 4H open fills.",
       exit: "Fixed 2x ATR(14) stop and 5x ATR(14) target, measured from actual next-bar entry; stop-first if both levels touched in one candle",
       deliberatelyRemoved: ["trendline and pivot requirements","Stoch K/D turning or cross","4H EMA5/13 entry or management","daily reversal exit","opposite-Stoch exit","hysteresis","exhaustion lock","minimum R:R gate","partial take-profit","trade TTL","regime-based sizing"]
-    },
-    methodology: {
-      warmup: "Signals begin after at least 25 completed UTC daily bars",
-      fill: "Next 4H candle open after signal candle closes",
-      costs: "0, 10, 20 and 40 round-trip basis points deducted per completed trade",
-      outOfSample: "Last 30% of each pair's post-warmup period; rules fixed, no parameter optimisation",
-      concurrency: "At most one open position per pair; no portfolio-wide position cap or sizing",
-      limitations: "Public spot OHLC only; excludes spread/order-book impact, funding, leverage, partial fills and portfolio-level exposure. Final open trade is marked to final close."
     },
     coverage: runs.map(r => ({ pair: r.baseline.pair, bars: r.baseline.bars, from: r.baseline.from, to: r.baseline.to,
       baselineTrades: r.baseline.trades.length, rearmedTrades: r.rearmed.trades.length })),
