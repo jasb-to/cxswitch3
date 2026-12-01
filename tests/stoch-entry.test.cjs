@@ -15,7 +15,7 @@ const body = (name) => {
   return strategySource.slice(start, end > 0 ? end : strategySource.length);
 };
 
-test("ENTRY_1 uses fast-direction trendline; ENTRY_2 and ADD use macro-direction trendline", () => {
+test("ENTRY_1 uses fast-direction trendline; ENTRY_2 uses macro-direction trendline", () => {
   const evaluate = body("evaluateGates");
   const generate = body("generateSignal");
   assert.ok(evaluate.includes('getTrendline(pair,bars,fast.direction,"FAST")'));
@@ -40,13 +40,14 @@ test("ENTRY_2 uses macro EMA8/21, shared-line proximity and Stoch turn without r
   assert.match(generate, /entry2Eligible=!!macro\.direction&&nearMacro&&stochTurningMacro/);
 });
 
-test("ADD alone requires an active same-direction position and the 4H breakout confirmations", () => {
+test("ADD is removed; active positions block additional ENTRY_1 and ENTRY_2 signals", () => {
   const evaluate = body("evaluateGates");
   const generate = body("generateSignal");
-  assert.match(evaluate, /activeMatch=!!macro\.direction&&activeSignals\.some/);
-  assert.match(generate, /activeMatch=!!macro\.direction&&_activeSignals\.some/);
-  assert.ok(generate.includes("else if(activeMatch&&macro.direction&&trendlineMacro&&beyondTrendline&&confirming&&emaAligned&&(volUp||stochMomentum||adxStrong)&&!hardCap)"));
-  assert.match(generate, /volUp\|\|stochMomentum\|\|adxStrong/);
+  assert.doesNotMatch(strategySource, /ADD/);
+  assert.match(evaluate, /entry1Ready&&!activePairPosition/);
+  assert.match(evaluate, /entry2Ready&&!activePairPosition/);
+  assert.match(generate, /entry1Eligible&&!activePairPosition/);
+  assert.match(generate, /entry2Eligible&&!activePairPosition/);
 });
 
 test("No global RSI or ADX exhaustion veto is applied to the entry stages", () => {
