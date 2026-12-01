@@ -6,7 +6,7 @@ const entry = source.slice(source.indexOf("export function generateSignal("), so
 
 test("ENTRY_1 retains the 5 ATR target and 1.5 minimum R:R gate", () => {
   assert.match(entry, /const target=direction==="LONG"\?price\+5\*avalue:price-5\*avalue/);
-  assert.match(entry, /const MIN_RR/);
+  assert.match(source, /const MIN_RR = 1.5/);
   assert.match(entry, /originalRr<MIN_RR/);
   assert.doesNotMatch(entry, /price\+15\*avalue|price-15\*avalue/);
 });
