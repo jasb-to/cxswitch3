@@ -323,6 +323,10 @@ async function main() {
         variant, roundTripCostBps: costBps,
         fullPeriod: metrics(trades, costBps),
         outOfSampleLast30Pct: metrics(oosTrades, costBps),
+        byDirection: { LONG: metrics(trades.filter(t => t.direction === "LONG"), costBps), SHORT: metrics(trades.filter(t => t.direction === "SHORT"), costBps) },
+        outOfSampleByDirection: { LONG: metrics(oosTrades.filter(t => t.direction === "LONG"), costBps), SHORT: metrics(oosTrades.filter(t => t.direction === "SHORT"), costBps) },
+        byEntryType: { ENTRY_1: metrics(trades.filter(t => t.type === "ENTRY_1"), costBps), ADD: metrics(trades.filter(t => t.type === "ADD"), costBps) },
+        outOfSampleByEntryType: { ENTRY_1: metrics(oosTrades.filter(t => t.type === "ENTRY_1"), costBps), ADD: metrics(oosTrades.filter(t => t.type === "ADD"), costBps) },
         perPair: allRuns.map(run => ({ pair: run[variant].pair, ...metrics(run[variant].trades, costBps) }))
       });
     }
