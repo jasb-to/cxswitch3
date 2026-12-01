@@ -9,7 +9,7 @@ const route = read("app/api/cron/route.ts");
 const state = read("lib/state.ts");
 const telegram = read("lib/telegram.ts");
 
-test("V28 duplicate suppression is candle-scoped and KV-persisted", () => {
+test("V28 duplicate suppression is 24-hour and price-banded, with KV persistence", () => {
   assert.match(strategy, /const HYSTERESIS_BAND = 0\.005/);
   assert.match(strategy, /lastSignalCandleTimestamp/);
   assert.match(strategy, /isHysteresisBlocked\(/);
