@@ -9,11 +9,10 @@ test("V28 ENTRY_1/ENTRY_2 stops use the last 20 4H candles or 2 ATR, whichever i
   assert.ok(strategy.includes("Math.max(high,price+2*avalue)"));
 });
 
-test("V28 ADD stop retains the trendline buffer and 1.5 ATR floor", () => {
-  assert.ok(strategy.includes("signalTl.price*0.995"));
-  assert.ok(strategy.includes("signalTl.price*1.005"));
-  assert.ok(strategy.includes("price-1.5*avalue"));
-  assert.ok(strategy.includes("price+1.5*avalue"));
+test("Only ENTRY_1 and ENTRY_2 use the existing 2 ATR protective-stop calculation", () => {
+  assert.ok(strategy.includes('stop=signalDirection==="LONG"?Math.min(low,price-2*avalue):Math.max(high,price+2*avalue)'));
+  assert.doesNotMatch(strategy,/signalTl\.price\*0\.995|signalTl\.price\*1\.005|price-1\.5\*avalue|price\+1\.5\*avalue/);
+  assert.doesNotMatch(strategy,/ADD/);
 });
 
 test("Current V28 risk layer clamps stops to the configured 15x liquidation buffer", () => {

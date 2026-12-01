@@ -120,7 +120,7 @@ export default function Dashboard(){
         {isActive&&<div className={`mt-1 inline-flex rounded px-2 py-1 text-[9px] font-black ${shouldHold?"text-green-300 bg-green-500/10":"text-red-300 bg-red-500/10"}`}>{shouldHold?(activeProfitable?"🟢 HOLD (TIGHTEN STOP)":"🟢 HOLD"):"🔴 EXIT"}</div>}{isEngineClosed&&<div className="mt-1 inline-flex rounded border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[9px] font-black text-amber-200">ENGINE CLOSED · MANUAL TRADE TRACKING</div>}
       </div>:<div className="mt-1 text-[8px] font-black tracking-wide text-white/40">WAIT · NO ACTIVE OR VALID ALERT</div>}
       <div className="mt-1 rounded-md border border-white/[0.07] bg-black/30 p-2 space-y-1 text-[8px] text-white/45">
-        {isActive&&<div>POSITION SIZE · {Math.round((m?.sizeMultiplier??a?.sizeMultiplier??0)*100)}% size</div>}
+        {isActive&&<div>POSITION SIZE · {Math.round((a?.sizeMultiplier??m?.sizeMultiplier??0)*100)}% size</div>}
         <div>JARVIS STATE · {j?.currentAnalysis??m?.jarvisState??"—"}</div>
         {j?.skepticWarning&&<div className="rounded border border-amber-400/20 bg-amber-500/[0.06] px-2 py-1.5 font-semibold text-amber-200">⚠️ {j.skepticWarning}</div>}
         <div>JARVIS REASON · {j?.reason??a?.jarvisReason??"Advisory only · V28 execution unchanged"}</div>

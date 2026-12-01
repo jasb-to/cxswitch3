@@ -109,7 +109,8 @@ test("Fast and Macro trendline distances are calculated and logged independently
   assert.match(source, /finalType==="ENTRY_1"\?trendlineFast:trendlineMacro/);
 });
 
-test("ADD breakout and confirmation use only the Macro trendline", () => {
-  assert.match(source, /beyondTrendline=macro\.direction[\s\S]*?trendlineMacro/);
-  assert.match(source, /activeMatch&&macro\.direction&&trendlineMacro&&beyondTrendline/);
+test("ADD is fully removed and ENTRY_2 remains tied to the Macro trendline", () => {
+  assert.doesNotMatch(source, /ADD/);
+  assert.match(source, /entry2Eligible=!!macro\.direction&&nearMacro&&stochTurningMacro&&!stochExtremeMacro&&!hardCap/);
+  assert.ok(source.includes("const signalTl=finalType===\"ENTRY_1\"?trendlineFast:trendlineMacro"));
 });

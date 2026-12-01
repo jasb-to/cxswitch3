@@ -43,12 +43,30 @@ test("ENTRY_2 uses Daily EMA8/21, shared trendline proximity and a Stoch turn wi
   assert.match(generate, /const finalType=rawType/);
 });
 
-test("ADD requires an active same-direction position and original breakout confirmations", () => {
+test("ADD is removed and active pairs cannot generate repeat ENTRY signals", () => {
   const evaluate = body("evaluateGates");
   const generate = body("generateSignal");
-  assert.match(evaluate, /activeMatch=!!macro\.direction&&activeSignals\.some/);
-  assert.match(generate, /activeMatch=!!macro\.direction&&_activeSignals\.some/);
-  assert.ok(generate.includes("else if(activeMatch&&macro.direction&&trendlineMacro&&beyondTrendline&&confirming&&emaAligned&&(volUp||stochMomentum||adxStrong)&&!hardCap)"));
+  assert.doesNotMatch(strategy, /ADD/);
+  assert.match(evaluate, /if\(entry1Ready&&!activePairPosition\)/);
+  assert.match(evaluate, /else if\(entry2Ready&&!activePairPosition\)/);
+  assert.match(generate, /if\(entry1Eligible&&!activePairPosition\)/);
+  assert.match(generate, /else if\(entry2Eligible&&!activePairPosition\)/);
+});
+
+test("correlation cap blocks a third active position in the same direction", () => {
+  const evaluate = body("evaluateGates");
+  const generate = body("generateSignal");
+  assert.match(evaluate, /activeSignals\.filter\(x=>x\.direction===direction\)\.length>=2/);
+  assert.match(generate, /_activeSignals\.filter\(x=>x\.direction===rawDirection\)\.length>=2/);
+  assert.match(strategy, /\[WAIT\] Correlation cap reached: already 2 active \$\{rawDirection\} positions\./);
+  assert.match(evaluate, /correlationCapDirection/);
+});
+
+test("generated signal uses half size for HIGH/MED and quarter size for LOW/CHOP", () => {
+  assert.match(strategy, /sizeMultiplier:0\.25\|0\.5\|1/);
+  assert.match(body("generateSignal"), /const size=regime\.sizeMultiplier===1\?0\.5:0\.25/);
+  assert.ok(telegram.includes("const sizeText="));
+  assert.match(dashboard, /a\?\.sizeMultiplier\?\?m\?\.sizeMultiplier\?\?0/);
 });
 
 test("4H EMA5/13 is management context, not an ENTRY_1 or ENTRY_2 entry veto", () => {
@@ -76,7 +94,7 @@ test("Daily reversal exit uses macro EMA8/21 only, with opposite Stoch as a sepa
   assert.doesNotMatch(hold, /trend1DFast/);
 });
 
-test("ENTRY_1 uses the fast-direction trendline while ENTRY_2 and ADD use the macro-direction trendline", () => {
+test("ENTRY_1 uses the fast-direction trendline while ENTRY_2 uses the macro-direction trendline", () => {
   const evaluate = body("evaluateGates");
   const generate = body("generateSignal");
   assert.ok(evaluate.includes('getTrendline(pair,bars,fast.direction,"FAST")'));
@@ -104,8 +122,9 @@ test("cron reports the actual reason a trigger did not produce a Signal object",
   assert.match(cron, /FAST EMA5\/13=/);
 });
 
-test("Telegram permits ENTRY_1, ENTRY_2 and ADD through the same sender", () => {
-  assert.match(telegram, /type!=="ENTRY_1"&&type!=="ENTRY_2"&&type!=="ADD"/);
+test("Telegram permits only ENTRY_1 and ENTRY_2 through the sender", () => {
+  assert.match(telegram, /type!=="ENTRY_1"&&type!=="ENTRY_2"/);
+  assert.doesNotMatch(telegram, /ADD/);
   assert.match(cron, /signalType:signal\.type/);
   assert.match(cron, /4h_ema5_13_misaligned_unprofitable_exit/);
 });

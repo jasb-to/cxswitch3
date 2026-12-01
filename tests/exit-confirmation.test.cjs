@@ -10,7 +10,7 @@ test("V28 active trade exit checks include hard stop, one target, daily reversal
   assert.ok(strategy.includes('reason:"tp_hit"'));
   assert.ok(strategy.includes('reason:"daily_ema8_21_reversed_unprofitable"'));
   assert.ok(strategy.includes('reason:"stoch_extreme_opposite_exit"'));
-  assert.ok(strategy.includes('signal.type==="ADD"?4*60*60*1000:24*60*60*1000'));
+  assert.ok(strategy.includes('const ttl=24*60*60*1000;'));
 });
 
 test("target is one 5 ATR objective; TP2 is compatibility mirror only", () => {
@@ -27,7 +27,8 @@ test("active management calls V28 shouldHold with live price and persists exits"
   assert.ok(!cron.includes("hold.newStop"));
 });
 
-test("alert matrix still permits ENTRY_1 and ADD while ENTRY_2 remains silent", () => {
-  assert.ok(telegram.includes('type!=="ENTRY_1"&&type!=="ENTRY_2"&&type!=="ADD"'));
+test("alert matrix permits only ENTRY_1 and ENTRY_2", () => {
+  assert.ok(telegram.includes('type!=="ENTRY_1"&&type!=="ENTRY_2'));
+  assert.doesNotMatch(telegram,/ADD/);
   assert.ok(cron.includes("ENTRY_2"));
 });

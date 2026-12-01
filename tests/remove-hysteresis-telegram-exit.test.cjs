@@ -20,10 +20,10 @@ test("V28 duplicate suppression is candle-scoped and KV-persisted", () => {
   assert.match(state, /v28_hysteresis_state/);
 });
 
-test("ENTRY_2 may start independently and may continue a same-direction ENTRY_1", () => {
-  assert.match(strategy, /entry2Continuation=activeMatch&&activeSignals\.some/);
-  assert.match(strategy, /entry2Ready&&\(!activePairPosition\|\|entry2Continuation\)/);
-  assert.match(strategy, /entry2Continuation=activeMatch&&_activeSignals\.some/);
+test("ENTRY_2 may start independently but never fires again for an active pair", () => {
+  assert.match(strategy, /entry2Ready&&!activePairPosition/);
+  assert.match(strategy, /entry2Eligible&&!activePairPosition/);
+  assert.doesNotMatch(strategy, /entry2Continuation/);
 });
 
 test("4H EMA5/13 misalignment exits losing trades but never tightens profitable stops", () => {
@@ -50,8 +50,8 @@ test("stop-hit Telegram alerts require the original stop threshold to be reached
   assert.match(route, /kind:"STOP_HIT",price,stop,reason:"sl_hit"/);
 });
 
-test("Telegram entry sender permits all three V28 signal types", () => {
-  assert.match(telegram, /type!=="ENTRY_1"&&type!=="ENTRY_2"&&type!=="ADD"/);
+test("Telegram entry sender permits only ENTRY_1 and ENTRY_2", () => {
+  assert.match(telegram, /type!=="ENTRY_1"&&type!=="ENTRY_2"/);
   assert.match(route, /signalType:signal\.type/);
 });
 
