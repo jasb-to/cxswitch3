@@ -71,10 +71,16 @@ test("trendline cache is refit on the current rolling window without fabricated 
   assert.doesNotMatch(line, /const existing = trendlineStore\.get/);
 });
 
-test("dashboard retains separate macro, fast diagnostic and 4H management context", () => {
+test("dashboard keeps the daily macro while omitting redundant fast-momentum panels", () => {
   assert.match(dashboard, /DAILY MACRO \(8\/21\)/);
-  assert.match(dashboard, /FAST BIAS \(5\/13\)/);
-  assert.match(dashboard, /4H EMA5\/13 MOMENTUM/);
+  assert.doesNotMatch(dashboard, /FAST BIAS \(5\/13\)/);
+  assert.doesNotMatch(dashboard, /4H EMA5\/13 MOMENTUM/);
+});
+
+test("Telegram entry alerts show TP1 and TP2 without RR calculations", () => {
+  assert.match(telegram, /TP1: \$\{formatPrice\(tp1\)\}/);
+  assert.match(telegram, /TP2: \$\{formatPrice\(tp2\)\}/);
+  assert.doesNotMatch(telegram, /RR \(TP1\)|RR \(TP2\)|rrTp1|rrTp2/);
 });
 
 test("Telegram legacy sender accepts ENTRY_1/ENTRY_2 while this strategy generates ENTRY_1 only", () => {
