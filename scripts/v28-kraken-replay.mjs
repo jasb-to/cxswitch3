@@ -286,7 +286,7 @@ async function main() {
   const assetPairs = await getJson(`${API}/AssetPairs`);
   const allRuns = [];
   for (const symbol of SYMBOLS) {
-    const base = symbol === "BTC" ? "XBT" : symbol;
+    const base = symbol === "BTC" ? "XBT" : symbol === "DOGE" ? "XDG" : symbol;
     const matches = Object.entries(assetPairs).filter(([, value]) => value.status === "online" && [`${base}/USD`, `${base}/USDT`].includes(value.wsname?.toUpperCase()));
     matches.sort((a, b) => (a[1].wsname.endsWith("/USD") ? -1 : 1) - (b[1].wsname.endsWith("/USD") ? -1 : 1));
     if (!matches.length) { console.log(`SKIP ${symbol}: no online Kraken ${base}/USD or ${base}/USDT spot pair`); continue; }
