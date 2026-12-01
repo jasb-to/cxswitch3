@@ -475,13 +475,13 @@ export function evaluateGates(pair:string,candles4h:Candle[],currentPrice:number
  let rawType:"ENTRY_1"|"ENTRY_2"|null=null,direction:Direction|null=null;
  if(entry1Ready&&!activePairPosition){rawType="ENTRY_1";direction=entry1TradeDirection;}
  else if(entry2Ready&&!activePairPosition){rawType="ENTRY_2";direction=macro.direction;}
- let correlationCapBlocked=false;
+ let correlationCapBlocked=false,correlationCapDirection:Direction|null=null;
  if(rawType&&direction&&activeSignals.filter(x=>x.direction===direction).length>=2){
    console.log(`[WAIT] Correlation cap reached: already 2 active ${direction} positions.`);
-   correlationCapBlocked=true;rawType=null;direction=null;
+   correlationCapBlocked=true;correlationCapDirection=direction;rawType=null;direction=null;
  }
  const regime=computeRegime(bars),missing:string[]=[];
- if(correlationCapBlocked)missing.push(`[WAIT] Correlation cap reached: already 2 active ${direction??"same-direction"} positions.`);
+ if(correlationCapBlocked)missing.push(`[WAIT] Correlation cap reached: already 2 active ${correlationCapDirection} positions.`);
  if(!macro.direction)missing.push("Daily macro EMA8/21 unavailable: ENTRY_2 unavailable");
  if(!trendlineFast&&!trendlineMacro)missing.push("directional 4H trendline unavailable");
  if(!nearFast)missing.push("ENTRY_1 outside 1.2% fast-direction 4H trendline proximity");
