@@ -107,7 +107,8 @@ function aggregateDaily(candles) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(candle);
   }
-  return [...groups.values()].map(bars => ({
+  // Use completed UTC daily candles only; never read the developing day's close.
+  return [...groups.values()].filter(bars => bars.length === 6).map(bars => ({
     timestamp: bars[0].timestamp, open: bars[0].open,
     high: Math.max(...bars.map(x => x.high)), low: Math.min(...bars.map(x => x.low)),
     close: bars.at(-1).close, volume: bars.reduce((sum, x) => sum + x.volume, 0)
@@ -340,7 +341,7 @@ async function main() {
     generatedAt: new Date().toISOString(),
     source: "Kraken public Spot OHLC, interval=240 minutes, maximum recent 720 bars per pair",
     methodology: {
-      warmup: "At least 25 UTC daily candles before signals are evaluated",
+      warmup: "At least 25 completed UTC daily candles before signals are evaluated",
       entry: "Original V28 daily EMA8/21 direction, confirmed 4H pivots/trendline, Stoch RSI ENTRY_1 and ADD alerts; ENTRY_2 is counted as internal and suppressed by the original compatibility layer",
       trendline: "Refit on the last five confirmed pivots each closed 4H candle; no rolling-index cache reuse",
       fill: "Next 4H candle open after the signal candle closes",
