@@ -112,5 +112,5 @@ test("Fast and Macro trendline distances are calculated and logged independently
 test("ADD is fully removed and ENTRY_2 remains tied to the Macro trendline", () => {
   assert.doesNotMatch(source, /ADD/);
   assert.match(source, /entry2Eligible=!!macro\.direction&&nearMacro&&stochTurningMacro&&!stochExtremeMacro&&!hardCap/);
-  assert.match(source, /const signalTl=finalType==="ENTRY_1"?trendlineFast:trendlineMacro/);
+  assert.ok(source.includes("const signalTl=finalType===\"ENTRY_1\"?trendlineFast:trendlineMacro"));
 });
