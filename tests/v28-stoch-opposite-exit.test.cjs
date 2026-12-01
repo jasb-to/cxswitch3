@@ -29,15 +29,11 @@ test("V28 StochRSI exit uses the opposite extreme from entry", () => {
     "a LONG at K = 90 must trigger stoch_extreme_opposite_exit");
 });
 
-test("V28 ENTRY_1 StochRSI timing rules remain unchanged", () => {
-  const entryStart = strategy.indexOf("export function evaluateGates(");
-  const entryEnd = strategy.indexOf("export function generateSignal(", entryStart);
-  assert.notEqual(entryStart, -1, "evaluateGates must exist");
-  assert.notEqual(entryEnd, -1, "generateSignal must follow evaluateGates");
+test("V28 ENTRY_1 StochRSI timing uses the macro direction", () => {
+  const entryStart = strategy.indexOf("export function generateSignal(");
+  const entryEnd = strategy.indexOf("// --- MARKET SNAPSHOT ---", entryStart);
   const entrySource = strategy.slice(entryStart, entryEnd);
-  assert.match(entrySource, /stochExtremeFast/);
-  assert.match(
-    entrySource,
-    /entry1TradeDirection==="LONG"&&st\.k<20\)\|\|\(entry1TradeDirection==="SHORT"&&st\.k>80/
-  );
+  assert.match(entrySource, /direction==="LONG"\?st\.k<20:direction==="SHORT"\?st\.k>80/);
+  assert.match(entrySource, /type:"ENTRY_1"/);
+  assert.doesNotMatch(entrySource, /type:"ENTRY_2"/);
 });
