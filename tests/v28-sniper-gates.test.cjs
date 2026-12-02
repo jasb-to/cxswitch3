@@ -8,6 +8,7 @@ const jarvis = fs.readFileSync("lib/jarvis.ts", "utf8");
 const version = fs.readFileSync("lib/version.ts", "utf8");
 const replay = fs.readFileSync("scripts/minimal-ema-stoch-replay.mjs", "utf8");
 const workflow = fs.readFileSync(".github/workflows/cxswitch-ci.yml", "utf8");
+const state = fs.readFileSync("lib/state.ts", "utf8");
 
 function section(source, start, end) {
   const a = source.indexOf(start);
@@ -85,6 +86,14 @@ test("Jarvis is advisory and its narrative is based on daily EMA8/21 plus 4H Sto
   assert.match(jarvis, /V29 management is price-only/);
   assert.match(jarvis, /Stoch K/);
   assert.doesNotMatch(jarvis, /liveTrendlineDistancePct|trendline proximity|V28 trendline/);
+});
+
+test("V29 entry candle timestamp survives compact active-state persistence", () => {
+  assert.match(strategy, /entryCandleTimestamp:candleTimestamp/);
+  assert.match(state, /entryCandleTimestamp\?: number/);
+  assert.match(state, /delete stored\.context/);
+  assert.match(cron, /entryCandleTimestamp:signal\.entryCandleTimestamp\?\?signal\.context\?\.closed4hTimestamp/);
+  assert.match(management, /s\.entryCandleTimestamp\?\?s\.context\?\.closed4hTimestamp/);
 });
 
 test("V29 research replay matches production entry, fill and fixed-exit rules", () => {
