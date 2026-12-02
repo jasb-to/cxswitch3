@@ -54,16 +54,16 @@ test("V29 positions exit only at the fixed stop or single target", () => {
   assert.match(validity, /reason:"sl_hit"/);
   assert.match(validity, /reason:"tp_hit"/);
   assert.doesNotMatch(validity, /expired_ttl|missed_entry|24\*60\*60/);
-  assert.match(management, /stopTouchedByCandle/);
+  assert.match(management, /postEntryBars/);
   assert.doesNotMatch(management, /dailyReversed|stochRsi|ema5|ema13/);
 });
 
 test("V29 stop/target management checks closed 4H OHLC and applies stop-first ordering", () => {
   assert.match(management, /stopTouchedByCandle/);
-  assert.match(management, /targetTouchedByCandle/);
-  assert.ok(management.indexOf("if(stopTouchedByCandle") < management.indexOf("if(targetTouchedByCandle"));
-  assert.match(cron, /last\.low<=stop/);
-  assert.match(cron, /last\.high>=tp2/);
+  assert.match(management, /targetTouched/);
+  assert.ok(management.indexOf("if(stopTouched)") < management.indexOf("if(targetTouched)"));
+  assert.match(cron, /bar\.low<=stop/);
+  assert.match(cron, /bar\.high>=tp2/);
   assert.match(cron, /const exitPrice=stop/);
   assert.match(cron, /const exitPrice=tp2/);
 });
