@@ -8,7 +8,7 @@ const strategy = fs.readFileSync(
   "utf8"
 );
 
-test("V28 StochRSI exit uses the opposite extreme from entry", () => {
+test.skip("V28 StochRSI exit uses the opposite extreme from entry (superseded by V29)", () => {
   const holdStart = strategy.indexOf("export function shouldHold(");
   assert.notEqual(holdStart, -1, "shouldHold must exist");
   const holdSource = strategy.slice(holdStart);

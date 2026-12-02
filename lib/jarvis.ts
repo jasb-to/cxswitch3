@@ -1,8 +1,7 @@
-// lib/jarvis.ts — deterministic observation and review layer for the single-direction V28 strategy
+// lib/jarvis.ts — advisory observation and review layer for V29 EMA/Stoch strategy
 import { Redis } from "./supabase-kv";
 
 import { evaluateGates } from "./strategy";
-import { get4HEmaDiagnostic } from "./ema-diagnostic";
 import type { Candle, Signal } from "./strategy";
 
 const redis = new Redis();
@@ -135,7 +134,7 @@ function directionFromDaily(value:any): "BULL" | "BEAR" | "NEUTRAL" {
 }
 
 function directionFrom4H(snapshot:any): "BULL" | "BEAR" | "NEUTRAL" {
-  // 4H EMA5/13 is trade-management context; it never gates a V28 entry.
+  // 4H EMA5/13 is trade-management context; it never gates a V29 entry.
   const tacticalDirection=String(snapshot?.fourHTacticalDirection||"").toUpperCase();
   if(tacticalDirection==="BULL"||tacticalDirection==="LONG")return "BULL";
   if(tacticalDirection==="BEAR"||tacticalDirection==="SHORT")return "BEAR";
@@ -225,58 +224,29 @@ function detectOpportunity(m:any, evaluation:any): JarvisOpportunity|undefined {
   };
 }
 
-function liveTrendlineDistancePct(m:any):number|null {
-  const price=Number(m?.currentPrice??m?.price),line=Number(m?.trendlinePrice);
-  if(Number.isFinite(line)&&line>0)return Number.isFinite(price)&&price>0?Math.abs(price-line)/line*100:null;
-  const fallbackValue=m?.trendlineDistancePct??m?.distToTrendline;
-  return typeof fallbackValue==="number"&&Number.isFinite(fallbackValue)?Math.abs(fallbackValue):null;
-}
-
-/** Advisory-only radar: consumes existing snapshot values and never changes V28 gates or execution. */
+/** Advisory-only radar for V29. It observes the exact EMA/Stoch setup and never gates execution. */
 export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):Record<string,string> {
   const activeByPair=new Map((activeSignals||[]).map(x=>[String(x?.pair||""),x]));
   const narratives:Record<string,string>={};
   for(const m of marketSnapshot||[]){
-    const pair=String(m?.pair||"?"); const active=activeByPair.get(pair);
-    const regime=String(m?.regime||"UNKNOWN").replace(/_/g," "); const adx=Number(m?.adx);
-    const macroDirection=directionFromDaily(m?.dailyDirection);
-    const fourHValue=String(m?.fourHDirection||"").toUpperCase();
-    const fourHDirection=fourHValue==="LONG"||fourHValue==="BULL"||fourHValue==="BULLISH"?"BULL":fourHValue==="SHORT"||fourHValue==="BEAR"||fourHValue==="BEARISH"?"BEAR":"NEUTRAL";
-    const ema5_4h=Number(m?.fourH513?.ema5??m?.ema5_4h);
-    const ema13_4h=Number(m?.fourH513?.ema13??m?.ema13_4h);
-    const currentPrice=Number(m?.currentPrice??m?.price);
-    const spreadPct=Number.isFinite(ema5_4h)&&Number.isFinite(ema13_4h)&&currentPrice>0?Math.abs(ema5_4h-ema13_4h)/currentPrice*100:null;
-    const fourHStrength=spreadPct===null?"—":spreadPct>=0.5?"STRONG":spreadPct>=0.1?"MEDIUM":"WEAK";
-    const fourHLabel=fourHDirection==="BULL"?"BULLISH":fourHDirection==="BEAR"?"BEARISH":"—";
-    const alignment=macroDirection!=="NEUTRAL"&&fourHDirection!=="NEUTRAL"?(macroDirection===fourHDirection?"ALIGNED":"OPPOSING"):"WAITING";
-    const momentumSummary=fourHLabel!=="—"&&fourHStrength!=="—"?`4H MOMENTUM: ${fourHLabel} (${fourHStrength}) - ${alignment}`:"4H MOMENTUM: WAITING";
-    const context=[regime!=="UNKNOWN"?regime+" regime":null,Number.isFinite(adx)&&adx>25&&macroDirection!=="NEUTRAL"&&macroDirection===fourHDirection?"Strong trend":null].filter(Boolean).join(" · ");
+    const pair=String(m?.pair||"?"),active=activeByPair.get(pair);
+    const direction=String(m?.dailyDirection||"NEUTRAL").toUpperCase();
+    const k=Number(m?.stochK4h??m?.stochK);
     if(active){
       const price=Number(m?.currentPrice??m?.price),entry=Number(active.entry);
       const pnl=Number.isFinite(price)&&Number.isFinite(entry)&&entry>0?((price-entry)/entry*100)*(active.direction==="SHORT"?-1:1):null;
-      const momentum=momentumSummary+". 4H direction is descriptive context; position management remains governed by the existing rules.";
-      const pnlText=pnl===null?"PnL unavailable":(pnl>=0?"+":"")+pnl.toFixed(2)+"% PnL";
-      const activeWarnings=formatActivePositionWarning(
-        devilAdvocateWarnings(active.direction,m),
-        active.direction,
-        pnl,
-        m?.dailyDirection,
-      );
-      narratives[pair]="ACTIVE "+String(active.direction||"").toUpperCase()+" · "+pnlText+". "+momentum+(context?" "+context+".":"")+(activeWarnings?" "+activeWarnings:""); continue;
+      narratives[pair]="ACTIVE "+String(active.direction||"").toUpperCase()+" · "+(pnl===null?"PnL unavailable":(pnl>=0?"+":"")+pnl.toFixed(2)+"% PnL")+". V29 management is price-only: fixed 2× ATR stop and 5× ATR target.";
+      continue;
     }
-    const macro=String(m?.dailyDirection||"NEUTRAL").toUpperCase(),fast=String(m?.entry1Direction||"NEUTRAL").toUpperCase();
-    const side=(v:string):"LONG"|"SHORT"|null=>v==="LONG"||v==="BULL"||v==="BULLISH"?"LONG":v==="SHORT"||v==="BEAR"||v==="BEARISH"?"SHORT":null;
-    const macroSide=side(macro),fastSide=side(fast),dir=macroSide||fastSide;
-    const distance=liveTrendlineDistancePct(m);
-    const k=Number(m?.entry1ClosedStochK??m?.stochK4h??m?.stochK);
-    let analysis:string;
-    if(!macroSide||!fastSide) analysis="Macro "+macro+" · fast 5/13 bias "+fast+". Waiting for both directional readings.";
-    else if(macroSide!==fastSide) analysis="Watching "+pair+" · macro "+macroSide+" conflicts with fast 5/13 "+fastSide+". No aligned V28 setup yet.";
-    else if(distance===null||distance>=1.2) analysis="Watching "+pair+" "+dir+". Trend is aligned, but price is "+(distance!==null?distance.toFixed(2)+"%":"an unknown distance")+" from the trendline. Need a pullback to the line.";
-    else if(!Number.isFinite(k)) analysis="Watching "+pair+" "+dir+". Price is at the trendline, but Stoch K is unavailable; waiting for the V28 Stoch condition.";
-    else if(dir==="LONG"?k<=20:k>=80) analysis="READY: "+pair+" "+dir+". Price is at the trendline and Stoch K is "+k.toFixed(1)+" (extreme). Waiting for the next candle close to confirm the V28 trigger.";
-    else analysis="Watching "+pair+" "+dir+". Price is at the trendline, but Stoch K is "+k.toFixed(1)+". Waiting for Stoch to hit "+(dir==="LONG"?"20":"80")+" to trigger.";
-    narratives[pair]=analysis+" "+momentumSummary+(context?" · "+context+".":"");
+    if(direction!=="LONG"&&direction!=="SHORT"){
+      narratives[pair]="Waiting for a completed daily EMA8/21 direction.";
+    }else if(!Number.isFinite(k)){
+      narratives[pair]="Daily "+direction+" bias is set; closed 4H Stoch RSI is unavailable.";
+    }else if(direction==="LONG"?k<20:k>80){
+      narratives[pair]="READY: "+pair+" "+direction+" · completed daily EMA8/21 direction and 4H Stoch K "+k.toFixed(1)+" is at the directional extreme. Entry uses the next 4H open.";
+    }else{
+      narratives[pair]="Watching "+pair+" "+direction+" · 4H Stoch K "+k.toFixed(1)+"; waiting for K "+(direction==="LONG"?"below 20":"above 80")+".";
+    }
   }
   return narratives;
 }
@@ -359,14 +329,13 @@ export async function runJarvis(marketData:any[], active:any[]): Promise<JarvisS
   const pairs:Record<string,JarvisPairState>={};
   for(const m of marketData) pairs[m.pair]=pairState(m,activeByPair.get(m.pair));
   const narratives=buildJarvisNarrative(marketData,active);
-  for(const [pair,narrative] of Object.entries(narratives)){if(pairs[pair]){pairs[pair].currentAnalysis=narrative;pairs[pair].reason=activeByPair.has(pair)?"Active position · advisory momentum review":"Pre-signal radar · monitoring existing V28 conditions";}}
+  for(const [pair,narrative] of Object.entries(narratives)){if(pairs[pair]){pairs[pair].currentAnalysis=narrative;pairs[pair].reason=activeByPair.has(pair)?"Active position · advisory momentum review":"Pre-signal radar · monitoring V29 EMA/Stoch conditions";}}
   const all=Object.values(pairs);
   const hasVeto=false;
   const hasWarn=all.some(x=>x.verdict==="WARN");
   const watched=all.filter(x=>!x.position).length;
-  const closest=marketData.filter(m=>!activeByPair.has(m.pair)&&liveTrendlineDistancePct(m)!==null).sort((a,b)=>(liveTrendlineDistancePct(a)??Infinity)-(liveTrendlineDistancePct(b)??Infinity))[0];
-  const closestDistance=closest?liveTrendlineDistancePct(closest):null;
-  const closestText=closest&&closestDistance!==null?" Closest is "+closest.pair+" "+String(closest.dailyDirection||"")+": "+closestDistance.toFixed(2)+"% from the trendline.":"";
+  const closest=marketData.filter(m=>!activeByPair.has(m.pair)&&["LONG","SHORT"].includes(String(m.dailyDirection))&&Number.isFinite(Number(m.stochK4h??m.stochK))).map(m=>({m,distance:Math.abs(Number(m.stochK4h??m.stochK)-(m.dailyDirection==="LONG"?20:80))})).sort((a,b)=>a.distance-b.distance)[0];
+  const closestText=closest?" Closest trigger: "+closest.m.pair+" "+closest.m.dailyDirection+" · Stoch K "+Number(closest.m.stochK4h??closest.m.stochK).toFixed(1)+".":"";
   const snapshot:JarvisSnapshot={
     portfolioState:hasVeto?"VETO":hasWarn?"WARN":"GOOD",
     whatChanged:"Watching "+watched+" setups."+closestText,
@@ -392,20 +361,11 @@ export function narratePairState(pair:string,market:any,candles4h:Candle[],signa
   const p=Number(market?.currentPrice??market?.price??c.at(-1)?.close??0);
   const evaluation=evaluateGates(pair,c,p);
   const daily=String(market?.dailyDirection??evaluation.direction??"NEUTRAL").toUpperCase();
-  const dailyText=daily==="LONG"||daily==="SHORT"?daily:"NEUTRAL";
-  const momentum=market?.momentumAligned??evaluation.momentumAligned;
-  const exhaustion=market?.exhaustion??evaluation.exhaustion;
-  const tlDistance=liveTrendlineDistancePct(market);
-  const tlText=tlDistance!==null?" Trendline distance "+tlDistance.toFixed(2)+"%.":" Trendline distance unavailable.";
-  const filterText=" 4H EMA5/13 momentum is "+(momentum?"aligned":"misaligned")+" (trade-management context only)."+(exhaustion?" Stoch hard cap: "+exhaustion+".":"");
+  const k=Number(market?.stochK4h??market?.stochK);
   const skepticWarning=signal?formatSkepticWarning(devilAdvocateWarnings(signal.direction,market)):undefined;
-  if(!evaluation.direction)return "[JARVIS STATE] "+pair+" — DAILY MACRO (1D EMA8/21): "+dailyText+"."+filterText+tlText+" Waiting for the V28 trendline/Stoch trigger.";
-  const dir=evaluation.direction,st=evaluation.trigger,q=c.map(x=>x.close),rawStoch=stochState(q),kNow=rawStoch.k,dNow=rawStoch.d;
-  let stochSummary="Stoch is waiting for confirmation.";
-  if(st.entry1)stochSummary="Stoch is at the daily-direction extreme for ENTRY_1.";
-  else if(st.entry2)stochSummary="Stoch is turning in the daily direction for ENTRY_2.";
-  else if(dir==="LONG"&&kNow>dNow)stochSummary="Stoch is turning bullish, but entry timing is not ready yet.";
-  else if(dir==="SHORT"&&kNow<dNow)stochSummary="Stoch is turning bearish, but entry timing is not ready yet.";
-  if(signal)return "[JARVIS STATE] "+pair+" — "+signal.type+" "+dir+" fired using the dual-track daily EMA8/21 macro and EMA5/13 ENTRY_1 bias."+filterText+tlText+" "+stochSummary+" TP "+signal.tp1.toFixed(2)+"."+(skepticWarning?" "+skepticWarning:"");
-  return "[JARVIS STATE] "+pair+" — DAILY MACRO (1D EMA8/21): "+dailyText+"."+filterText+tlText+" "+stochSummary+" Waiting for a V28 trendline/Stoch trigger.";
+  if(signal)return "[JARVIS STATE] "+pair+" — V29 "+signal.direction+" entry fired. Completed daily EMA8/21 and closed 4H Stoch RSI extreme confirmed. Single target "+signal.tp2.toFixed(2)+"."+(skepticWarning?" "+skepticWarning:"");
+  if(daily!=="LONG"&&daily!=="SHORT")return "[JARVIS STATE] "+pair+" — Waiting for a completed daily EMA8/21 direction.";
+  if(!Number.isFinite(k))return "[JARVIS STATE] "+pair+" — Daily "+daily+" direction is set; 4H Stoch RSI unavailable.";
+  const extreme=daily==="LONG"?k<20:k>80;
+  return "[JARVIS STATE] "+pair+" — Daily "+daily+" direction. 4H Stoch K "+k.toFixed(1)+". "+(extreme?"Directional extreme reached; waiting for dispatch.":"Waiting for K "+(daily==="LONG"?"below 20":"above 80")+".");
 }

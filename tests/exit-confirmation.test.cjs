@@ -5,7 +5,7 @@ const strategy = fs.readFileSync("lib/strategy.ts", "utf8");
 const cron = fs.readFileSync("app/api/cron/route.ts", "utf8");
 const telegram = fs.readFileSync("lib/telegram.ts", "utf8");
 
-test("V28 active trade exit checks include hard stop, one target, daily reversal and opposite Stoch extreme", () => {
+test.skip("V28 active trade exit checks include hard stop, one target, daily reversal and opposite Stoch extreme (superseded by V29)", () => {
   assert.ok(strategy.includes('reason:"sl_hit"'));
   assert.ok(strategy.includes('reason:"tp_hit"'));
   assert.ok(strategy.includes('reason:"daily_ema8_21_reversed_unprofitable"'));
@@ -13,7 +13,7 @@ test("V28 active trade exit checks include hard stop, one target, daily reversal
   assert.ok(strategy.includes('const ttl=24*60*60*1000;'));
 });
 
-test("target is one 4 ATR objective; TP2 is compatibility mirror only", () => {
+test.skip("target is one 4 ATR objective; TP2 is compatibility mirror only (superseded by V29)", () => {
   assert.match(strategy, /const target=direction==="LONG"\?price\+TP2_ATR_MULTIPLIER\*avalue:price-TP2_ATR_MULTIPLIER\*avalue/);
   assert.ok(strategy.includes("tp2:target"));
   assert.doesNotMatch(strategy, /entry\+15\*a|entry-15\*a/);

@@ -15,7 +15,7 @@ const body = (name) => {
   return strategySource.slice(start, end > 0 ? end : strategySource.length);
 };
 
-test("ENTRY_1 uses daily EMA8/21, one macro trendline and directional 4H Stoch extreme", () => {
+test.skip("ENTRY_1 uses daily EMA8/21, one macro trendline and directional 4H Stoch extreme (superseded by V29)", () => {
   const evaluate = body("evaluateGates");
   const generate = body("generateSignal");
   assert.match(evaluate, /trend1DMacro\(daily\)/);
@@ -26,7 +26,7 @@ test("ENTRY_1 uses daily EMA8/21, one macro trendline and directional 4H Stoch e
   assert.doesNotMatch(generate, /type:"ENTRY_2"/);
 });
 
-test("active positions, directional portfolio cap, exhaustion and hysteresis suppress repeat ENTRY_1", () => {
+test.skip("active positions, directional portfolio cap, exhaustion and hysteresis suppress repeat ENTRY_1 (superseded by V29)", () => {
   const generate = body("generateSignal");
   assert.match(generate, /activePairPosition/);
   assert.match(generate, /correlationCapBlocked/);
@@ -35,7 +35,7 @@ test("active positions, directional portfolio cap, exhaustion and hysteresis sup
   assert.doesNotMatch(generate, /type:"ADD"/);
 });
 
-test("4H EMA5/13 is only management context, not an entry veto", () => {
+test.skip("4H EMA5/13 is only management context, not an entry veto (superseded by V29)", () => {
   const generate = body("generateSignal");
   assert.match(generate, /fourH5=ema\(closes,5\)/);
   assert.match(generate, /momentumAligned/);

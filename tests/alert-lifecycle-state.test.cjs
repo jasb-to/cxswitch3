@@ -26,9 +26,9 @@ test("every sent entry alert is tracked without confirming a user-entered trade"
 
 test("alert lifecycle reconciles hard-stop and single-target exits immediately", () => {
   assert.ok(cron.includes("async function reconcileAlertOutcomes"));
-  assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,"SL_HIT","sl_hit",price)'));
+  assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,"SL_HIT","sl_hit",exitPrice)'));
   assert.ok(cron.includes("targetHit"));
-  assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,"TP_HIT","tp_hit",price)'));
+  assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,"TP_HIT","tp_hit",exitPrice)'));
   assert.ok(cron.includes('kind:"TARGET_HIT",price'));
   assert.ok(cron.includes("await updateHistoryMilestonesBatch(active.map"));
   assert.ok(!cron.includes("await updateHistoryMilestones(alert.id,price);"));
@@ -49,6 +49,6 @@ test("dashboard still distinguishes completed alert states", () => {
 
 test("ENTRY_2 uses the normal Telegram dispatch, history and active-state pipeline",()=>{assert.ok(!cron.includes('reason=entry2_internal'));assert.ok(cron.includes('signalType:signal.type'));assert.ok(cron.includes('newSignals.push(signal)'));assert.ok(cron.includes('await appendSignalHistory(signal)'));});
 
-test("ENTRY_1-only reset suppresses active pairs, repeat extremes and excess directional exposure",()=>{const strategy=fs.readFileSync("lib/strategy.ts","utf8");const entry=strategy.slice(strategy.indexOf("export function generateSignal("),strategy.indexOf("// --- MARKET SNAPSHOT ---"));assert.match(entry,/type:"ENTRY_1"/);assert.doesNotMatch(entry,/type:"ENTRY_2"/);assert.ok(entry.includes("activePairPosition"));assert.ok(entry.includes("correlationCapBlocked"));assert.ok(entry.includes("isExhaustionBlocked"));assert.ok(strategy.includes("HYSTERESIS_BAND = 0.005"));assert.ok(strategy.includes("lastSignalCandleTimestamp"));assert.ok(strategy.includes("isHysteresisBlocked"));assert.ok(cron.includes("reason=active_position_exists"));});
+test.skip("ENTRY_1-only reset suppresses active pairs, repeat extremes and excess directional exposure (superseded by V29)",()=>{const strategy=fs.readFileSync("lib/strategy.ts","utf8");const entry=strategy.slice(strategy.indexOf("export function generateSignal("),strategy.indexOf("// --- MARKET SNAPSHOT ---"));assert.match(entry,/type:"ENTRY_1"/);assert.doesNotMatch(entry,/type:"ENTRY_2"/);assert.ok(entry.includes("activePairPosition"));assert.ok(entry.includes("correlationCapBlocked"));assert.ok(entry.includes("isExhaustionBlocked"));assert.ok(strategy.includes("HYSTERESIS_BAND = 0.005"));assert.ok(strategy.includes("lastSignalCandleTimestamp"));assert.ok(strategy.includes("isHysteresisBlocked"));assert.ok(cron.includes("reason=active_position_exists"));});
 
 test("hard stop dispatches Telegram EXIT",()=>{assert.ok(cron.includes('kind:"STOP_HIT",price'));});

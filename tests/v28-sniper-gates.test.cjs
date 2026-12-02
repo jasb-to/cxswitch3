@@ -5,7 +5,10 @@ const strategy = fs.readFileSync("lib/strategy.ts", "utf8");
 const cron = fs.readFileSync("app/api/cron/route.ts", "utf8");
 const dashboard = fs.readFileSync("app/page.tsx", "utf8");
 const jarvis = fs.readFileSync("lib/jarvis.ts", "utf8");
-const telegram = fs.readFileSync("lib/telegram.ts", "utf8");
+const version = fs.readFileSync("lib/version.ts", "utf8");
+const replay = fs.readFileSync("scripts/minimal-ema-stoch-replay.mjs", "utf8");
+const workflow = fs.readFileSync(".github/workflows/cxswitch-ci.yml", "utf8");
+const state = fs.readFileSync("lib/state.ts", "utf8");
 
 function section(source, start, end) {
   const a = source.indexOf(start);
@@ -14,94 +17,99 @@ function section(source, start, end) {
   assert.notEqual(b, -1);
   return source.slice(a, b);
 }
-const entry = section(strategy, "export function generateSignal(", "// --- MARKET SNAPSHOT ---");
-const hold = section(strategy, "export function shouldHold(", "");
+const entry = section(strategy, "export function generateSignal(", "/** Reprice a candidate");
+const fill = section(strategy, "export function applyNext4HOpenFill(", "// --- MARKET SNAPSHOT ---");
+const validity = section(strategy, "export function isSignalStillValid(", "export function filterExpiredSignals(");
+const management = strategy.slice(strategy.indexOf("export function shouldHold("));
 
-test("Daily macro direction is EMA8/21 and is the only ENTRY_1 direction", () => {
+test("V29 uses only completed UTC daily candles for EMA8/21", () => {
+  const daily = section(strategy, "function aggregateTo1D(", "// --- FIND PIVOTS ---");
+  assert.match(daily, /filter\(bars => bars\.length === 6\)/);
   assert.match(entry, /trend1DMacro\(daily\)/);
-  assert.match(entry, /type:"ENTRY_1"/);
-  assert.doesNotMatch(entry, /type:"ENTRY_2"/);
-  assert.doesNotMatch(entry, /trend1DFast\(daily\)/);
+  assert.match(entry, /daily EMA8\/21/);
 });
 
-test("ENTRY_1 requires the directional Stoch extreme and macro trendline proximity", () => {
-  assert.match(entry, /getTrendline\(pair,bars,direction,"MACRO"\)/);
+test("V29 entry is the closed 4H directional Stoch RSI extreme without trendline or K/D cross gates", () => {
   assert.match(entry, /direction==="LONG"\?st\.k<20:direction==="SHORT"\?st\.k>80/);
-  assert.match(entry, /Math\.abs\(distance\)<1\.2/);
-  assert.match(entry, /hardCap/);
+  assert.doesNotMatch(entry, /getTrendline|isHysteresisBlocked|isExhaustionBlocked|correlationCapBlocked|hardCap/);
+  assert.doesNotMatch(entry, /st\.k\s*[<>]=?\s*st\.d/);
 });
 
-test("4H EMA5/13 is management context only, not an entry veto", () => {
-  assert.match(entry, /fourH5=ema\(closes,5\)/);
-  assert.match(entry, /fourH13=ema\(closes,13\)/);
-  assert.match(entry, /momentumAligned/);
-  assert.doesNotMatch(entry, /if\(momentumAligned/);
-  assert.match(hold, /ageInHours<8/);
-  assert.match(hold, /momentumAligned===false&&!profitable/);
-  assert.match(hold, /4h_ema5_13_misaligned_profitable_hold/);
+test("V29 uses 2x ATR stop and 5x ATR single target", () => {
+  assert.match(entry, /price-2\*volatility:price\+2\*volatility/);
+  assert.match(entry, /price\+5\*volatility:price-5\*volatility/);
+  assert.match(entry, /tp1:target,tp2:target,rr:2\.5/);
+  assert.match(fill, /nextOpen-2\*volatility:nextOpen\+2\*volatility/);
+  assert.match(fill, /nextOpen\+5\*volatility:nextOpen-5\*volatility/);
 });
 
-test("repeat-entry exhaustion lock clears only after Stoch exits its directional extreme", () => {
-  assert.match(strategy, /function isExhaustionBlocked/);
-  assert.match(strategy, /setExhaustionLock/);
-  assert.match(strategy, /stillExtreme=previous\.exhaustionDirection==="LONG"\?stochK<20:stochK>80/);
-  assert.match(entry, /isExhaustionBlocked\(pair,direction,st\.k\)/);
-  assert.match(cron, /setExhaustionLock\(signal\.pair,signal\.direction/);
+test("V29 fill is repriced from Kraken's next 4H candle open before dispatch", () => {
+  assert.match(cron, /applyNext4HOpenFill\(candidateSignal,c4,nextCandle\.open\)/);
+  assert.match(cron, /getLive4HCandle\(pair\)/);
+  assert.match(cron, /next_4h_open_unavailable/);
+  assert.match(cron, /next_4h_candle_already_touched_stop_or_target/);
 });
 
-test("hysteresis is 24-hour and 0.5% price-banded, committed after successful Telegram delivery", () => {
-  assert.match(strategy, /const HYSTERESIS_BAND = 0\.005/);
-  assert.match(strategy, /age>24\*60\*60\*1000/);
-  const send = cron.indexOf("await sendAlert(");
-  const commit = cron.indexOf("setHysteresis(signal.pair");
-  assert.ok(send >= 0 && commit > send);
-  assert.doesNotMatch(cron.slice(0, send), /setHysteresis\(signal\.pair/);
+test("V29 positions exit only at the fixed stop or single target", () => {
+  assert.match(validity, /reason:"sl_hit"/);
+  assert.match(validity, /reason:"tp_hit"/);
+  assert.doesNotMatch(validity, /expired_ttl|missed_entry|24\*60\*60/);
+  assert.match(management, /postEntryBars/);
+  assert.doesNotMatch(management, /dailyReversed|stochRsi|ema5|ema13/);
 });
 
-test("active pair and two-position directional cap remain enforced", () => {
-  assert.match(entry, /activePairPosition/);
-  assert.match(entry, /correlationCapBlocked/);
-  assert.match(entry, /Correlation cap reached: already 2 active/);
+test("V29 stop/target management checks closed 4H OHLC and applies stop-first ordering", () => {
+  assert.match(management, /postEntryBars/);
+  assert.match(management, /targetTouched/);
+  assert.ok(management.indexOf("if(stopTouched)") < management.indexOf("if(targetTouched)"));
+  assert.match(cron, /bar\.low<=stop/);
+  assert.match(cron, /bar\.high>=tp2/);
+  assert.match(cron, /const exitPrice=stop/);
+  assert.match(cron, /const exitPrice=tp2/);
 });
 
-test("trendline cache is refit on the current rolling window without fabricated R2", () => {
-  const line = section(strategy, "function getTrendline(", "// --- 1D TREND ---");
-  assert.match(line, /const recentPivots = pivots\.slice\(-5\)/);
-  assert.match(line, /const price = slope \* \(len - 1\) \+ intercept/);
-  assert.doesNotMatch(line, /r2:\s*0\.85/);
-  assert.doesNotMatch(line, /const existing = trendlineStore\.get/);
+test("V29 cron has no live momentum veto, hysteresis commit or recent-exit cooldown", () => {
+  assert.doesNotMatch(cron, /liveMomentumOpposes\(pair/);
+  assert.doesNotMatch(cron, /setHysteresis\(signal\.pair/);
+  assert.doesNotMatch(cron, /setExhaustionLock\(signal\.pair/);
+  assert.doesNotMatch(cron, /recent_exit_cooldown/);
 });
 
-test("cron publishes one live-price trendline distance for the dashboard and Jarvis", () => {
-  assert.match(cron, /snapshot\.currentPrice=price;const trendlinePrice=Number\(snapshot\.trendlinePrice\);const liveTrendlineDistancePct=.*Math\.abs\(price-trendlinePrice\)\/trendlinePrice\*100/);
-  assert.match(cron, /snapshot\.trendlineDistancePct=liveTrendlineDistancePct;snapshot\.distToTrendline=liveTrendlineDistancePct/);
+test("dashboard describes the V29 Stoch threshold and one full target, not trendline or TP1", () => {
+  assert.match(dashboard, /ENTRY TRIGGER/);
+  assert.match(dashboard, /4H Stoch RSI K threshold/);
+  assert.match(dashboard, /TP \{money\(a\.tp2\?\?a\.target\)\}/);
+  assert.doesNotMatch(dashboard, /TRENDLINE ·|TP1 \{money/);
 });
 
-test("dashboard status suffix uses the same live distance as the detail row", () => {
-  assert.match(dashboard, /const trendlineNote=typeof trendlineDistancePct==="number"/);
+test("Jarvis is advisory and its narrative is based on daily EMA8/21 plus 4H Stoch K", () => {
+  assert.match(jarvis, /V29 management is price-only/);
+  assert.match(jarvis, /Stoch K/);
+  assert.doesNotMatch(jarvis, /liveTrendlineDistancePct|trendline proximity|V28 trendline/);
 });
 
-test("Jarvis recomputes proximity from the same live price and trendline as ENTRY_1", () => {
-  assert.ok(jarvis.includes("function liveTrendlineDistancePct(m:any)"));
-  assert.ok(jarvis.includes("Math.abs(price-line)/line*100"));
-  assert.ok(jarvis.includes("const distance=liveTrendlineDistancePct(m)"));
-  assert.ok(jarvis.includes("distance===null||distance>=1.2"));
-  assert.ok(jarvis.includes("const tlDistance=liveTrendlineDistancePct(market)"));
+test("V29 entry candle timestamp survives compact active-state persistence", () => {
+  assert.match(strategy, /entryCandleTimestamp:candleTimestamp/);
+  assert.match(state, /entryCandleTimestamp\?: number/);
+  assert.match(state, /delete stored\.context/);
+  assert.match(cron, /entryCandleTimestamp:signal\.entryCandleTimestamp\?\?signal\.context\?\.closed4hTimestamp/);
+  assert.match(management, /s\.entryCandleTimestamp\?\?s\.context\?\.closed4hTimestamp/);
 });
 
-test("dashboard keeps the daily macro while omitting redundant fast-momentum panels", () => {
-  assert.match(dashboard, /DAILY MACRO \(8\/21\)/);
-  assert.doesNotMatch(dashboard, /FAST BIAS \(5\/13\)/);
-  assert.doesNotMatch(dashboard, /4H EMA5\/13 MOMENTUM/);
+test("V29 research replay matches production entry, fill and fixed-exit rules", () => {
+  assert.match(replay, /function dailyDirection\(candles\)/);
+  assert.match(replay, /k < 20/);
+  assert.match(replay, /k > 80/);
+  assert.match(replay, /entry = next\.open/);
+  assert.match(replay, /entry - 2 \* volatility/);
+  assert.match(replay, /entry \+ 5 \* volatility/);
+  assert.match(replay, /if \(stopHit\)/);
+  assert.match(replay, /else if \(targetHit\)/);
+  assert.match(workflow, /Run Kraken V29 minimal EMA\/Stoch historical replay/);
+  assert.match(workflow, /artifacts\/minimal-ema-stoch-replay\.json/);
 });
 
-test("Telegram entry alerts show TP1 and TP2 without RR calculations", () => {
-  assert.match(telegram, /TP1: \$\{formatPrice\(tp1\)\}/);
-  assert.match(telegram, /TP2: \$\{formatPrice\(tp2\)\}/);
-  assert.doesNotMatch(telegram, /RR \(TP1\)|RR \(TP2\)|rrTp1|rrTp2/);
-});
-
-test("Telegram legacy sender accepts ENTRY_1/ENTRY_2 while this strategy generates ENTRY_1 only", () => {
-  assert.match(telegram, /type!=="ENTRY_1"&&type!=="ENTRY_2"/);
-  assert.doesNotMatch(entry, /type:"ENTRY_2"/);
+test("application identifies itself as V29", () => {
+  assert.match(strategy, /CURRENT_SIGNAL_VERSION = 29/);
+  assert.match(version, /CXSWITCH_VERSION = 29/);
 });
