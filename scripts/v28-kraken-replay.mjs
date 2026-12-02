@@ -178,7 +178,7 @@ function evaluateEntry(candles) {
   let stop, target;
   if (type === "ENTRY_1" || type === "ENTRY_2") {
     stop = direction === "LONG" ? Math.min(swingLow, price - 2 * volatility) : Math.max(swingHigh, price + 2 * volatility);
-    target = direction === "LONG" ? price + 5 * volatility : price - 5 * volatility;
+    target = direction === "LONG" ? price + 4 * volatility : price - 4 * volatility;
   } else {
     stop = direction === "LONG" ? Math.min(trendline * 0.995, price - 1.5 * volatility) : Math.max(trendline * 1.005, price + 1.5 * volatility);
     const minTarget = direction === "LONG" ? price + (price - stop) * MIN_RR : price - (stop - price) * MIN_RR;

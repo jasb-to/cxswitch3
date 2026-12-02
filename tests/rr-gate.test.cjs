@@ -4,8 +4,8 @@ const fs = require("node:fs");
 const source = fs.readFileSync("lib/strategy.ts", "utf8");
 const entry = source.slice(source.indexOf("export function generateSignal("), source.indexOf("// --- MARKET SNAPSHOT ---"));
 
-test("ENTRY_1 retains the 5 ATR target and 1.5 minimum R:R gate", () => {
-  assert.match(entry, /const target=direction==="LONG"\?price\+5\*avalue:price-5\*avalue/);
+test("ENTRY_1 uses the 4 ATR target and 1.5 minimum R:R gate", () => {
+  assert.match(entry, /const target=direction==="LONG"\?price\+TP2_ATR_MULTIPLIER\*avalue:price-TP2_ATR_MULTIPLIER\*avalue/);
   assert.match(source, /const MIN_RR = 1.5/);
   assert.match(entry, /originalRr<MIN_RR/);
   assert.doesNotMatch(entry, /price\+15\*avalue|price-15\*avalue/);
