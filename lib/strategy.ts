@@ -545,19 +545,26 @@ export type TradeStatus="ACTIVE"|"TP_HIT"|"SL_HIT"|"EXPIRED";
 export function checkTradeStatus(s:Signal,p:number,now=Date.now()):TradeStatus{const v=isSignalStillValid(s,p,now);if(v.reason==="sl_hit")return"SL_HIT";if(v.reason==="tp_hit")return"TP_HIT";return"ACTIVE";}
 export interface HoldResult{shouldHold:boolean;reason:string;managementState:"STAY"|"EXIT";recommendation:"STAY IN TRADE"|"EXIT TRADE";newStop?:number;exitPrice?:number;fourHDirection:Direction|null;momentumAligned:boolean|null;profitable:boolean|null}
 export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExitAlertAt?:number):HoldResult{
- const bars=[...c].sort((a,b)=>a.timestamp-b.timestamp),last=bars.at(-1);
+ const bars=[...c].sort((a,b)=>a.timestamp-b.timestamp);
  const stop=Number(s.stop),target=Number(s.tp2??s.tp1);
- const stopTouchedByCandle=!!last&&(s.direction==="LONG"?last.low<=stop:last.high>=stop);
- const targetTouchedByCandle=!!last&&(s.direction==="LONG"?last.high>=target:last.low<=target);
+ const entryCandleTimestamp=Number(s.context?.closed4hTimestamp??0);
+ const postEntryBars=bars.filter(bar=>entryCandleTimestamp>0?bar.timestamp>entryCandleTimestamp:bar.timestamp>=s.timestamp);
+ let candleExit:"sl_hit"|"tp_hit"|null=null;
+ for(const bar of postEntryBars){
+  const stopTouched=s.direction==="LONG"?bar.low<=stop:bar.high>=stop;
+  const targetTouched=s.direction==="LONG"?bar.high>=target:bar.low<=target;
+  if(stopTouched){candleExit="sl_hit";break;}
+  if(targetTouched){candleExit="tp_hit";break;}
+ }
  const stopTouchedByPrice=s.direction==="LONG"?p<=stop:p>=stop;
  const targetTouchedByPrice=s.direction==="LONG"?p>=target:p<=target;
  const profitable=s.direction==="LONG"?p>s.entry:p<s.entry;
- // Match the replay's intrabar convention: when both levels are touched in one
- // OHLC candle, the protective stop wins. Use the actual level, not the later
- // ticker snapshot, as the recorded paper exit price.
- if(stopTouchedByCandle||stopTouchedByPrice)
+ // Scan post-entry 4H candles chronologically. If both levels are touched in
+ // one candle, the stop wins. Only use the live ticker if no completed candle
+ // has already resolved the trade.
+ if(candleExit==="sl_hit"||(!candleExit&&stopTouchedByPrice))
   return{shouldHold:false,reason:"sl_hit",managementState:"EXIT",recommendation:"EXIT TRADE",exitPrice:stop,fourHDirection:null,momentumAligned:null,profitable};
- if(targetTouchedByCandle||targetTouchedByPrice)
+ if(candleExit==="tp_hit"||(!candleExit&&targetTouchedByPrice))
   return{shouldHold:false,reason:"tp_hit",managementState:"EXIT",recommendation:"EXIT TRADE",exitPrice:target,fourHDirection:null,momentumAligned:null,profitable};
  return{shouldHold:true,reason:"fixed_2x_atr_stop_5x_atr_target_only",managementState:"STAY",recommendation:"STAY IN TRADE",fourHDirection:null,momentumAligned:null,profitable};
 }
