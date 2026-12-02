@@ -82,11 +82,11 @@ test("dashboard status suffix uses the same live distance as the detail row", ()
 });
 
 test("Jarvis recomputes proximity from the same live price and trendline as ENTRY_1", () => {
-  assert.match(jarvis, /function liveTrendlineDistancePct\\(m:any\\)/);
-  assert.match(jarvis, /Math\\.abs\\(price-line\\)\\/line\\*100/);
-  assert.match(jarvis, /const distance=liveTrendlineDistancePct\\(m\\)/);
-  assert.match(jarvis, /distance!==null&&distance<1\\.2/);
-  assert.match(jarvis, /const tlDistance=liveTrendlineDistancePct\\(market\\)/);
+  assert.ok(jarvis.includes("function liveTrendlineDistancePct(m:any)"));
+  assert.ok(jarvis.includes("Math.abs(price-line)/line*100"));
+  assert.ok(jarvis.includes("const distance=liveTrendlineDistancePct(m)"));
+  assert.ok(jarvis.includes("distance!==null&&distance<1.2"));
+  assert.ok(jarvis.includes("const tlDistance=liveTrendlineDistancePct(market)"));
 });
 
 test("dashboard keeps the daily macro while omitting redundant fast-momentum panels", () => {
