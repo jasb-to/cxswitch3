@@ -17,7 +17,7 @@ The production candidate is implemented in `lib/strategy.ts`. V29 reproduces the
 - Stop: 2 × 4H ATR from the actual next-4H-open fill.
 - Single full target: 5 × 4H ATR from the actual fill.
 - No partial TP1, no minimum R:R gate, no swing-stop widening, and no leverage/liquidation clamp.
-- Positions remain active until the fixed stop or target is reached. There is no time-based expiry, daily EMA reversal exit, 4H EMA5/13 exit, or opposite-Stoch exit.
+- Positions remain active until the fixed stop or target is reached. Stop/target detection checks both the live ticker and the latest closed 4H candle high/low; if both levels were touched in one candle, the stop is recorded first, matching the replay. There is no time-based expiry, daily EMA reversal exit, 4H EMA5/13 exit, or opposite-Stoch exit.
 
 ## Explicitly removed from the entry/exit engine
 
@@ -41,6 +41,6 @@ These are historical simulation results, not a promise or guarantee of future pr
 
 - Kraken is the only market-data source.
 - Signals use closed 4H candles and completed daily candles.
-- The next 4H candle open must be available from Kraken before dispatch; otherwise the candidate is suppressed rather than sent with a guessed fill.
+- The next 4H candle open must be available from Kraken before dispatch; otherwise the candidate is suppressed rather than sent with a guessed fill. If that candle has already touched the stop or target before the alert can be sent, the late signal is suppressed.
 - A deterministic signal ID and Telegram claim prevent repeated dispatch of the same closed-candle signal.
 - Existing reset, state persistence, history, Telegram and dashboard pipelines remain in place.
