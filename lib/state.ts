@@ -67,7 +67,7 @@ let historyCacheVerified = false;
 
 export interface ActiveTrade {
   id: string; pair: string; direction: "LONG" | "SHORT"; type: "ENTRY_1" | "ENTRY_2" | "ADD" | "ENTRY" | "REVERSAL_SHORT" | "REVERSAL_LONG";
-  entry: number; stop: number; target: number; tp1?: number; tp2?: number;
+  entry: number; stop: number; target: number; tp1?: number; tp2?: number; entryCandleTimestamp?: number;
   tp1HitAt?: number; tp2HitAt?: number; slToEntryAt?: number; timestamp: number; rr: number;
   status: "ACTIVE"; context?: any; sizeMultiplier?: number; version: number;
   holdAdvice?: { status: "healthy" | "warning" | "failed"; reason: string; newStop?: number; checkedAt: number };
