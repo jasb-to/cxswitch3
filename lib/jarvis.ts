@@ -1,4 +1,4 @@
-// lib/jarvis.ts — advisory observation and review layer for V29 EMA/Stoch strategy
+// lib/jarvis.ts — advisory observation and review layer for V29 SIMPLE EMA/Stoch strategy
 import { Redis } from "./supabase-kv";
 
 import { evaluateGates } from "./strategy";
@@ -134,7 +134,7 @@ function directionFromDaily(value:any): "BULL" | "BEAR" | "NEUTRAL" {
 }
 
 function directionFrom4H(snapshot:any): "BULL" | "BEAR" | "NEUTRAL" {
-  // 4H EMA5/13 is trade-management context; it never gates a V29 entry.
+  // 4H EMA5/13 is trade-management context; it never gates a V29 SIMPLE entry.
   const tacticalDirection=String(snapshot?.fourHTacticalDirection||"").toUpperCase();
   if(tacticalDirection==="BULL"||tacticalDirection==="LONG")return "BULL";
   if(tacticalDirection==="BEAR"||tacticalDirection==="SHORT")return "BEAR";
@@ -224,7 +224,7 @@ function detectOpportunity(m:any, evaluation:any): JarvisOpportunity|undefined {
   };
 }
 
-/** Advisory-only radar for V29. It observes the exact EMA/Stoch setup and never gates execution. */
+/** Advisory-only radar for V29 SIMPLE. It observes the exact EMA/Stoch setup and never gates execution. */
 export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):Record<string,string> {
   const activeByPair=new Map((activeSignals||[]).map(x=>[String(x?.pair||""),x]));
   const narratives:Record<string,string>={};
@@ -235,7 +235,7 @@ export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):
     if(active){
       const price=Number(m?.currentPrice??m?.price),entry=Number(active.entry);
       const pnl=Number.isFinite(price)&&Number.isFinite(entry)&&entry>0?((price-entry)/entry*100)*(active.direction==="SHORT"?-1:1):null;
-      narratives[pair]="ACTIVE "+String(active.direction||"").toUpperCase()+" · "+(pnl===null?"PnL unavailable":(pnl>=0?"+":"")+pnl.toFixed(2)+"% PnL")+". V29 management is price-only: fixed 2× ATR stop and 4× ATR target.";
+      narratives[pair]="ACTIVE "+String(active.direction||"").toUpperCase()+" · "+(pnl===null?"PnL unavailable":(pnl>=0?"+":"")+pnl.toFixed(2)+"% PnL")+". V29 SIMPLE management is price-only: fixed 2× ATR stop and 5× ATR target.";
       continue;
     }
     if(direction!=="LONG"&&direction!=="SHORT"){
@@ -329,7 +329,7 @@ export async function runJarvis(marketData:any[], active:any[]): Promise<JarvisS
   const pairs:Record<string,JarvisPairState>={};
   for(const m of marketData) pairs[m.pair]=pairState(m,activeByPair.get(m.pair));
   const narratives=buildJarvisNarrative(marketData,active);
-  for(const [pair,narrative] of Object.entries(narratives)){if(pairs[pair]){pairs[pair].currentAnalysis=narrative;pairs[pair].reason=activeByPair.has(pair)?"Active position · advisory momentum review":"Pre-signal radar · monitoring V29 EMA/Stoch conditions";}}
+  for(const [pair,narrative] of Object.entries(narratives)){if(pairs[pair]){pairs[pair].currentAnalysis=narrative;pairs[pair].reason=activeByPair.has(pair)?"Active position · advisory momentum review":"Pre-signal radar · monitoring V29 SIMPLE EMA/Stoch conditions";}}
   const all=Object.values(pairs);
   const hasVeto=false;
   const hasWarn=all.some(x=>x.verdict==="WARN");
@@ -363,7 +363,7 @@ export function narratePairState(pair:string,market:any,candles4h:Candle[],signa
   const daily=String(market?.dailyDirection??evaluation.direction??"NEUTRAL").toUpperCase();
   const k=Number(market?.stochK4h??market?.stochK);
   const skepticWarning=signal?formatSkepticWarning(devilAdvocateWarnings(signal.direction,market)):undefined;
-  if(signal)return "[JARVIS STATE] "+pair+" — V29 "+signal.direction+" entry fired. Completed daily EMA8/21 and closed 4H Stoch RSI extreme confirmed. Single target "+signal.tp2.toFixed(2)+"."+(skepticWarning?" "+skepticWarning:"");
+  if(signal)return "[JARVIS STATE] "+pair+" — V29 SIMPLE "+signal.direction+" entry fired. Completed daily EMA8/21 and closed 4H Stoch RSI extreme confirmed. Single target "+signal.tp2.toFixed(2)+"."+(skepticWarning?" "+skepticWarning:"");
   if(daily!=="LONG"&&daily!=="SHORT")return "[JARVIS STATE] "+pair+" — Waiting for a completed daily EMA8/21 direction.";
   if(!Number.isFinite(k))return "[JARVIS STATE] "+pair+" — Daily "+daily+" direction is set; 4H Stoch RSI unavailable.";
   const extreme=daily==="LONG"?k<20:k>80;

@@ -147,7 +147,7 @@ async function observeAlertManagement(active:any[],marketData:any[],alerts:any[]
     try{await setExitAlertCooldowns(cooldowns);}
     catch(error){stateStoreFailed=true;console.error("[MANAGEMENT] Batched exit cooldown write failed",error);}
   }
-  // Persist positions removed by V29 fixed stop or target.
+  // Persist positions removed by V29 SIMPLE fixed stop or target.
   try{await setActiveSignals(active);}
   catch(error){stateStoreFailed=true;console.error("[MANAGEMENT] Active-position state write failed",error);}
   return stateStoreFailed;
@@ -223,19 +223,19 @@ export async function GET(request:Request){
    return NextResponse.json({success:false,skipped:true,reason:"cron_lock_unavailable",error:String(error)});
  }
  try{
- console.log(`[CRON v${CXSWITCH_VERSION}] Request accepted at ${new Date(started).toISOString()}`);
+ console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Request accepted at ${new Date(started).toISOString()}`);
  const guardStarted=Date.now();
  console.log("[PERF] startup getLastCronRun started");
  const last=await getLastCronRun();
  console.log(`[PERF] startup getLastCronRun completed in ${Date.now()-guardStarted}ms`);
- if(started-last<MIN_CRON_INTERVAL_MS){console.log(`[CRON v${CXSWITCH_VERSION}] Guard: run skipped; previous run ${Math.round((started-last)/1000)}s ago`);return NextResponse.json({success:true,skipped:true,reason:"concurrency_guard"});}
+ if(started-last<MIN_CRON_INTERVAL_MS){console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Guard: run skipped; previous run ${Math.round((started-last)/1000)}s ago`);return NextResponse.json({success:true,skipped:true,reason:"concurrency_guard"});}
  const lockStarted=Date.now();
  console.log("[PERF] startup setLastCronRun started");
  await setLastCronRun(started);
  console.log(`[PERF] startup setLastCronRun completed in ${Date.now()-lockStarted}ms`);
  // Retention cleanup is intentionally excluded from the trading path. It is
  // non-critical housekeeping and must never delay signal/position management.
- console.log("========================================");console.log(`[CRON v${CXSWITCH_VERSION}] Started at ${new Date(started).toISOString()}`);
+ console.log("========================================");console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Started at ${new Date(started).toISOString()}`);
  const activeReadStarted=Date.now();
  console.log("[PERF] startup getActiveSignals started");
  let active=await getActiveSignals();
@@ -319,7 +319,7 @@ export async function GET(request:Request){
  // (including LINK) exactly as stored when Kraken is unavailable.
  if(preflightMarketData.length===0){
    console.error("[CRON] market data unavailable, skipping signal evaluation");
-   console.log(`[CRON v${CXSWITCH_VERSION}] Done active=${active.length} marketData=0 new=0 alerts=${alerts.length}`);
+   console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Done active=${active.length} marketData=0 new=0 alerts=${alerts.length}`);
    console.log(`[PERF] Total cron duration ${Date.now()-started}ms`);
    console.log("========================================");
    return NextResponse.json({success:true,skipped:true,reason:"market_data_unavailable",activeSignals:active.length,marketData:0,newSignals:0,alerts});
@@ -397,7 +397,7 @@ export async function GET(request:Request){
         : nextCandle.high>=candidateSignal.stop||nextCandle.low<=candidateSignal.tp2;
       if(alreadyTouched){
         fillSuppressionStatus="next_4h_candle_already_touched_stop_or_target";
-        console.log(`[SIGNAL SUPPRESSED] ${pair} next 4H candle already touched the V29 stop/target before alert dispatch`);
+        console.log(`[SIGNAL SUPPRESSED] ${pair} next 4H candle already touched the V29 SIMPLE stop/target before alert dispatch`);
         alerts.push({pair,direction:candidateSignal.direction,type:candidateSignal.type,status:fillSuppressionStatus});
         signal=undefined;
       }else{
@@ -558,7 +558,7 @@ export async function GET(request:Request){
    console.warn("[STATE] Skipped final active-state read because persistence already degraded; using in-memory state for this response");
  }
  const entryAlertsSent=alerts.filter((x:any)=>x.status==="sent").length;
- console.log(`[CRON v${CXSWITCH_VERSION}] Done active=${finalActive.length} marketData=${marketData.length} new=${newSignals.length} alerts=${entryAlertsSent} alertOutcomes=${alerts.length}`);
+ console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Done active=${finalActive.length} marketData=${marketData.length} new=${newSignals.length} alerts=${entryAlertsSent} alertOutcomes=${alerts.length}`);
  console.log(`[PERF] Total cron duration ${Date.now()-started}ms`);
  console.log("========================================");
  return NextResponse.json({success:!stateDegraded,degraded:stateDegraded,version:CXSWITCH_VERSION,activeSignals:finalActive.length,marketData:marketData.length,newSignals:newSignals.length,alerts});

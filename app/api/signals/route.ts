@@ -13,13 +13,13 @@ type AlertState="VALID"|"STALE"|"INVALID";
 function alertValidity(h:any,price:number,_now:number,_isActivePosition=false){
   if(!h)return{state:"STALE" as AlertState,reason:"No alert recorded"};
   if(h.status!=="ACTIVE")return{state:(h.status==="SL_HIT"||h.status==="FAILED")?"INVALID":"STALE" as AlertState,reason:h.exitReason||h.status};
-  if(Number(h.version??0)<29)return{state:"STALE" as AlertState,reason:"Legacy V28 alert superseded by V29"};
-  if(h.direction==="LONG"&&price<=h.stop)return{state:"INVALID" as AlertState,reason:"Price is at/below V29 stop"};
-  if(h.direction==="SHORT"&&price>=h.stop)return{state:"INVALID" as AlertState,reason:"Price is at/above V29 stop"};
+  if(Number(h.version??0)<29)return{state:"STALE" as AlertState,reason:"Legacy V28 alert superseded by V29 SIMPLE"};
+  if(h.direction==="LONG"&&price<=h.stop)return{state:"INVALID" as AlertState,reason:"Price is at/below V29 SIMPLE stop"};
+  if(h.direction==="SHORT"&&price>=h.stop)return{state:"INVALID" as AlertState,reason:"Price is at/above V29 SIMPLE stop"};
   const finalTarget=h.tp2??h.target;
-  if(finalTarget!==undefined&&h.direction==="LONG"&&price>=finalTarget)return{state:"STALE" as AlertState,reason:"V29 full target reached"};
-  if(finalTarget!==undefined&&h.direction==="SHORT"&&price<=finalTarget)return{state:"STALE" as AlertState,reason:"V29 full target reached"};
-  return{state:"VALID" as AlertState,reason:"V29 alert remains active until fixed stop or target"};
+  if(finalTarget!==undefined&&h.direction==="LONG"&&price>=finalTarget)return{state:"STALE" as AlertState,reason:"V29 SIMPLE full target reached"};
+  if(finalTarget!==undefined&&h.direction==="SHORT"&&price<=finalTarget)return{state:"STALE" as AlertState,reason:"V29 SIMPLE full target reached"};
+  return{state:"VALID" as AlertState,reason:"V29 SIMPLE alert remains active until fixed stop or target"};
 }
 
 function momentumState(h:any,m:any,management?:any):"IN TRADE"|"OUT OF TRADE"{
@@ -35,16 +35,16 @@ function momentumStatus(h:any,m:any,management?:any){
 }
 function managementAdvice(h:any,m:any){
   if(!h||h.status!=="ACTIVE")return null;
-  if(Number(h.version??0)<29)return{managementState:"EXIT",status:"failed",recommendation:"⚪ LEGACY ALERT",reason:"This is a V28 alert; it is not managed by the V29 strategy.",nextAction:"REVIEW LEGACY POSITION"};
+  if(Number(h.version??0)<29)return{managementState:"EXIT",status:"failed",recommendation:"⚪ LEGACY ALERT",reason:"This is a V28 alert; it is not managed by the V29 SIMPLE strategy.",nextAction:"REVIEW LEGACY POSITION"};
   const price=Number(m?.currentPrice??m?.price);
   const candles=Array.isArray(m?.momentumCandles4h)?m.momentumCandles4h:[];
   if(!Number.isFinite(price)||!candles.length)return null;
   const hold=shouldHold(h,candles,price);
   if(hold.reason==="sl_hit")
-    return{managementState:"EXIT",status:"failed",recommendation:"🔴 EXIT TRADE",reason:"V29 fixed stop reached. Close the full position.",exitPrice:hold.exitPrice,nextAction:"EXIT FULL POSITION"};
+    return{managementState:"EXIT",status:"failed",recommendation:"🔴 EXIT TRADE",reason:"V29 SIMPLE fixed stop reached. Close the full position.",exitPrice:hold.exitPrice,nextAction:"EXIT FULL POSITION"};
   if(hold.reason==="tp_hit")
-    return{managementState:"EXIT",status:"healthy",recommendation:"🟢 TARGET HIT",reason:"V29 single full target reached. Close the full position.",exitPrice:hold.exitPrice,nextAction:"CLOSE FULL POSITION"};
-  return{managementState:"STAY",status:"healthy",recommendation:"🟢 STAY IN TRADE",reason:"V29 thesis remains active. No partial profit-taking or indicator-based exit.",nextAction:`HOLD · SL ${h.stop} · TARGET ${h.tp2??h.target}`};
+    return{managementState:"EXIT",status:"healthy",recommendation:"🟢 TARGET HIT",reason:"V29 SIMPLE single full target reached. Close the full position.",exitPrice:hold.exitPrice,nextAction:"CLOSE FULL POSITION"};
+  return{managementState:"STAY",status:"healthy",recommendation:"🟢 STAY IN TRADE",reason:"V29 SIMPLE thesis remains active. No partial profit-taking or indicator-based exit.",nextAction:`HOLD · SL ${h.stop} · TARGET ${h.tp2??h.target}`};
 }
 
 function latestAlertMomentum(pair:string,history:any[],market:any,activePosition?:any){

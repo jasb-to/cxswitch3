@@ -1,6 +1,6 @@
-# CXSwitch V29 — Minimal EMA + Stoch RSI Strategy
+# CXSwitch V29 SIMPLE — EMA8/21 + Stoch RSI
 
-The production strategy is implemented in `lib/strategy.ts`. V29 uses the minimal daily EMA8/21 + closed 4H Stoch RSI entry model, with a 5x ATR full-position target.
+The production strategy is implemented in `lib/strategy.ts`. V29 SIMPLE uses the minimal daily EMA8/21 + closed 4H Stoch RSI entry model, with a 5x ATR full-position target.
 
 ## Entry rules
 
@@ -29,7 +29,7 @@ The production strategy is implemented in `lib/strategy.ts`. V29 uses the minima
 - Hysteresis, exhaustion lock, recent-exit cooldown, and 24-hour signal TTL.
 - Regime-based sizing, correlation caps, swing stop adjustments, minimum R:R gate and TP1 partial handling.
 
-Jarvis is advisory only. It can describe the daily direction and Stoch threshold but cannot veto a V29 signal.
+Jarvis is advisory only. It can describe the daily direction and Stoch threshold but cannot veto a V29 SIMPLE signal.
 
 ## Research reference
 

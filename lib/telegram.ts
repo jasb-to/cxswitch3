@@ -57,7 +57,7 @@ export async function sendAlert(signal:any){
   ].filter(Boolean);
   const reasonText=reasonLines.join("\n");
   const lines=[
-    `${emoji} CX SWITCH v${CXSWITCH_VERSION} — ${type}`,
+    `${emoji} CX SWITCH V${CXSWITCH_VERSION} SIMPLE — ${type}`,
     ...(signal.testOnly===true?["🧪 TEST ONLY — NOT A TRADING SIGNAL",""]:[]),
     `${dir} ${signal.symbol} — ${signal.bias}`,
     `Entry: ${formatPrice(entry)} · MARKET`,
@@ -70,7 +70,7 @@ export async function sendAlert(signal:any){
     skepticLine
   ].filter(Boolean).join("\n");
 
-  // V29 mirrors its single executable target into tp1 and tp2 for compatibility; display it once.
+  // V29 SIMPLE mirrors its single executable target into tp1 and tp2 for compatibility; display it once.
 
   const response=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:lines}),signal:AbortSignal.timeout(6000)});
   const body=await response.text().catch(()=>"");
@@ -146,7 +146,7 @@ export async function sendJarvisOpportunity(update:{
     update.reason,
     positionLine,
     "",
-    "Jarvis is advisory only. The V29 EMA8/21 + 4H Stoch engine determines the signal."
+    "Jarvis is advisory only. The V29 SIMPLE EMA8/21 + 4H Stoch engine determines the signal."
   ].join("\n");
   const response=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:lines})});
   if(!response.ok){
