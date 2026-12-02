@@ -50,7 +50,7 @@ test("cron management uses a live Kraken ticker and history mutations are serial
 test("stop-hit Telegram alerts require the original stop threshold to be reached", () => {
   assert.match(telegram, /actualStopReached/);
   assert.match(telegram, /hit stop at/);
-  assert.match(route, /kind:"STOP_HIT",price,stop,reason:"sl_hit"/);
+  assert.match(route, /kind:"STOP_HIT",price:exitPrice,stop,reason:"sl_hit"/);
 });
 
 test("Telegram entry sender permits only ENTRY_1 and ENTRY_2", () => {
