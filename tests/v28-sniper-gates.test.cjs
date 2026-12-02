@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const strategy = fs.readFileSync("lib/strategy.ts", "utf8");
 const cron = fs.readFileSync("app/api/cron/route.ts", "utf8");
 const dashboard = fs.readFileSync("app/page.tsx", "utf8");
+const jarvis = fs.readFileSync("lib/jarvis.ts", "utf8");
 const telegram = fs.readFileSync("lib/telegram.ts", "utf8");
 
 function section(source, start, end) {
@@ -69,6 +70,23 @@ test("trendline cache is refit on the current rolling window without fabricated 
   assert.match(line, /const price = slope \* \(len - 1\) \+ intercept/);
   assert.doesNotMatch(line, /r2:\s*0\.85/);
   assert.doesNotMatch(line, /const existing = trendlineStore\.get/);
+});
+
+test("cron publishes one live-price trendline distance for the dashboard and Jarvis", () => {
+  assert.match(cron, /snapshot\.currentPrice=price;const trendlinePrice=Number\(snapshot\.trendlinePrice\);const liveTrendlineDistancePct=.*Math\.abs\(price-trendlinePrice\)\/trendlinePrice\*100/);
+  assert.match(cron, /snapshot\.trendlineDistancePct=liveTrendlineDistancePct;snapshot\.distToTrendline=liveTrendlineDistancePct/);
+});
+
+test("dashboard status suffix uses the same live distance as the detail row", () => {
+  assert.match(dashboard, /const trendlineNote=typeof trendlineDistancePct==="number"/);
+});
+
+test("Jarvis recomputes proximity from the same live price and trendline as ENTRY_1", () => {
+  assert.ok(jarvis.includes("function liveTrendlineDistancePct(m:any)"));
+  assert.ok(jarvis.includes("Math.abs(price-line)/line*100"));
+  assert.ok(jarvis.includes("const distance=liveTrendlineDistancePct(m)"));
+  assert.ok(jarvis.includes("distance===null||distance>=1.2"));
+  assert.ok(jarvis.includes("const tlDistance=liveTrendlineDistancePct(market)"));
 });
 
 test("dashboard keeps the daily macro while omitting redundant fast-momentum panels", () => {

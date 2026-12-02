@@ -225,6 +225,13 @@ function detectOpportunity(m:any, evaluation:any): JarvisOpportunity|undefined {
   };
 }
 
+function liveTrendlineDistancePct(m:any):number|null {
+  const price=Number(m?.currentPrice??m?.price),line=Number(m?.trendlinePrice);
+  if(Number.isFinite(line)&&line>0)return Number.isFinite(price)&&price>0?Math.abs(price-line)/line*100:null;
+  const fallbackValue=m?.trendlineDistancePct??m?.distToTrendline;
+  return typeof fallbackValue==="number"&&Number.isFinite(fallbackValue)?Math.abs(fallbackValue):null;
+}
+
 /** Advisory-only radar: consumes existing snapshot values and never changes V28 gates or execution. */
 export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):Record<string,string> {
   const activeByPair=new Map((activeSignals||[]).map(x=>[String(x?.pair||""),x]));
@@ -260,13 +267,12 @@ export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):
     const macro=String(m?.dailyDirection||"NEUTRAL").toUpperCase(),fast=String(m?.entry1Direction||"NEUTRAL").toUpperCase();
     const side=(v:string):"LONG"|"SHORT"|null=>v==="LONG"||v==="BULL"||v==="BULLISH"?"LONG":v==="SHORT"||v==="BEAR"||v==="BEARISH"?"SHORT":null;
     const macroSide=side(macro),fastSide=side(fast),dir=macroSide||fastSide;
-    const distance=Number(m?.trendlineDistancePct??m?.distToTrendline);
+    const distance=liveTrendlineDistancePct(m);
     const k=Number(m?.entry1ClosedStochK??m?.stochK4h??m?.stochK);
-    const nearLine=Number.isFinite(distance)&&distance<=1.2;
     let analysis:string;
     if(!macroSide||!fastSide) analysis="Macro "+macro+" · fast 5/13 bias "+fast+". Waiting for both directional readings.";
     else if(macroSide!==fastSide) analysis="Watching "+pair+" · macro "+macroSide+" conflicts with fast 5/13 "+fastSide+". No aligned V28 setup yet.";
-    else if(!nearLine) analysis="Watching "+pair+" "+dir+". Trend is aligned, but price is "+(Number.isFinite(distance)?distance.toFixed(2)+"%":"an unknown distance")+" from the trendline. Need a pullback to the line.";
+    else if(distance===null||distance>=1.2) analysis="Watching "+pair+" "+dir+". Trend is aligned, but price is "+(distance!==null?distance.toFixed(2)+"%":"an unknown distance")+" from the trendline. Need a pullback to the line.";
     else if(!Number.isFinite(k)) analysis="Watching "+pair+" "+dir+". Price is at the trendline, but Stoch K is unavailable; waiting for the V28 Stoch condition.";
     else if(dir==="LONG"?k<=20:k>=80) analysis="READY: "+pair+" "+dir+". Price is at the trendline and Stoch K is "+k.toFixed(1)+" (extreme). Waiting for the next candle close to confirm the V28 trigger.";
     else analysis="Watching "+pair+" "+dir+". Price is at the trendline, but Stoch K is "+k.toFixed(1)+". Waiting for Stoch to hit "+(dir==="LONG"?"20":"80")+" to trigger.";
@@ -358,8 +364,9 @@ export async function runJarvis(marketData:any[], active:any[]): Promise<JarvisS
   const hasVeto=false;
   const hasWarn=all.some(x=>x.verdict==="WARN");
   const watched=all.filter(x=>!x.position).length;
-  const closest=marketData.filter(m=>!activeByPair.has(m.pair)&&Number.isFinite(Number(m.trendlineDistancePct??m.distToTrendline))).sort((a,b)=>Number(a.trendlineDistancePct??a.distToTrendline)-Number(b.trendlineDistancePct??b.distToTrendline))[0];
-  const closestText=closest?" Closest is "+closest.pair+" "+String(closest.dailyDirection||"")+": "+Number(closest.trendlineDistancePct??closest.distToTrendline).toFixed(2)+"% from the trendline.":"";
+  const closest=marketData.filter(m=>!activeByPair.has(m.pair)&&liveTrendlineDistancePct(m)!==null).sort((a,b)=>(liveTrendlineDistancePct(a)??Infinity)-(liveTrendlineDistancePct(b)??Infinity))[0];
+  const closestDistance=closest?liveTrendlineDistancePct(closest):null;
+  const closestText=closest&&closestDistance!==null?" Closest is "+closest.pair+" "+String(closest.dailyDirection||"")+": "+closestDistance.toFixed(2)+"% from the trendline.":"";
   const snapshot:JarvisSnapshot={
     portfolioState:hasVeto?"VETO":hasWarn?"WARN":"GOOD",
     whatChanged:"Watching "+watched+" setups."+closestText,
@@ -388,8 +395,8 @@ export function narratePairState(pair:string,market:any,candles4h:Candle[],signa
   const dailyText=daily==="LONG"||daily==="SHORT"?daily:"NEUTRAL";
   const momentum=market?.momentumAligned??evaluation.momentumAligned;
   const exhaustion=market?.exhaustion??evaluation.exhaustion;
-  const tlDistance=Number(market?.trendlineDistancePct??market?.distToTrendline);
-  const tlText=Number.isFinite(tlDistance)?" Trendline distance "+tlDistance.toFixed(2)+"%.":" Trendline distance unavailable.";
+  const tlDistance=liveTrendlineDistancePct(market);
+  const tlText=tlDistance!==null?" Trendline distance "+tlDistance.toFixed(2)+"%.":" Trendline distance unavailable.";
   const filterText=" 4H EMA5/13 momentum is "+(momentum?"aligned":"misaligned")+" (trade-management context only)."+(exhaustion?" Stoch hard cap: "+exhaustion+".":"");
   const skepticWarning=signal?formatSkepticWarning(devilAdvocateWarnings(signal.direction,market)):undefined;
   if(!evaluation.direction)return "[JARVIS STATE] "+pair+" — DAILY MACRO (1D EMA8/21): "+dailyText+"."+filterText+tlText+" Waiting for the V28 trendline/Stoch trigger.";
