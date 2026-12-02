@@ -62,6 +62,45 @@ function formatSkepticWarning(warnings: string[]): string | undefined {
   return warnings.length ? "[JARVIS SKEPTIC] WARNING: " + warnings.join(" ") : undefined;
 }
 
+/**
+ * Active-position advisory only. A favourable move with an aligned 1D macro
+ * reframes the fast-EMA warning as profit protection, not thesis failure.
+ * Other warnings remain Skeptic warnings. This never changes trade execution.
+ */
+function formatActivePositionWarning(
+  warnings: string[],
+  direction: "LONG" | "SHORT",
+  favourableMovePct: number | null,
+  dailyDirection: unknown,
+): string | undefined {
+  const macro = String(dailyDirection || "").toUpperCase();
+  const macroAligned = direction === "SHORT"
+    ? ["SHORT", "BEAR", "BEARISH"].includes(macro)
+    : ["LONG", "BULL", "BULLISH"].includes(macro);
+  const emaWarning = warnings.find(w => w.startsWith("1D macro is "));
+  const otherWarnings = warnings.filter(w => !w.startsWith("1D macro is "));
+  const canProtectProfit = !!emaWarning && macroAligned &&
+    favourableMovePct !== null && Number.isFinite(favourableMovePct) && favourableMovePct > 0;
+
+  const parts: string[] = [];
+  if (canProtectProfit) {
+    const momentum = direction === "SHORT" ? "UP" : "DOWN";
+    const macroLabel = direction === "SHORT" ? "bearish" : "bullish";
+    parts.push(
+      "[JARVIS PROFIT PROTECTION] NOTE: The 1D " + macroLabel +
+      " macro still supports the " + direction +
+      ". Price is " + favourableMovePct!.toFixed(2) +
+      "% in favour, but daily EMA5/13 momentum is turning " + momentum +
+      " — watch for a countertrend " + (direction === "SHORT" ? "bounce" : "pullback") +
+      ". This is not confirmation of a macro reversal."
+    );
+  } else if (emaWarning) {
+    otherWarnings.unshift(emaWarning);
+  }
+  if (otherWarnings.length) parts.push("[JARVIS SKEPTIC] WARNING: " + otherWarnings.join(" "));
+  return parts.length ? parts.join(" ") : undefined;
+}
+
 export interface JarvisOpportunity {
   direction: "LONG" | "SHORT";
   strength: "DEVELOPING" | "CONFIRMED";
@@ -210,8 +249,13 @@ export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):
       const pnl=Number.isFinite(price)&&Number.isFinite(entry)&&entry>0?((price-entry)/entry*100)*(active.direction==="SHORT"?-1:1):null;
       const momentum=momentumSummary+". 4H direction is descriptive context; position management remains governed by the existing rules.";
       const pnlText=pnl===null?"PnL unavailable":(pnl>=0?"+":"")+pnl.toFixed(2)+"% PnL";
-      const skepticWarning=formatSkepticWarning(devilAdvocateWarnings(active.direction,m));
-      narratives[pair]="ACTIVE "+String(active.direction||"").toUpperCase()+" · "+pnlText+". "+momentum+(context?" "+context+".":"")+(skepticWarning?" "+skepticWarning:""); continue;
+      const activeWarnings=formatActivePositionWarning(
+        devilAdvocateWarnings(active.direction,m),
+        active.direction,
+        pnl,
+        m?.dailyDirection,
+      );
+      narratives[pair]="ACTIVE "+String(active.direction||"").toUpperCase()+" · "+pnlText+". "+momentum+(context?" "+context+".":"")+(activeWarnings?" "+activeWarnings:""); continue;
     }
     const macro=String(m?.dailyDirection||"NEUTRAL").toUpperCase(),fast=String(m?.entry1Direction||"NEUTRAL").toUpperCase();
     const side=(v:string):"LONG"|"SHORT"|null=>v==="LONG"||v==="BULL"||v==="BULLISH"?"LONG":v==="SHORT"||v==="BEAR"||v==="BEARISH"?"SHORT":null;
@@ -239,7 +283,7 @@ function pairState(m:any, active:any): JarvisPairState {
     opportunity={...opportunity,activePosition:activeDirection,positionConflict:activeDirection!==opportunity.direction};
   }
   const direction=(active?.direction || m?.dailyLive?.direction || m?.direction || "NEUTRAL") as "LONG"|"SHORT"|"NEUTRAL";
-  const review: JarvisReview = active
+  let review: JarvisReview = active
     ? reviewFiredSignal({
         id:String(active.id||"active"),
         pair:String(active.pair||m?.pair||"?"),
@@ -263,10 +307,26 @@ function pairState(m:any, active:any): JarvisPairState {
       }, m)
     : {verdict:"GOOD",reason:"No active signal; monitoring deterministic context"};
 
-  const price=Number(m?.price), entry=Number(active?.entry);
+  const price=Number(m?.currentPrice??m?.price), entry=Number(active?.entry);
   const move=Number.isFinite(price)&&Number.isFinite(entry)&&entry!==0
     ? ((price-entry)/entry*100)*(active?.direction==="SHORT"?-1:1)
     : null;
+  if (active) {
+    const activeWarning = formatActivePositionWarning(
+      devilAdvocateWarnings(active.direction, m),
+      active.direction,
+      move,
+      m?.dailyDirection,
+    );
+    if (activeWarning) {
+      review = {
+        ...review,
+        verdict: activeWarning.includes("[JARVIS SKEPTIC]") ? "WARN" : "GOOD",
+        reason: activeWarning,
+        skepticWarning: activeWarning.includes("[JARVIS SKEPTIC]") ? activeWarning : undefined,
+      };
+    }
+  }
   const currentAnalysis=active && move!==null
     ? `${move>=0?"Up":"Down"} ${Math.abs(move).toFixed(1)}% from entry · ${review.reason}`
     : review.reason;
