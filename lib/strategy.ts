@@ -39,7 +39,7 @@ export function priceRound(price:number):number {
  return Number(price.toFixed(decimals));
 }
 
-export const CURRENT_SIGNAL_VERSION = 28;
+export const CURRENT_SIGNAL_VERSION = 29;
 const MIN_RR = 1.5;
 const TP2_ATR_MULTIPLIER = 5;
 const MAX_LEVERAGE = 15;
@@ -553,48 +553,3 @@ export function shouldHold(s:Signal,_candles:Candle[],p:number,now=Date.now(),_l
  if(!v.valid)return{shouldHold:false,reason:v.reason,managementState:"EXIT",recommendation:"EXIT TRADE",exitPrice:p,fourHDirection:null,momentumAligned:null,profitable};
  return{shouldHold:true,reason:"fixed_2x_atr_stop_5x_atr_target_only",managementState:"STAY",recommendation:"STAY IN TRADE",fourHDirection:null,momentumAligned:null,profitable};
 }
-
-export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExitAlertAt?:number):HoldResult{
-  // Fresh positions get two complete 4H candles to develop before the
-  // losing-trade EMA5/13 momentum exit is enforced. Price-based SL/TP checks
-  // below remain active throughout this grace period.
-  const ageInHours=(now-s.timestamp)/(1000*60*60);
-  const inGracePeriod=ageInHours>=0&&ageInHours<8;
-  const bars=[...c], fallbackDirection=s.context?.fourHDirection??null;
-  const fallbackAligned=typeof s.context?.momentumAligned==="boolean"?s.context.momentumAligned:null;
-  if(bars.length<22)return{shouldHold:true,reason:"insufficient_4h_history",managementState:"STAY",recommendation:"STAY IN TRADE",fourHDirection:fallbackDirection,momentumAligned:fallbackAligned,profitable:null};
-  const closes=bars.map(x=>x.close),e5=ema(closes,5).at(-1)??0,e13=ema(closes,13).at(-1)??0;
-  const fourHDirection:Direction|null=e5>e13?"LONG":e5<e13?"SHORT":null;
-  const momentumAligned=fourHDirection===null?null:fourHDirection===s.direction;
-  const profitable=s.direction==="LONG"?p>s.entry:p<s.entry, state={fourHDirection,momentumAligned,profitable};
-  const v=isSignalStillValid(s,p,now);
-  if(!v.valid)return{shouldHold:false,reason:v.reason,managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
-
-  // Daily reversal is determined only by the slower EMA8/21 macro trend.
-  const dailyTrend=trend1DMacro(aggregateTo1D(bars));
-  const dailyReversed=(s.direction==="LONG"&&dailyTrend.direction==="SHORT")||(s.direction==="SHORT"&&dailyTrend.direction==="LONG");
-
-  // Do not let 4H EMA5/13 misalignment close a fresh, unprofitable position
-  // during its first eight hours. Stop loss and take profit remain authoritative.
-  if(momentumAligned===false&&!profitable&&!inGracePeriod)
-    return{shouldHold:false,reason:"4h_ema5_13_misaligned_unprofitable_exit",managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
-  if(momentumAligned===false&&profitable)
-    return{shouldHold:true,reason:"4h_ema5_13_misaligned_profitable_hold",managementState:"STAY",recommendation:"STAY IN TRADE",...state};
-
-  if(dailyReversed&&!profitable)
-    return{shouldHold:false,reason:"daily_ema8_21_reversed_unprofitable",managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
-
-  const st=stochRsi(closes),opposite=s.direction==="LONG"?st.k>80:st.k<20;
-  // Oversold Stoch during a SHORT downtrend (or overbought Stoch during a LONG
-  // uptrend) is trend confirmation. Suppress this exit whenever both the Daily
-  // EMA8/21 macro and 4H EMA5/13 momentum still agree with the position.
-  // ADX is intentionally not part of this override: direction alignment alone
-  // is the requested confirmation, including during fast impulsive moves.
-  const strongTrendAligned=dailyTrend.direction===s.direction&&momentumAligned===true;
-  if(opposite&&!strongTrendAligned)
-    return{shouldHold:false,reason:"stoch_extreme_opposite_exit",managementState:"EXIT",recommendation:"EXIT TRADE",...state,exitPrice:p};
-  if(opposite&&strongTrendAligned)
-    return{shouldHold:true,reason:"stoch_extreme_held_strong_trend",managementState:"STAY",recommendation:"STAY IN TRADE",...state};
-  return{shouldHold:true,reason:"4h_momentum_and_daily_macro_valid",managementState:"STAY",recommendation:"STAY IN TRADE",...state};
-}
-
