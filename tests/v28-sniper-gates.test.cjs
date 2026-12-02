@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const strategy = fs.readFileSync("lib/strategy.ts", "utf8");
 const cron = fs.readFileSync("app/api/cron/route.ts", "utf8");
 const dashboard = fs.readFileSync("app/page.tsx", "utf8");
+const jarvis = fs.readFileSync("lib/jarvis.ts", "utf8");
 const telegram = fs.readFileSync("lib/telegram.ts", "utf8");
 
 function section(source, start, end) {
@@ -80,7 +81,7 @@ test("dashboard status suffix uses the same live distance as the detail row", ()
   assert.match(dashboard, /const trendlineNote=typeof trendlineDistancePct==="number"/);
 });
 
-test("dashboard keeps the daily macro while omitting redundant fast-momentum panels", () => {
+test("Jarvis recomputes proximity from the same live price and trendline as ENTRY_1", () => {\n  assert.match(jarvis, /function liveTrendlineDistancePct\\(m:any\\)/);\n  assert.match(jarvis, /Math\\.abs\\(price-line\\)\\/line\\*100/);\n  assert.match(jarvis, /const distance=liveTrendlineDistancePct\\(m\\)/);\n  assert.match(jarvis, /distance!==null&&distance<1\\.2/);\n  assert.match(jarvis, /const tlDistance=liveTrendlineDistancePct\\(market\\)/);\n});\n\ntest("dashboard keeps the daily macro while omitting redundant fast-momentum panels", () => {
   assert.match(dashboard, /DAILY MACRO \(8\/21\)/);
   assert.doesNotMatch(dashboard, /FAST BIAS \(5\/13\)/);
   assert.doesNotMatch(dashboard, /4H EMA5\/13 MOMENTUM/);
