@@ -70,7 +70,7 @@ export async function sendAlert(signal:any){
     skepticLine
   ].filter(Boolean).join("\n");
 
-  // V28 mirrors its executable target into tp1 and tp2 for compatibility; display it once.
+  // V29 mirrors its single executable target into tp1 and tp2 for compatibility; display it once.
 
   const response=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:lines}),signal:AbortSignal.timeout(6000)});
   const body=await response.text().catch(()=>"");
@@ -146,7 +146,7 @@ export async function sendJarvisOpportunity(update:{
     update.reason,
     positionLine,
     "",
-    "Jarvis is flagging the opportunity. The V28 engine still decides ENTRY_1 / ENTRY_2."
+    "Jarvis is advisory only. The V29 EMA8/21 + 4H Stoch engine determines the signal."
   ].join("\n");
   const response=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:lines})});
   if(!response.ok){
@@ -179,9 +179,9 @@ export async function sendManagementAlert(update:{
   }else if(update.reason==="stoch_extreme_opposite_exit"){
     text=`🛑 EXIT — ${update.pair} ${update.direction} closed at ${formatPrice(update.price)} (StochRSI Opposite Extreme)`;
   }else if(update.kind==="EXPIRED"){
-    text=`⌛ EXPIRED — ${update.pair} ${update.direction} signal expired or price moved beyond the V28 entry window.`;
+    text=`⌛ EXPIRED — ${update.pair} ${update.direction} trade alert is no longer active.`;
   }else if(update.kind==="PARTIAL_TARGET_HIT"){
-    text=`💰 TP1 HIT — ${update.pair} ${update.direction} reached the 3% target at ${formatPrice(update.price)}. CLOSE 50% OF THE POSITION NOW; keep the remaining 50% open for the original TP2. The existing stop remains unchanged. This is a manual action — CX Switch does not execute exchange orders.`;
+    text=`💰 TARGET HIT — ${update.pair} ${update.direction} reached the fixed target at ${formatPrice(update.price)}. Close the full position at the fixed target. This is a manual action — CX Switch does not execute exchange orders.`;
   }else if(update.kind==="TARGET_HIT"){
     text=`🎯 TP2 HIT — ${update.pair} ${update.direction} reached ${formatPrice(update.price)}. Close the remaining position.`;
   }else if(update.kind==="TRAIL"){
