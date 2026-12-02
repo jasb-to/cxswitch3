@@ -71,6 +71,15 @@ test("trendline cache is refit on the current rolling window without fabricated 
   assert.doesNotMatch(line, /const existing = trendlineStore\.get/);
 });
 
+test("cron publishes one live-price trendline distance for the dashboard and Jarvis", () => {
+  assert.match(cron, /snapshot\.currentPrice=price;const trendlinePrice=Number\(snapshot\.trendlinePrice\);const liveTrendlineDistancePct=.*Math\.abs\(price-trendlinePrice\)\/trendlinePrice\*100/);
+  assert.match(cron, /snapshot\.trendlineDistancePct=liveTrendlineDistancePct;snapshot\.distToTrendline=liveTrendlineDistancePct/);
+});
+
+test("dashboard status suffix uses the same live distance as the detail row", () => {
+  assert.match(dashboard, /const trendlineNote=typeof trendlineDistancePct==="number"/);
+});
+
 test("dashboard keeps the daily macro while omitting redundant fast-momentum panels", () => {
   assert.match(dashboard, /DAILY MACRO \(8\/21\)/);
   assert.doesNotMatch(dashboard, /FAST BIAS \(5\/13\)/);
