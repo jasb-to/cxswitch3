@@ -47,7 +47,8 @@ test("active state compacts context but preserves V29 size and entry-candle meta
   const end=state.indexOf("// Ratchet an active position",start);
   const setter=state.slice(start,end);
   assert.ok(setter.includes("delete stored.context"));
-  assert.ok(setter.includes("entryCandleTimestamp"));
+  assert.ok(state.includes("entryCandleTimestamp?: number"));
+  assert.ok(setter.includes("const stored = { ...signal }"));
   assert.ok(setter.includes("active_signals payload count="));
   assert.ok(setter.includes("new TextEncoder().encode(JSON.stringify(compact)).length"));
   assert.ok(setter.includes("redis.set(ACTIVE_SIGNALS_KEY, compact)"));
