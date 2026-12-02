@@ -19,7 +19,7 @@ test("V28 TP1 is a 3% favourable underlying-price move for both directions", () 
 test("V28 TP2 retains the existing ATR/swing target and remains the terminal target", () => {
   assert.match(strategy, /tp2:target/);
   assert.match(strategy, /const tp=signal\.tp2\?\?signal\.tp1;/);
-  assert.match(strategy, /const target=direction==="LONG"\?price\+5\*avalue:price-5\*avalue/);
+  assert.match(strategy, /const target=direction==="LONG"\?price\+TP2_ATR_MULTIPLIER\*avalue:price-TP2_ATR_MULTIPLIER\*avalue/);
 });
 
 test("TP1 sends one 50% partial-close instruction and keeps the remaining position active", () => {
