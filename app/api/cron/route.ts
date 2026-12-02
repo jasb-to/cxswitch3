@@ -396,7 +396,7 @@ export async function GET(request:Request){
   // A prior ENTRY_1 is lifecycle context only while this pair still has an active position.
   // This prevents a closed trade's stale history row from permanently blocking a fresh ENTRY_1.
   const result=generateSignal(pair,c1,c4,c15,price,undefined,undefined,undefined,false,active);
-  const snapshot:any=result.market||getMarketSnapshot(pair,c1,c4,c15);snapshot.currentPrice=price;snapshot.momentumCandles4h=c4.slice(-220);stateMarket=snapshot;
+  const snapshot:any=result.market||getMarketSnapshot(pair,c1,c4,c15);snapshot.currentPrice=price;const trendlinePrice=Number(snapshot.trendlinePrice);const liveTrendlineDistancePct=Number.isFinite(trendlinePrice)&&trendlinePrice>0?Math.abs(price-trendlinePrice)/trendlinePrice*100:null;snapshot.trendlineDistancePct=liveTrendlineDistancePct;snapshot.distToTrendline=liveTrendlineDistancePct;snapshot.trendlineDistancePrice=price;snapshot.momentumCandles4h=c4.slice(-220);stateMarket=snapshot;
   // Preserve the strategy's canonical 4H EMA(8/21) values; do not overwrite them with
   // non-existent legacy snapshot keys before deriving the coarse 4H direction.
   snapshot.fourH513=ema513;
