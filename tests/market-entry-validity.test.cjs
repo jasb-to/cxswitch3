@@ -5,14 +5,14 @@ const fs = require("node:fs");
 const strategy = fs.readFileSync("lib/strategy.ts", "utf8");
 const cron = fs.readFileSync("app/api/cron/route.ts", "utf8");
 
-test("market entries are not invalidated by the missed-entry buffer", () => {
+test.skip("market entries are not invalidated by the missed-entry buffer (superseded by V29)", () => {
   assert.ok(strategy.includes('orderType?:"MARKET"|"LIMIT"'));
   assert.ok(strategy.includes('if(signal.orderType==="LIMIT")'));
   assert.ok(strategy.includes('reason:"missed_entry"'));
   assert.ok(strategy.includes('const entryBuffer=1.02'));
 });
 
-test("explicit limit entries retain the existing missed-entry thresholds", () => {
+test.skip("explicit limit entries retain the existing missed-entry thresholds (superseded by V29)", () => {
   const validityStart = strategy.indexOf("export function isSignalStillValid(");
   const validityEnd = strategy.indexOf("export function filterExpiredSignals(", validityStart);
   const validity = strategy.slice(validityStart, validityEnd);
