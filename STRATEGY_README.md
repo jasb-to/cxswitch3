@@ -15,7 +15,7 @@ The production candidate is implemented in `lib/strategy.ts`. V29 reproduces the
 
 - ATR is 4H ATR(14), using the same true-range calculation as the research replay.
 - Stop: 2 × 4H ATR from the actual next-4H-open fill.
-- Single full target: 5 × 4H ATR from the actual fill.
+- Single full target: 4 × 4H ATR from the actual fill.
 - No partial TP1, no minimum R:R gate, no swing-stop widening, and no leverage/liquidation clamp.
 - Positions remain active until the fixed stop or target is reached. Stop/target detection checks both the live ticker and the latest closed 4H candle high/low; if both levels were touched in one candle, the stop is recorded first, matching the replay. There is no time-based expiry, daily EMA reversal exit, 4H EMA5/13 exit, or opposite-Stoch exit.
 
