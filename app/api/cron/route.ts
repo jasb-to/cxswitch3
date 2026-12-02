@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { getCandles, getCurrentPrice, krakenPairFormat, markKrakenOhlcPairSuccess } from "@/lib/kraken";
 import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, getStochHistoryPointCount } from "@/lib/strategy";
 import type { Signal } from "@/lib/strategy";
-import { get4HEmaDiagnostic } from "@/lib/ema-diagnostic";
 import { CXSWITCH_VERSION } from "@/lib/version";
 import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
 import { sendAlert, sendManagementAlert } from "@/lib/telegram";
@@ -53,40 +52,6 @@ function telegramAlertKey(signal:Signal,resetAt?:number):string{
   return `${signal.pair}:${signal.direction}:${signal.type}:${signal.id}${resetSuffix}`;
 }
 
-function liveEma(values:number[],period:number):number[]{
-  if(!values.length)return [];
-  const result=[values[0]],alpha=2/(period+1);
-  for(let i=1;i<values.length;i++)result.push(values[i]*alpha+result[i-1]*(1-alpha));
-  return result;
-}
-function liveRsiSeries(closes:number[],period=14):number[]{
-  if(closes.length<period+1)return [];
-  let gain=0,loss=0;
-  for(let i=1;i<=period;i++){const change=closes[i]-closes[i-1];if(change>0)gain+=change;else loss+=Math.abs(change);}
-  let avgGain=gain/period,avgLoss=loss/period;
-  const out=[Math.round((avgLoss===0?100:100-100/(1+avgGain/avgLoss))*10)/10];
-  for(let i=period+1;i<closes.length;i++){
-    const change=closes[i]-closes[i-1];
-    avgGain=(avgGain*(period-1)+Math.max(change,0))/period;
-    avgLoss=(avgLoss*(period-1)+Math.max(-change,0))/period;
-    out.push(Math.round((avgLoss===0?100:100-100/(1+avgGain/avgLoss))*10)/10);
-  }
-  return out;
-}
-function liveStochRsi(closes:number[]):{k:number;d:number}{
-  const rsi=liveRsiSeries(closes);
-  if(rsi.length<16)return{k:50,d:50};
-  const raw:number[]=[];
-  for(let i=13;i<rsi.length;i++){
-    const window=rsi.slice(i-13,i+1),lo=Math.min(...window),hi=Math.max(...window);
-    raw.push(hi===lo?50:(rsi[i]-lo)/(hi-lo)*100);
-  }
-  const k:number[]=[];
-  for(let i=2;i<raw.length;i++)k.push((raw[i]+raw[i-1]+raw[i-2])/3);
-  if(k.length<3)return{k:50,d:50};
-  const currentK=k.at(-1)!;
-  return{k:Math.round(currentK*10)/10,d:Math.round((k.at(-1)!+k.at(-2)!+k.at(-3)!)/3*10)/10};
-}
 async function getLive4HCandle(pair:string):Promise<any>{
   const url=new URL("https://api.kraken.com/0/public/OHLC");
   url.searchParams.set("pair",krakenPairFormat(pair+"/USD"));
@@ -105,20 +70,6 @@ async function getLive4HCandle(pair:string):Promise<any>{
   if(![candle.open,candle.high,candle.low,candle.close,candle.volume].every(Number.isFinite))throw new Error("Kraken live 4H candle contained invalid values");
   return candle;
 }
-async function liveMomentumOpposes(pair:string,direction:"LONG"|"SHORT",closedCandles:any[]):Promise<{opposes:boolean;detail:string}>{
-  const live=await getLive4HCandle(pair);
-  const candles=[...closedCandles.filter((c:any)=>c.timestamp!==live.timestamp),live];
-  const closes=candles.map((c:any)=>Number(c.close));
-  if(closes.length<35||closes.some((v:number)=>!Number.isFinite(v)))throw new Error("Insufficient valid candles for live momentum indicators");
-  const prior=liveStochRsi(closes.slice(0,-1)),current=liveStochRsi(closes);
-  const ema5=liveEma(closes,5).at(-1)!,ema13=liveEma(closes,13).at(-1)!;
-  const stochAgainst=direction==="SHORT"
-    ?prior.k<=prior.d&&current.k>current.d
-    :prior.k>=prior.d&&current.k<current.d;
-  // EMA5/13 is diagnostic context only; it must never veto a live entry.
-  return{opposes:stochAgainst,detail:`live K/D ${current.k}/${current.d} (prior ${prior.k}/${prior.d}), EMA5/13 ${ema5}/${ema13}, stochCrossAgainst=${stochAgainst}`};
-}
-
 const INDICATOR_EXIT_REASONS=new Set(["stoch_extreme_opposite_exit","daily_ema8_21_reversed_unprofitable","4h_ema5_13_misaligned_unprofitable_exit"]);
 // Every shouldHold=false result is terminal and must be removed from active_signals before entry evaluation.
 async function persistExitCooldown(pair:string,reason:string,cooldowns:Record<string,number>){if(!INDICATOR_EXIT_REASONS.has(reason))return;cooldowns[pair]=Date.now();}
@@ -163,7 +114,6 @@ async function observeAlertManagement(active:any[],marketData:any[],alerts:any[]
     if(!candles.length||!Number.isFinite(price)||price<=0)continue;
     const hold=shouldHold(toSignalLike(alert),candles,price,Date.now(),cooldowns[alert.pair]);
      const livePnlPct=alert.entry>0?((price-Number(alert.entry))/Number(alert.entry)*100)*(alert.direction==="LONG"?1:-1):null;alert.currentPrice=price;if(livePnlPct!==null)alert.unrealizedPnlPct=livePnlPct;alert.shouldHold=hold.shouldHold;alert.fourHDirection=hold.fourHDirection;alert.momentumAligned=hold.momentumAligned;alert.managementState=hold.managementState;alert.managementRecommendation=hold.recommendation;alert.momentumProfit=hold.profitable??(livePnlPct!==null?livePnlPct>0:null);
-    if(hold.reason==="4h_ema5_13_misaligned_unprofitable_hold")console.log(`[MANAGEMENT] ${alert.pair} ${alert.direction} — holding; 4H EMA5/13 misaligned but this alone is not a terminal V28 exit (P/L ${livePnlPct===null?"unknown":livePnlPct.toFixed(3)+"%"})`);
     if(!hold.shouldHold&&INDICATOR_EXIT_REASONS.has(hold.reason)&&cooldownsAvailable){
       persistExitCooldown(alert.pair,hold.reason,cooldowns);
       cooldownsChanged=true;
@@ -198,7 +148,7 @@ async function observeAlertManagement(active:any[],marketData:any[],alerts:any[]
     try{await setExitAlertCooldowns(cooldowns);}
     catch(error){stateStoreFailed=true;console.error("[MANAGEMENT] Batched exit cooldown write failed",error);}
   }
-  // Persist positions removed by V28 stop, target, expiry or indicator exits.
+  // Persist positions removed by V29 fixed stop or target.
   try{await setActiveSignals(active);}
   catch(error){stateStoreFailed=true;console.error("[MANAGEMENT] Active-position state write failed",error);}
   return stateStoreFailed;
@@ -387,7 +337,6 @@ export async function GET(request:Request){
   const stochPoints=getStochHistoryPointCount(strategy4hCloses);
   console.log(`[CANDLE HEALTH] pair=${pair} 1h=${(c1||[]).length} 4h=${(c4||[]).length} 4hUsedForStrategy=${strategyCandles4h.length} 4hStochPoints=${stochPoints} 15m=${(c15||[]).length} oldest4h=${iso(c4?.[0]?.timestamp)} latestReturned4h=${iso(c4?.at(-1)?.timestamp)} latestUsed4h=${iso(strategyCandles4h.at(-1)?.timestamp)}${strategyCandles4h.length<33||stochPoints<2?" WARNING=insufficient_stoch_history":""}`);
   if(!c1?.length||!c4?.length||!c15?.length){console.log(`[PAIR] ${pair} — SKIP insufficient candles`);alerts.push({pair,status:"skip",reason:"insufficient_candles"});return;}
-  const ema513=get4HEmaDiagnostic(c4);
 
   const price=Number(candleSet.livePrice);
   console.log(marketStructureLog(pair,c4,price));
@@ -396,23 +345,14 @@ export async function GET(request:Request){
   // A prior ENTRY_1 is lifecycle context only while this pair still has an active position.
   // This prevents a closed trade's stale history row from permanently blocking a fresh ENTRY_1.
   const result=generateSignal(pair,c1,c4,c15,price,undefined,undefined,undefined,false,active);
-  const snapshot:any=result.market||getMarketSnapshot(pair,c1,c4,c15);snapshot.currentPrice=price;const trendlinePrice=Number(snapshot.trendlinePrice);const liveTrendlineDistancePct=Number.isFinite(trendlinePrice)&&trendlinePrice>0?Math.abs(price-trendlinePrice)/trendlinePrice*100:null;snapshot.trendlineDistancePct=liveTrendlineDistancePct;snapshot.distToTrendline=liveTrendlineDistancePct;snapshot.trendlineDistancePrice=price;snapshot.momentumCandles4h=c4.slice(-220);stateMarket=snapshot;
-  // Preserve the strategy's canonical 4H EMA(8/21) values; do not overwrite them with
-  // non-existent legacy snapshot keys before deriving the coarse 4H direction.
-  snapshot.fourH513=ema513;
   const canonicalDailyDirection=String(snapshot.dailyDirection||"NEUTRAL");
-  // Keep dashboard and Jarvis daily bias identical to the canonical regime calculated by strategy.ts.  snapshot.dailyDirection=canonicalDailyDirection;
-  snapshot.fourHDirection=snapshot.ema8_4h>snapshot.ema21_4h?"BULL":snapshot.ema8_4h<snapshot.ema21_4h?"BEAR":"NEUTRAL";
-  snapshot.dailyLive={state:canonicalDailyDirection,candidateState:canonicalDailyDirection,direction:canonicalDailyDirection==="BULL"||canonicalDailyDirection==="LONG"?"LONG":canonicalDailyDirection==="BEAR"||canonicalDailyDirection==="SHORT"?"SHORT":"NEUTRAL",fast513:{direction:snapshot.entry1Direction??"NEUTRAL",ema5:snapshot.dailyFastEma5??null,ema13:snapshot.dailyFastEma13??null,price:snapshot.dailyFastPrice??null,priceAboveEma5:snapshot.dailyFastPriceAboveEma5??null,ema5Slope:snapshot.dailyFastEma5Slope??null,ema5SlopeUp:snapshot.dailyFastEma5SlopeUp??null}};
-  console.log(`[DAILY DIRECTION] ${pair} | MACRO EMA8/21=${canonicalDailyDirection} | FAST EMA5/13=${snapshot.entry1Direction??"NEUTRAL"} priceVsEMA5=${snapshot.dailyFastPriceAboveEma5===true?"ABOVE":snapshot.dailyFastPriceAboveEma5===false?"BELOW":"UNKNOWN"} EMA5Slope=${Number(snapshot.dailyFastEma5Slope)>0?"UP":Number(snapshot.dailyFastEma5Slope)<0?"DOWN":"FLAT"}`);
+
   const dbg=result.debug||[];
   const activeSuppression=dbg.find((x:string)=>x.startsWith("[SUPPRESSED]")&&x.includes("active_position_exists"));
   if(activeSuppression)console.log(`[PAIR] ${pair} ${activeSuppression}`);
   const regimeDebug=dbg.find(x=>x.startsWith("[REGIME]"));
   if(regimeDebug)console.log(`[PAIR] ${pair} — ${regimeDebug}`);
   const triggerDebug=dbg.find(x=>x.startsWith("[TRIGGER]"));
-  const v28Debug=dbg.find(x=>x.startsWith("[V28]"));
-  if(v28Debug)console.log(v28Debug);
   if(triggerDebug)console.log(`[PAIR] ${pair} — ${triggerDebug}`);
   const gateDebug=dbg.find(x=>x.startsWith("[GATES]"));
   if(gateDebug)console.log(`[GATES] ${pair} — ${gateDebug.slice(8)}`);
@@ -441,8 +381,8 @@ export async function GET(request:Request){
       const normalizeSide=(value:any):"LONG"|"SHORT"|null=>{const side=String(value??"").toUpperCase();return side==="BULL"||side==="BULLISH"||side==="LONG"?"LONG":side==="BEAR"||side==="BEARISH"||side==="SHORT"?"SHORT":null;};
       const dailySide=normalizeSide(snapshot.dailyDirection);
       // Daily EMA8/21 is the macro direction; 4H EMA5/13 is trade-management context.
-      const conflict=snapshot.regime==="CHOP"||!dailySide;
-      let waitReason=snapshot.regime==="CHOP"?"regime CHOP":conflict?"daily regime unavailable":"setup incomplete";
+      const conflict=!dailySide;
+      let waitReason=conflict?"daily EMA8/21 unavailable":"setup incomplete";
       if(!conflict&&gateDebug){
         try{
           const gateState=JSON.parse(gateDebug.slice(8));
@@ -450,7 +390,6 @@ export async function GET(request:Request){
           if(missing.length)waitReason=`need ${missing.join(", ")}`;
         }catch{}
       }
-      console.log(`[PAIR] ${pair} | REGIME=${snapshot.regime||"—"} 1D close=${round(Number(snapshot.dailyClose)||0)} EMA21=${round(Number(snapshot.dailyE21)||0)} FAST EMA5/13=${round(Number(snapshot.dailyFastEma5)||0)}/${round(Number(snapshot.dailyFastEma13)||0)} bias=${snapshot.entry1Direction||"NEUTRAL"} priceVsEMA5=${snapshot.dailyFastPriceAboveEma5===true?"ABOVE":snapshot.dailyFastPriceAboveEma5===false?"BELOW":"—"} slope=${Number(snapshot.dailyFastEma5Slope)>0?"UP":Number(snapshot.dailyFastEma5Slope)<0?"DOWN":"FLAT"} | 4H EMA5/13=${round(Number(snapshot.ema5_4h)||0)}/${round(Number(snapshot.ema13_4h)||0)} ${snapshot.fourHTacticalDirection||"—"} | aligned=${snapshot.alignedDirection||"NO"} | ${snapshot.strategyStatus||"WAIT — "+waitReason}`);
     }
     return;
   }
