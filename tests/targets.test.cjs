@@ -9,10 +9,9 @@ test("V28 ENTRY_1/ENTRY_2 stop uses the wider 20-bar swing or 2 ATR", () => {
   assert.ok(strategy.includes("Math.max(high,price+2*avalue)"));
 });
 
-test("V28 has one 5 ATR objective; TP2 mirrors TP1 for compatibility", () => {
-  assert.ok(strategy.includes("price+5*avalue"));
-  assert.ok(strategy.includes("price-5*avalue"));
-  assert.match(strategy, /const target=direction==="LONG"\?price\+5\*avalue:price-5\*avalue/);
+test("V28 ENTRY_1 uses a 4 ATR TP2 objective; TP1 remains the separate 3% partial target", () => {
+  assert.ok(strategy.includes("const TP2_ATR_MULTIPLIER = 4;"));
+  assert.match(strategy, /const target=direction==="LONG"\?price\+TP2_ATR_MULTIPLIER\*avalue:price-TP2_ATR_MULTIPLIER\*avalue/);
   assert.ok(strategy.includes("tp2:target"));
   assert.doesNotMatch(strategy, /price\+15\*avalue|price-15\*avalue/);
 });
