@@ -37,10 +37,12 @@ test("V29 entry is the closed 4H directional Stoch RSI extreme without trendline
 
 test("V29 uses 2x ATR stop and 4x ATR single target", () => {
   assert.match(entry, /price-2\*volatility:price\+2\*volatility/);
-  assert.match(entry, /TP2_ATR_MULTIPLIER = 4/);
+  assert.ok(strategy.includes("const TARGET_ATR_MULTIPLIER = 4;"));
+  assert.ok(entry.includes("price+TARGET_ATR_MULTIPLIER*volatility"));
+  assert.ok(entry.includes("price-TARGET_ATR_MULTIPLIER*volatility"));
   assert.match(entry, /tp1:target,tp2:target,rr:2\.0/);
   assert.match(fill, /nextOpen-2\*volatility:nextOpen\+2\*volatility/);
-  assert.match(fill, /nextOpen\+TP2_ATR_MULTIPLIER\*volatility:nextOpen-TP2_ATR_MULTIPLIER\*volatility/);
+  assert.match(fill, /nextOpen\+TARGET_ATR_MULTIPLIER\*volatility:nextOpen-TARGET_ATR_MULTIPLIER\*volatility/);
 });
 
 test("V29 fill is repriced from Kraken's next 4H candle open before dispatch", () => {
