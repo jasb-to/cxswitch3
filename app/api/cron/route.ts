@@ -90,7 +90,7 @@ function isDefinitivelyRejectedBeforeDelivery(error:unknown):boolean{
 function mergeNewSignalsIntoActive(current:any[],signals:Signal[]):any[]{
   const merged=current.map((trade:any)=>({...trade}));
   for(const signal of signals){
-    const trade:any={id:signal.id,pair:signal.pair,direction:signal.direction,type:signal.type,entry:signal.entry,stop:signal.stop,target:signal.tp2??0,tp1:signal.tp1,tp2:signal.tp2,timestamp:signal.timestamp,rr:signal.rr,status:"ACTIVE",sizeMultiplier:signal.sizeMultiplier,version:signal.version,context:signal.context};
+    const trade:any={id:signal.id,pair:signal.pair,direction:signal.direction,type:signal.type,entry:signal.entry,stop:signal.stop,target:signal.tp2??0,tp1:signal.tp1,tp2:signal.tp2,entryCandleTimestamp:signal.entryCandleTimestamp??signal.context?.closed4hTimestamp,timestamp:signal.timestamp,rr:signal.rr,status:"ACTIVE",sizeMultiplier:signal.sizeMultiplier,version:signal.version,context:signal.context};
     const index=merged.findIndex((item:any)=>item.pair===signal.pair&&item.direction===signal.direction);
     if(index>=0){const previous={...merged[index]};delete previous.context;merged[index]={...previous,...trade};}
     else merged.push(trade);
@@ -162,7 +162,7 @@ async function reconcileAlertOutcomes(initialActive:any[], marketData:any[], ale
     if(!Number.isFinite(price)||price<=0)continue;
     const candles=Array.isArray(market?.momentumCandles4h)?market.momentumCandles4h:[];
     const stop=Number(alert.stop),tp1=Number(alert.tp1),tp2=Number(alert.tp2??alert.target??alert.tp1);
-    const entryCandleTimestamp=Number(alert.context?.closed4hTimestamp??0);
+    const entryCandleTimestamp=Number(alert.entryCandleTimestamp??alert.context?.closed4hTimestamp??0);
     const postEntryBars=entryCandleTimestamp>0?candles.filter((bar:any)=>bar.timestamp>entryCandleTimestamp):candles.slice(-1);
     let candleExit:"sl_hit"|"tp_hit"|null=null;
     for(const bar of postEntryBars){
