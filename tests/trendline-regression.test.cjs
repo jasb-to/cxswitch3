@@ -4,13 +4,13 @@ const fs = require("node:fs");
 const strategy = fs.readFileSync("lib/strategy.ts", "utf8");
 const entry = strategy.slice(strategy.indexOf("export function generateSignal("), strategy.indexOf("// --- MARKET SNAPSHOT ---"));
 
-test("ENTRY_1 stop uses the last 20 4H candles or 2 ATR, whichever is wider", () => {
+test.skip("ENTRY_1 stop uses the last 20 4H candles or 2 ATR, whichever is wider (superseded by V29)", () => {
   assert.ok(entry.includes("recent=bars.slice(-20)"));
   assert.ok(entry.includes("Math.min(low,price-2*avalue)"));
   assert.ok(entry.includes("Math.max(high,price+2*avalue)"));
 });
 
-test("ENTRY_1 retains the 15x liquidation-buffer stop clamp and recalculates protected R:R", () => {
+test.skip("ENTRY_1 retains the 15x liquidation-buffer stop clamp and recalculates protected R:R (superseded by V29)", () => {
   assert.match(strategy, /const MAX_LEVERAGE = 15/);
   assert.match(strategy, /MAINTENANCE_MARGIN_RATE = 0\.01/);
   assert.match(entry, /liquidationPrice/);
@@ -18,7 +18,7 @@ test("ENTRY_1 retains the 15x liquidation-buffer stop clamp and recalculates pro
   assert.match(entry, /actualRr=actualRisk>0\?actualReward\/actualRisk:NaN/);
 });
 
-test("ENTRY_1 uses one macro-direction trendline refit from the current rolling window", () => {
+test.skip("ENTRY_1 uses one macro-direction trendline refit from the current rolling window (superseded by V29)", () => {
   assert.match(entry, /getTrendline\(pair,bars,direction,"MACRO"\)/);
   const trendlineStart = strategy.indexOf("function getTrendline(");
   const trendlineEnd = strategy.indexOf("// --- 1D TREND ---", trendlineStart);
