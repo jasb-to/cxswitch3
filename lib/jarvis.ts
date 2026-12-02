@@ -267,9 +267,9 @@ export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):
     const macro=String(m?.dailyDirection||"NEUTRAL").toUpperCase(),fast=String(m?.entry1Direction||"NEUTRAL").toUpperCase();
     const side=(v:string):"LONG"|"SHORT"|null=>v==="LONG"||v==="BULL"||v==="BULLISH"?"LONG":v==="SHORT"||v==="BEAR"||v==="BEARISH"?"SHORT":null;
     const macroSide=side(macro),fastSide=side(fast),dir=macroSide||fastSide;
-    const distance=Number(m?.trendlineDistancePct??m?.distToTrendline);
+    const distance=liveTrendlineDistancePct(m);
     const k=Number(m?.entry1ClosedStochK??m?.stochK4h??m?.stochK);
-    const nearLine=Number.isFinite(distance)&&distance<=1.2;
+    const nearLine=distance!==null&&distance<1.2;
     let analysis:string;
     if(!macroSide||!fastSide) analysis="Macro "+macro+" · fast 5/13 bias "+fast+". Waiting for both directional readings.";
     else if(macroSide!==fastSide) analysis="Watching "+pair+" · macro "+macroSide+" conflicts with fast 5/13 "+fastSide+". No aligned V28 setup yet.";
@@ -365,8 +365,9 @@ export async function runJarvis(marketData:any[], active:any[]): Promise<JarvisS
   const hasVeto=false;
   const hasWarn=all.some(x=>x.verdict==="WARN");
   const watched=all.filter(x=>!x.position).length;
-  const closest=marketData.filter(m=>!activeByPair.has(m.pair)&&Number.isFinite(Number(m.trendlineDistancePct??m.distToTrendline))).sort((a,b)=>Number(a.trendlineDistancePct??a.distToTrendline)-Number(b.trendlineDistancePct??b.distToTrendline))[0];
-  const closestText=closest?" Closest is "+closest.pair+" "+String(closest.dailyDirection||"")+": "+Number(closest.trendlineDistancePct??closest.distToTrendline).toFixed(2)+"% from the trendline.":"";
+  const closest=marketData.filter(m=>!activeByPair.has(m.pair)&&liveTrendlineDistancePct(m)!==null).sort((a,b)=>(liveTrendlineDistancePct(a)??Infinity)-(liveTrendlineDistancePct(b)??Infinity))[0];
+  const closestDistance=closest?liveTrendlineDistancePct(closest):null;
+  const closestText=closest&&closestDistance!==null?" Closest is "+closest.pair+" "+String(closest.dailyDirection||"")+": "+closestDistance.toFixed(2)+"% from the trendline.":"";
   const snapshot:JarvisSnapshot={
     portfolioState:hasVeto?"VETO":hasWarn?"WARN":"GOOD",
     whatChanged:"Watching "+watched+" setups."+closestText,
@@ -395,7 +396,7 @@ export function narratePairState(pair:string,market:any,candles4h:Candle[],signa
   const dailyText=daily==="LONG"||daily==="SHORT"?daily:"NEUTRAL";
   const momentum=market?.momentumAligned??evaluation.momentumAligned;
   const exhaustion=market?.exhaustion??evaluation.exhaustion;
-  const tlDistance=Number(market?.trendlineDistancePct??market?.distToTrendline);
+  const tlDistance=liveTrendlineDistancePct(market);
   const tlText=Number.isFinite(tlDistance)?" Trendline distance "+tlDistance.toFixed(2)+"%.":" Trendline distance unavailable.";
   const filterText=" 4H EMA5/13 momentum is "+(momentum?"aligned":"misaligned")+" (trade-management context only)."+(exhaustion?" Stoch hard cap: "+exhaustion+".":"");
   const skepticWarning=signal?formatSkepticWarning(devilAdvocateWarnings(signal.direction,market)):undefined;
