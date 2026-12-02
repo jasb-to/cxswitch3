@@ -26,7 +26,7 @@ test("every sent entry alert is tracked without confirming a user-entered trade"
 
 test("alert lifecycle reconciles hard-stop and single-target exits immediately", () => {
   assert.ok(cron.includes("async function reconcileAlertOutcomes"));
-  assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,"SL_HIT","sl_hit",price)'));
+  assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,"SL_HIT","sl_hit",exitPrice)'));
   assert.ok(cron.includes("targetHit"));
   assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,"TP_HIT","tp_hit",price)'));
   assert.ok(cron.includes('kind:"TARGET_HIT",price'));
