@@ -1,4 +1,4 @@
-// lib/jarvis.ts — deterministic observation and review layer for the single-direction V28 strategy
+// lib/jarvis.ts — advisory observation and review layer for V29 EMA/Stoch strategy
 import { Redis } from "./supabase-kv";
 
 import { evaluateGates } from "./strategy";
@@ -135,7 +135,7 @@ function directionFromDaily(value:any): "BULL" | "BEAR" | "NEUTRAL" {
 }
 
 function directionFrom4H(snapshot:any): "BULL" | "BEAR" | "NEUTRAL" {
-  // 4H EMA5/13 is trade-management context; it never gates a V28 entry.
+  // 4H EMA5/13 is trade-management context; it never gates a V29 entry.
   const tacticalDirection=String(snapshot?.fourHTacticalDirection||"").toUpperCase();
   if(tacticalDirection==="BULL"||tacticalDirection==="LONG")return "BULL";
   if(tacticalDirection==="BEAR"||tacticalDirection==="SHORT")return "BEAR";
@@ -330,14 +330,13 @@ export async function runJarvis(marketData:any[], active:any[]): Promise<JarvisS
   const pairs:Record<string,JarvisPairState>={};
   for(const m of marketData) pairs[m.pair]=pairState(m,activeByPair.get(m.pair));
   const narratives=buildJarvisNarrative(marketData,active);
-  for(const [pair,narrative] of Object.entries(narratives)){if(pairs[pair]){pairs[pair].currentAnalysis=narrative;pairs[pair].reason=activeByPair.has(pair)?"Active position · advisory momentum review":"Pre-signal radar · monitoring existing V28 conditions";}}
+  for(const [pair,narrative] of Object.entries(narratives)){if(pairs[pair]){pairs[pair].currentAnalysis=narrative;pairs[pair].reason=activeByPair.has(pair)?"Active position · advisory momentum review":"Pre-signal radar · monitoring V29 EMA/Stoch conditions";}}
   const all=Object.values(pairs);
   const hasVeto=false;
   const hasWarn=all.some(x=>x.verdict==="WARN");
   const watched=all.filter(x=>!x.position).length;
-  const closest=marketData.filter(m=>!activeByPair.has(m.pair)&&liveTrendlineDistancePct(m)!==null).sort((a,b)=>(liveTrendlineDistancePct(a)??Infinity)-(liveTrendlineDistancePct(b)??Infinity))[0];
-  const closestDistance=closest?liveTrendlineDistancePct(closest):null;
-  const closestText=closest&&closestDistance!==null?" Closest is "+closest.pair+" "+String(closest.dailyDirection||"")+": "+closestDistance.toFixed(2)+"% from the trendline.":"";
+  const closest=marketData.filter(m=>!activeByPair.has(m.pair)&&["LONG","SHORT"].includes(String(m.dailyDirection))&&Number.isFinite(Number(m.stochK4h??m.stochK))).map(m=>({m,distance:Math.abs(Number(m.stochK4h??m.stochK)-(m.dailyDirection==="LONG"?20:80))})).sort((a,b)=>a.distance-b.distance)[0];
+  const closestText=closest?" Closest trigger: "+closest.m.pair+" "+closest.m.dailyDirection+" · Stoch K "+Number(closest.m.stochK4h??closest.m.stochK).toFixed(1)+".":"";
   const snapshot:JarvisSnapshot={
     portfolioState:hasVeto?"VETO":hasWarn?"WARN":"GOOD",
     whatChanged:"Watching "+watched+" setups."+closestText,
