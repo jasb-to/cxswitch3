@@ -371,22 +371,34 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
   let signal=result.signal;
+  let fillSuppressionStatus:string|null=null;
   // The research replay enters at the next 4H candle open. Reprice the alert
   // from Kraken's currently forming 4H candle before Jarvis/Telegram review.
   if(signal){
     try{
       const nextCandle=await getLive4HCandle(pair);
       applyNext4HOpenFill(signal,c4,nextCandle.open);
-      console.log(`[ENTRY FILL] ${pair} ${signal.direction} filled at next 4H open ${signal.entry}`);
+      const alreadyTouched=signal.direction==="LONG"
+        ? nextCandle.low<=signal.stop||nextCandle.high>=signal.tp2
+        : nextCandle.high>=signal.stop||nextCandle.low<=signal.tp2;
+      if(alreadyTouched){
+        fillSuppressionStatus="next_4h_candle_already_touched_stop_or_target";
+        console.log(`[SIGNAL SUPPRESSED] ${pair} next 4H candle already touched the V29 stop/target before alert dispatch`);
+        alerts.push({pair,direction:signal.direction,type:signal.type,status:fillSuppressionStatus});
+        signal=undefined;
+      }else{
+        console.log(`[ENTRY FILL] ${pair} ${signal.direction} filled at next 4H open ${signal.entry}`);
+      }
     }catch(fillError){
+      fillSuppressionStatus="next_4h_open_unavailable";
       console.error(`[SIGNAL SUPPRESSED] ${pair} could not verify next 4H open fill: ${String(fillError)}`);
-      alerts.push({pair,direction:signal.direction,type:signal.type,status:"next_4h_open_unavailable",reason:String(fillError)});
+      alerts.push({pair,direction:signal.direction,type:signal.type,status:fillSuppressionStatus,reason:String(fillError)});
       signal=undefined;
     }
   }
   dispatchPairSignal=signal;
   if(signal){snapshot.strategyStatus=`FIRED — ${signal.type} ${signal.direction}`;console.log(`[SIGNAL DECISION] ${pair} status=fired type=${signal.type} direction=${signal.direction} id=${signal.id}`);}
-  else {const blocked=dbg.find((x:string)=>x.startsWith("[SIGNAL BLOCKED]"))||dbg.find((x:string)=>x.startsWith("[WAIT]"))||gateDebug;snapshot.strategyStatus=blocked?`WAIT — ${blocked.replace(/^\[[^\]]+\]\s*/, "")}`:"WAIT — no Signal object returned";console.log(`[SIGNAL DECISION] ${pair} status=not_fired reason=${snapshot.strategyStatus}`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${snapshot.alignedDirection||"NONE"} status=suppressed reason=no_signal_object detail=${snapshot.strategyStatus}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=no_signal_object detail=${snapshot.strategyStatus}`);}
+  else {const blocked=dbg.find((x:string)=>x.startsWith("[SIGNAL BLOCKED]"))||dbg.find((x:string)=>x.startsWith("[WAIT]"))||gateDebug;snapshot.strategyStatus=fillSuppressionStatus?`WAIT — ${fillSuppressionStatus}`:blocked?`WAIT — ${blocked.replace(/^\[[^\]]+\]\s*/, "")}`:"WAIT — no Signal object returned";console.log(`[SIGNAL DECISION] ${pair} status=not_fired reason=${snapshot.strategyStatus}`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${snapshot.alignedDirection||"NONE"} status=suppressed reason=no_signal_object detail=${snapshot.strategyStatus}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=no_signal_object detail=${snapshot.strategyStatus}`);}
   if(!signal){
     if(!existing){
       const normalizeSide=(value:any):"LONG"|"SHORT"|null=>{const side=String(value??"").toUpperCase();return side==="BULL"||side==="BULLISH"||side==="LONG"?"LONG":side==="BEAR"||side==="BEARISH"||side==="SHORT"?"SHORT":null;};
