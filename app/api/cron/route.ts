@@ -127,9 +127,8 @@ async function observeAlertManagement(active:any[],marketData:any[],alerts:any[]
       // Commit the exit to history and active state before attempting Telegram delivery.
       const exitStatus=hold.reason==="tp_hit"?"TP_HIT":hold.reason==="sl_hit"?"SL_HIT":hold.reason==="expired_ttl"||hold.reason==="missed_entry"?"EXPIRED":"FAILED";
       const exitPrice=Number(hold.exitPrice??price);
-      if(exitPrice!==price)throw new Error(`Exit audit mismatch for ${alert.pair}: shouldHold=${exitPrice} Kraken=${price}`);
       await archiveClosedSignalHistory(alert.id,exitStatus,hold.reason,exitPrice);
-      console.log(`[EXIT AUDIT] pair=${alert.pair} direction=${alert.direction} reason=${hold.reason} shouldHoldPrice=${exitPrice} historyExitPrice=${exitPrice} source=KrakenTicker`);
+      console.log(`[EXIT AUDIT] pair=${alert.pair} direction=${alert.direction} reason=${hold.reason} shouldHoldPrice=${exitPrice} historyExitPrice=${exitPrice} source=stop_or_target_level`);
       const activeIndex=active.findIndex((item:any)=>item.id===alert.id);
       if(activeIndex>=0)active.splice(activeIndex,1);
       console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — EXIT @ ${price} (${hold.reason})`);
@@ -161,25 +160,29 @@ async function reconcileAlertOutcomes(initialActive:any[], marketData:any[], ale
     const market=marketData.find((item:any)=>item?.pair===alert.pair);
     const price=Number(market?.currentPrice);
     if(!Number.isFinite(price)||price<=0)continue;
+    const candles=Array.isArray(market?.momentumCandles4h)?market.momentumCandles4h:[];
+    const last=candles.at(-1);
     const stop=Number(alert.stop),tp1=Number(alert.tp1),tp2=Number(alert.tp2??alert.target??alert.tp1);
-    const stopHit=Number.isFinite(stop)&&stop>0&&(alert.direction==="LONG"?price<=stop:price>=stop);
-    const targetHit=Number.isFinite(tp2)&&tp2>0&&(alert.direction==="LONG"?price>=tp2:price<=tp2);
+    const stopHit=Number.isFinite(stop)&&stop>0&&(alert.direction==="LONG"?(price<=stop||!!last&&last.low<=stop):(price>=stop||!!last&&last.high>=stop));
+    const targetHit=Number.isFinite(tp2)&&tp2>0&&(alert.direction==="LONG"?(price>=tp2||!!last&&last.high>=tp2):(price<=tp2||!!last&&last.low<=tp2));
     const tp1IsSeparate=Number.isFinite(tp1)&&tp1>0&&Number.isFinite(tp2)&&tp2>0&&Math.abs(tp1-tp2)>Math.max(Math.abs(tp2)*1e-8,1e-10);
     const tp1Hit=tp1IsSeparate&&!alert.tp1HitAt&&(alert.direction==="LONG"?price>=tp1:price<=tp1);
     if(stopHit){
-      await archiveClosedSignalHistory(alert.id,"SL_HIT","sl_hit",price);
+      const exitPrice=stop;
+      await archiveClosedSignalHistory(alert.id,"SL_HIT","sl_hit",exitPrice);
       active=active.filter((item:any)=>item.id!==alert.id);
-      alerts.push({pair:alert.pair,direction:alert.direction,status:"sl_hit",price,level:stop});
+      alerts.push({pair:alert.pair,direction:alert.direction,status:"sl_hit",price:exitPrice,level:stop});
       const exitKey=`management:${alert.id}:exit:hard_stop`;
-      if(await claimTelegramAlert(exitKey))await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind:"STOP_HIT",price,stop,reason:"sl_hit"});
-      console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — SL_HIT @ ${price} (SL ${stop})`);
+      if(await claimTelegramAlert(exitKey))await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind:"STOP_HIT",price:exitPrice,stop,reason:"sl_hit"});
+      console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — SL_HIT @ ${exitPrice} (SL ${stop})`);
     }else if(targetHit){
-      await archiveClosedSignalHistory(alert.id,"TP_HIT","tp_hit",price);
+      const exitPrice=tp2;
+      await archiveClosedSignalHistory(alert.id,"TP_HIT","tp_hit",exitPrice);
       active=active.filter((item:any)=>item.id!==alert.id);
-      alerts.push({pair:alert.pair,direction:alert.direction,status:"tp_hit",price,level:tp2});
+      alerts.push({pair:alert.pair,direction:alert.direction,status:"tp_hit",price:exitPrice,level:tp2});
       const exitKey=`management:${alert.id}:exit:hard_target`;
-      if(await claimTelegramAlert(exitKey))await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind:"TARGET_HIT",price});
-      console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — TP2_HIT @ ${price} (TP2 ${tp2})`);
+      if(await claimTelegramAlert(exitKey))await sendManagementAlert({pair:alert.pair,direction:alert.direction,kind:"TARGET_HIT",price:exitPrice});
+      console.log(`[ALERT STATE] ${alert.pair} ${alert.direction} — TARGET_HIT @ ${exitPrice} (target ${tp2})`);
     }else if(tp1Hit){
       // This is an advisory/manual partial close: CX Switch does not send exchange orders.
       // Persist the milestone in active state so the 50% close instruction is sent once.
