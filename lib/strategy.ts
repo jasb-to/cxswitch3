@@ -38,7 +38,7 @@ export function priceRound(price:number):number {
 
 export const CURRENT_SIGNAL_VERSION = 29;
 const MIN_RR = 1.5;
-const TP2_ATR_MULTIPLIER = 4;
+const TARGET_ATR_MULTIPLIER = 4;
 const MAX_LEVERAGE = 15;
 const MAINTENANCE_MARGIN_RATE = 0.01;
 type Direction="LONG"|"SHORT";
