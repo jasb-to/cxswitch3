@@ -161,10 +161,20 @@ async function reconcileAlertOutcomes(initialActive:any[], marketData:any[], ale
     const price=Number(market?.currentPrice);
     if(!Number.isFinite(price)||price<=0)continue;
     const candles=Array.isArray(market?.momentumCandles4h)?market.momentumCandles4h:[];
-    const last=candles.at(-1);
     const stop=Number(alert.stop),tp1=Number(alert.tp1),tp2=Number(alert.tp2??alert.target??alert.tp1);
-    const stopHit=Number.isFinite(stop)&&stop>0&&(alert.direction==="LONG"?(price<=stop||!!last&&last.low<=stop):(price>=stop||!!last&&last.high>=stop));
-    const targetHit=Number.isFinite(tp2)&&tp2>0&&(alert.direction==="LONG"?(price>=tp2||!!last&&last.high>=tp2):(price<=tp2||!!last&&last.low<=tp2));
+    const entryCandleTimestamp=Number(alert.context?.closed4hTimestamp??0);
+    const postEntryBars=entryCandleTimestamp>0?candles.filter((bar:any)=>bar.timestamp>entryCandleTimestamp):candles.slice(-1);
+    let candleExit:"sl_hit"|"tp_hit"|null=null;
+    for(const bar of postEntryBars){
+      const stopTouched=alert.direction==="LONG"?bar.low<=stop:bar.high>=stop;
+      const targetTouched=alert.direction==="LONG"?bar.high>=tp2:bar.low<=tp2;
+      if(stopTouched){candleExit="sl_hit";break;}
+      if(targetTouched){candleExit="tp_hit";break;}
+    }
+    const priceStopHit=alert.direction==="LONG"?price<=stop:price>=stop;
+    const priceTargetHit=alert.direction==="LONG"?price>=tp2:price<=tp2;
+    const stopHit=Number.isFinite(stop)&&stop>0&&(candleExit==="sl_hit"||(!candleExit&&priceStopHit));
+    const targetHit=Number.isFinite(tp2)&&tp2>0&&(candleExit==="tp_hit"||(!candleExit&&priceTargetHit));
     const tp1IsSeparate=Number.isFinite(tp1)&&tp1>0&&Number.isFinite(tp2)&&tp2>0&&Math.abs(tp1-tp2)>Math.max(Math.abs(tp2)*1e-8,1e-10);
     const tp1Hit=tp1IsSeparate&&!alert.tp1HitAt&&(alert.direction==="LONG"?price>=tp1:price<=tp1);
     if(stopHit){
