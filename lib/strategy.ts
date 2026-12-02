@@ -41,6 +41,7 @@ export function priceRound(price:number):number {
 
 export const CURRENT_SIGNAL_VERSION = 28;
 const MIN_RR = 1.5;
+const TP2_ATR_MULTIPLIER = 4;
 const MAX_LEVERAGE = 15;
 const MAINTENANCE_MARGIN_RATE = 0.01;
 type Direction="LONG"|"SHORT";
@@ -527,7 +528,7 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  if(!Number.isFinite(avalue)||avalue<=0){debug.push("[SIGNAL BLOCKED] invalid ATR");return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};}
  const low=Math.min(...recent.map(x=>x.low)),high=Math.max(...recent.map(x=>x.high));
  let stop=direction==="LONG"?Math.min(low,price-2*avalue):Math.max(high,price+2*avalue);
- const target=direction==="LONG"?price+5*avalue:price-5*avalue;
+ const target=direction==="LONG"?price+TP2_ATR_MULTIPLIER*avalue:price-TP2_ATR_MULTIPLIER*avalue;
  const originalRisk=direction==="LONG"?price-stop:stop-price;
  const originalReward=direction==="LONG"?target-price:price-target;
  const originalRr=originalRisk>0?originalReward/originalRisk:NaN;
@@ -551,7 +552,7 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  };
  debug.push("[TRIGGER] ENTRY_1 "+direction);
  debug.push("[STOP] "+priceRound(signal.stop)+" | V28 swing/ATR stop");
- debug.push("[TARGET] TP2 "+priceRound(signal.tp2)+" | 5x ATR; TP1 remains existing 3% partial-management level");
+ debug.push("[TARGET] TP2 "+priceRound(signal.tp2)+" | 4x ATR; TP1 remains existing 3% partial-management level");
  debug.push("[SIGNAL] "+signal.direction+" ENTRY_1 entry="+priceRound(signal.entry)+" SL="+priceRound(signal.stop)+" TP="+priceRound(signal.tp2)+" RR="+signal.rr);
  return{signal,market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};
 }
