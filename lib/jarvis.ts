@@ -272,7 +272,7 @@ export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):
     let analysis:string;
     if(!macroSide||!fastSide) analysis="Macro "+macro+" · fast 5/13 bias "+fast+". Waiting for both directional readings.";
     else if(macroSide!==fastSide) analysis="Watching "+pair+" · macro "+macroSide+" conflicts with fast 5/13 "+fastSide+". No aligned V28 setup yet.";
-    else if(distance===null||distance>=1.2) analysis="Watching "+pair+" "+dir+". Trend is aligned, but price is "+(Number.isFinite(distance)?distance.toFixed(2)+"%":"an unknown distance")+" from the trendline. Need a pullback to the line.";
+    else if(distance===null||distance>=1.2) analysis="Watching "+pair+" "+dir+". Trend is aligned, but price is "+(distance!==null?distance.toFixed(2)+"%":"an unknown distance")+" from the trendline. Need a pullback to the line.";
     else if(!Number.isFinite(k)) analysis="Watching "+pair+" "+dir+". Price is at the trendline, but Stoch K is unavailable; waiting for the V28 Stoch condition.";
     else if(dir==="LONG"?k<=20:k>=80) analysis="READY: "+pair+" "+dir+". Price is at the trendline and Stoch K is "+k.toFixed(1)+" (extreme). Waiting for the next candle close to confirm the V28 trigger.";
     else analysis="Watching "+pair+" "+dir+". Price is at the trendline, but Stoch K is "+k.toFixed(1)+". Waiting for Stoch to hit "+(dir==="LONG"?"20":"80")+" to trigger.";
@@ -396,7 +396,7 @@ export function narratePairState(pair:string,market:any,candles4h:Candle[],signa
   const momentum=market?.momentumAligned??evaluation.momentumAligned;
   const exhaustion=market?.exhaustion??evaluation.exhaustion;
   const tlDistance=liveTrendlineDistancePct(market);
-  const tlText=Number.isFinite(tlDistance)?" Trendline distance "+tlDistance.toFixed(2)+"%.":" Trendline distance unavailable.";
+  const tlText=tlDistance!==null?" Trendline distance "+tlDistance.toFixed(2)+"%.":" Trendline distance unavailable.";
   const filterText=" 4H EMA5/13 momentum is "+(momentum?"aligned":"misaligned")+" (trade-management context only)."+(exhaustion?" Stoch hard cap: "+exhaustion+".":"");
   const skepticWarning=signal?formatSkepticWarning(devilAdvocateWarnings(signal.direction,market)):undefined;
   if(!evaluation.direction)return "[JARVIS STATE] "+pair+" — DAILY MACRO (1D EMA8/21): "+dailyText+"."+filterText+tlText+" Waiting for the V28 trendline/Stoch trigger.";
