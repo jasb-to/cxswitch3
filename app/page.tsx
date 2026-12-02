@@ -80,14 +80,10 @@ export default function Dashboard(){
     const status=String(m?.strategyStatus??"").trim()||"WAIT — no setup";
     const statusUpper=status.toUpperCase();
     const statusTone=statusUpper.startsWith("FIRED")?"text-green-300":statusUpper.startsWith("READY")?"text-yellow-300":statusUpper.startsWith("VETO")||statusUpper.startsWith("INVALID")?"text-red-300":"text-white/55";
-    const closedK=m?.entry1ClosedStochK??m?.stochK4h;
-    const closedD=m?.entry1ClosedStochD??m?.stochD4h;
-    const stochState=typeof closedK!=="number"||typeof closedD!=="number"?"WAITING":closedK>closedD?"BULLISH CROSS":closedK<closedD?"BEARISH CROSS":"WAITING";
-    const strategyDirection=String(m?.entry1Direction??m?.entry1Decision??status).toUpperCase();
-    const staleNote=status.toLowerCase().includes("cross_too_old")?(strategyDirection.includes("SHORT")&&typeof closedK==="number"&&closedK>75?" (K too high for entry)":strategyDirection.includes("LONG")&&typeof closedK==="number"&&closedK<25?" (K too low for entry)":""):"";
-    const stochTone=stochState==="BULLISH CROSS"?"text-green-300":stochState==="BEARISH CROSS"?"text-red-300":"text-white/45";
-    const trendlineDistancePct=typeof p==="number"&&p>0&&typeof m?.trendlinePrice==="number"&&m.trendlinePrice>0?Math.abs(p-m.trendlinePrice)/m.trendlinePrice*100:typeof m?.trendlineDistancePct==="number"?m.trendlineDistancePct:typeof m?.distToTrendline==="number"?m.distToTrendline:null;
-    const trendlineNote=typeof trendlineDistancePct==="number"?` · TL ${trendlineDistancePct.toFixed(1)}%`:"";
+    const closedK=m?.stochK4h??m?.stochK;
+    const closedD=m?.stochD4h??m?.stochD;
+    const stochState=typeof closedK!=="number"?"WAITING":macroSide==="LONG"&&closedK<20?"LONG EXTREME":macroSide==="SHORT"&&closedK>80?"SHORT EXTREME":"WAITING";
+    const stochTone=stochState.includes("EXTREME")?(macroSide==="LONG"?"text-green-300":"text-red-300"):"text-white/45";
     const verdict=j?.verdict??a?.jarvisVerdict??"GOOD";
     const verdictTone=verdict==="GOOD"?"text-green-300 border-green-500/25 bg-green-500/10":verdict==="VETO"?"text-red-300 border-red-500/25 bg-red-500/10":"text-yellow-300 border-yellow-500/25 bg-yellow-500/10";
     const fourHEma5=Number(m?.fourH513?.ema5??m?.ema5_4h);
@@ -108,22 +104,22 @@ export default function Dashboard(){
         <div className="flex items-center gap-2 min-w-0"><span className={`rounded px-2 py-1 text-[10px] font-black tracking-wide ${regimeTone}`}>{pair}/USD</span><span className="text-base sm:text-lg font-semibold tabular-nums whitespace-nowrap">{money(p)}</span></div>
         <div className={`rounded border border-white/10 bg-white/[0.04] px-2 py-1 text-[9px] font-black text-right whitespace-nowrap shrink-0 ${directionClass(m?.dailyDirection??"NEUTRAL")}`}><span className="text-white/35">MACRO </span>{m?.dailyDirection??"—"}</div>
       </div>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-white/[0.06] bg-white/[0.02] p-2 text-[9px] leading-4"><div><div className="text-white/35 font-bold tracking-wide">DAILY MACRO (8/21)</div><div className={`font-black ${directionClass(m?.dailyDirection??"NEUTRAL")}`}>{m?.dailyDirection??"—"}</div><div className={`text-[8px] font-bold ${regimeTone}`}>{regime}</div></div><div><div className="text-white/35 font-bold tracking-wide">EXHAUSTION</div><div className={`font-black ${exhaustion?"text-red-400":"text-emerald-400"}`}>{exhaustion?"HARD CAP":"CLEAR"}</div>{exhaustion&&<div className="mt-0.5 break-words text-[8px] text-red-300/80">{exhaustion}</div>}</div></div><div className="min-w-0 grid grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-2 text-[11px] leading-5"><span className="pt-0.5 text-[9px] text-white/35 font-bold tracking-wide">STATUS</span><span className={`min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] ${statusTone}`}>{status}{trendlineNote}</span></div>
-      <div className="min-w-0 flex items-start gap-1 text-[9px] leading-4"><span className="pt-0.5 text-[9px] text-white/35 font-bold tracking-wide">STOCH RSI</span><span className={`min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] ${stochTone}`}>{typeof closedK==="number"&&typeof closedD==="number"?`${closedK.toFixed(1)} / ${closedD.toFixed(1)}`:"— / —"} — {stochState}{staleNote}</span></div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-white/[0.06] bg-white/[0.02] p-2 text-[9px] leading-4"><div><div className="text-white/35 font-bold tracking-wide">DAILY MACRO (8/21)</div><div className={`font-black ${directionClass(m?.dailyDirection??"NEUTRAL")}`}>{m?.dailyDirection??"—"}</div><div className={`text-[8px] font-bold ${regimeTone}`}>{regime}</div></div><div><div className="text-white/35 font-bold tracking-wide">ENTRY TRIGGER</div><div className={`font-black ${stochState.includes("EXTREME")?"text-emerald-400":"text-white/55"}`}>{stochState}</div><div className="text-[8px] text-white/35">4H Stoch RSI K threshold</div>}</div></div><div className="min-w-0 grid grid-cols-[3.5rem_minmax(0,1fr)] items-start gap-2 text-[11px] leading-5"><span className="pt-0.5 text-[9px] text-white/35 font-bold tracking-wide">STATUS</span><span className={`min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] ${statusTone}`}>{status}</span></div>
+      <div className="min-w-0 flex items-start gap-1 text-[9px] leading-4"><span className="pt-0.5 text-[9px] text-white/35 font-bold tracking-wide">STOCH RSI</span><span className={`min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] ${stochTone}`}>{typeof closedK==="number"&&typeof closedD==="number"?`${closedK.toFixed(1)} / ${closedD.toFixed(1)}`:"— / —"} — {stochState}</span></div>
       <div className="flex items-center gap-2 border-t border-white/[0.07] pt-2 text-[9px] leading-4"><span className="text-white/30 font-bold tracking-wide">JARVIS ANALYST</span><span className={`rounded border px-2 py-1 text-[8px] font-black tracking-wider ${verdictTone}`}>{verdict}</span>{j?.skepticWarning&&<span className="rounded border border-amber-400/40 bg-amber-500/10 px-2 py-1 text-[8px] font-black tracking-wider text-amber-300">⚠️ JARVIS SKEPTIC</span>}</div>
       {alertSent?<div className="mt-1 rounded-md border border-white/[0.08] bg-white/[0.025] px-2 py-1.5">
-        <div className={`text-[8px] font-black tracking-wide ${a.direction==="LONG"?"text-green-300":"text-red-300"}`}>{isEngineClosed?"ACTIVE TRADE (ENGINE CLOSED)":isActive?"ACTIVE TRADE":"ALERT SENT"} · {a.direction} {a.type} · ENTRY {money(a.entry)} · SL {money(a.stop)} · TP1 {money(a.tp1)} · TP2 {money(a.tp2??a.target)}</div>
+        <div className={`text-[8px] font-black tracking-wide ${a.direction==="LONG"?"text-green-300":"text-red-300"}`}>{isEngineClosed?"ACTIVE TRADE (ENGINE CLOSED)":isActive?"ACTIVE TRADE":"ALERT SENT"} · {a.direction} {a.type} · ENTRY {money(a.entry)} · SL {money(a.stop)} · TP {money(a.tp2??a.target)}</div>
         {typeof pnlPct==="number"&&<div className={`mt-1 text-[10px] font-black tabular-nums ${(isActive?activeProfitable:pnlPct>=0)?"text-green-300":"text-red-300"}`}>{isActive?"UNREALISED PNL":isEngineClosed?"CURRENT PNL (MANUAL)":"MOVE SINCE ENTRY"} {pct(pnlPct)} · CURRENT {money(p)}</div>}
-        {isActive&&<div className={`mt-1 inline-flex rounded px-2 py-1 text-[9px] font-black ${shouldHold?"text-green-300 bg-green-500/10":"text-red-300 bg-red-500/10"}`}>{shouldHold?(activeProfitable?"🟢 HOLD (TIGHTEN STOP)":"🟢 HOLD"):"🔴 EXIT"}</div>}{isEngineClosed&&<div className="mt-1 inline-flex rounded border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[9px] font-black text-amber-200">ENGINE CLOSED · MANUAL TRADE TRACKING</div>}
+        {isActive&&<div className={`mt-1 inline-flex rounded px-2 py-1 text-[9px] font-black ${shouldHold?"text-green-300 bg-green-500/10":"text-red-300 bg-red-500/10"}`}>{shouldHold?(activeProfitable?"🟢 HOLD":"🟢 HOLD"):"🔴 EXIT"}</div>}{isEngineClosed&&<div className="mt-1 inline-flex rounded border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[9px] font-black text-amber-200">ENGINE CLOSED · MANUAL TRADE TRACKING</div>}
       </div>:<div className="mt-1 text-[8px] font-black tracking-wide text-white/40">WAIT · NO ACTIVE OR VALID ALERT</div>}
       <div className="mt-1 rounded-md border border-white/[0.07] bg-black/30 p-2 space-y-1 text-[8px] text-white/45">
         {isActive&&<div>POSITION SIZE · {Math.round((a?.sizeMultiplier??m?.sizeMultiplier??0)*100)}% size</div>}
         <div>JARVIS STATE · {j?.currentAnalysis??m?.jarvisState??"—"}</div>
         {j?.skepticWarning&&<div className="rounded border border-amber-400/20 bg-amber-500/[0.06] px-2 py-1.5 font-semibold text-amber-200">⚠️ {j.skepticWarning}</div>}
-        <div>JARVIS REASON · {j?.reason??a?.jarvisReason??"Advisory only · V28 execution unchanged"}</div>
+        <div>JARVIS REASON · {j?.reason??a?.jarvisReason??"Advisory only · V29 execution unchanged"}</div>
         <div>STRUCTURE · {m?.structureShift?.reason??"—"}</div>
         <div>STRATEGY STATUS · {status}</div>
-        <div>TRENDLINE · {m?.trendlinePrice!=null?money(m.trendlinePrice):"—"} · DISTANCE · {typeof trendlineDistancePct==="number"?`${trendlineDistancePct.toFixed(2)}%`:"—"}</div>
+        <div>ENTRY MODEL · COMPLETED DAILY EMA8/21 + CLOSED 4H STOCH RSI EXTREME</div><div>RISK MODEL · 2× ATR STOP / 5× ATR SINGLE TARGET</div>
       </div>
       <div className="mt-auto flex justify-end pt-1">
         <button
