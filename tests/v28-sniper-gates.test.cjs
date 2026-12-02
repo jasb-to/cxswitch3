@@ -6,6 +6,8 @@ const cron = fs.readFileSync("app/api/cron/route.ts", "utf8");
 const dashboard = fs.readFileSync("app/page.tsx", "utf8");
 const jarvis = fs.readFileSync("lib/jarvis.ts", "utf8");
 const version = fs.readFileSync("lib/version.ts", "utf8");
+const replay = fs.readFileSync("scripts/minimal-ema-stoch-replay.mjs", "utf8");
+const workflow = fs.readFileSync(".github/workflows/cxswitch-ci.yml", "utf8");
 
 function section(source, start, end) {
   const a = source.indexOf(start);
@@ -83,6 +85,19 @@ test("Jarvis is advisory and its narrative is based on daily EMA8/21 plus 4H Sto
   assert.match(jarvis, /V29 management is price-only/);
   assert.match(jarvis, /Stoch K/);
   assert.doesNotMatch(jarvis, /liveTrendlineDistancePct|trendline proximity|V28 trendline/);
+});
+
+test("V29 research replay matches production entry, fill and fixed-exit rules", () => {
+  assert.match(replay, /function dailyDirection\(candles\)/);
+  assert.match(replay, /k < 20/);
+  assert.match(replay, /k > 80/);
+  assert.match(replay, /entry = next\.open/);
+  assert.match(replay, /entry - 2 \* volatility/);
+  assert.match(replay, /entry \+ 5 \* volatility/);
+  assert.match(replay, /if \(stopHit\)/);
+  assert.match(replay, /else if \(targetHit\)/);
+  assert.match(workflow, /Run Kraken V29 minimal EMA\/Stoch historical replay/);
+  assert.match(workflow, /artifacts\/minimal-ema-stoch-replay\.json/);
 });
 
 test("application identifies itself as V29", () => {
