@@ -85,7 +85,7 @@ test("Jarvis recomputes proximity from the same live price and trendline as ENTR
   assert.ok(jarvis.includes("function liveTrendlineDistancePct(m:any)"));
   assert.ok(jarvis.includes("Math.abs(price-line)/line*100"));
   assert.ok(jarvis.includes("const distance=liveTrendlineDistancePct(m)"));
-  assert.ok(jarvis.includes("distance!==null&&distance<1.2"));
+  assert.ok(jarvis.includes("distance===null||distance>=1.2"));
   assert.ok(jarvis.includes("const tlDistance=liveTrendlineDistancePct(market)"));
 });
 
