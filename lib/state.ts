@@ -1,5 +1,4 @@
-// lib/state.ts — v01 canonical state
-// V28 trade architecture is stored here as the single active/history model.
+// lib/state.ts — canonical state for the V29 single-entry/single-target lifecycle.
 
 import { Redis } from "./supabase-kv";
 import { createClient } from "@supabase/supabase-js";
@@ -33,6 +32,7 @@ const TELEGRAM_ALERT_TTL_SECONDS = 60*60*6;
 const CLEANUP_KEY = "cxswitch:cleanup:bandwidth_20261002_v1";
 const LEGACY_1D_LOG_KEY = "cxswitch:1d_trend_log_v2";
 
+// Legacy V28 caches retained for compatibility/reset cleanup only; V29 does not read or write them.
 const STRATEGY_TRENDLINE_KEY="cxswitch:v28_trendline_state";
 const STRATEGY_HYSTERESIS_KEY="cxswitch:v28_hysteresis_state";
 export async function getTrendlineState():Promise<Record<string,unknown>>{return (await redis.get<Record<string,unknown>>(STRATEGY_TRENDLINE_KEY))??{};}
