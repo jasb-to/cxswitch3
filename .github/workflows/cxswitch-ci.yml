@@ -30,11 +30,19 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run regression suite
         run: pnpm test
-      - name: Run Kraken V28 historical replay
-        run: node scripts/v28-kraken-replay.mjs
-      - name: Upload replay report
+      - name: Run Kraken V29 minimal EMA/Stoch historical replay
+        run: node scripts/minimal-ema-stoch-replay.mjs
+      - name: Upload V29 minimal strategy replay report
         uses: actions/upload-artifact@v4
         with:
-          name: v28-kraken-replay-report
+          name: v29-minimal-ema-stoch-replay-report
+          path: artifacts/minimal-ema-stoch-replay.json
+          if-no-files-found: error
+      - name: Run legacy V28 comparison replay
+        run: node scripts/v28-kraken-replay.mjs
+      - name: Upload legacy V28 comparison report
+        uses: actions/upload-artifact@v4
+        with:
+          name: legacy-v28-kraken-replay-report
           path: artifacts/v28-kraken-replay.json
           if-no-files-found: error
