@@ -375,24 +375,25 @@ export async function GET(request:Request){
   // The research replay enters at the next 4H candle open. Reprice the alert
   // from Kraken's currently forming 4H candle before Jarvis/Telegram review.
   if(signal){
+    const candidateSignal=signal;
     try{
       const nextCandle=await getLive4HCandle(pair);
-      applyNext4HOpenFill(signal,c4,nextCandle.open);
-      const alreadyTouched=signal.direction==="LONG"
-        ? nextCandle.low<=signal.stop||nextCandle.high>=signal.tp2
-        : nextCandle.high>=signal.stop||nextCandle.low<=signal.tp2;
+      applyNext4HOpenFill(candidateSignal,c4,nextCandle.open);
+      const alreadyTouched=candidateSignal.direction==="LONG"
+        ? nextCandle.low<=candidateSignal.stop||nextCandle.high>=candidateSignal.tp2
+        : nextCandle.high>=candidateSignal.stop||nextCandle.low<=candidateSignal.tp2;
       if(alreadyTouched){
         fillSuppressionStatus="next_4h_candle_already_touched_stop_or_target";
         console.log(`[SIGNAL SUPPRESSED] ${pair} next 4H candle already touched the V29 stop/target before alert dispatch`);
-        alerts.push({pair,direction:signal.direction,type:signal.type,status:fillSuppressionStatus});
+        alerts.push({pair,direction:candidateSignal.direction,type:candidateSignal.type,status:fillSuppressionStatus});
         signal=undefined;
       }else{
-        console.log(`[ENTRY FILL] ${pair} ${signal.direction} filled at next 4H open ${signal.entry}`);
+        console.log(`[ENTRY FILL] ${pair} ${candidateSignal.direction} filled at next 4H open ${candidateSignal.entry}`);
       }
     }catch(fillError){
       fillSuppressionStatus="next_4h_open_unavailable";
       console.error(`[SIGNAL SUPPRESSED] ${pair} could not verify next 4H open fill: ${String(fillError)}`);
-      alerts.push({pair,direction:signal.direction,type:signal.type,status:fillSuppressionStatus,reason:String(fillError)});
+      alerts.push({pair,direction:candidateSignal.direction,type:candidateSignal.type,status:fillSuppressionStatus,reason:String(fillError)});
       signal=undefined;
     }
   }
