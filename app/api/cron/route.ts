@@ -1,7 +1,7 @@
 // app/api/cron/route.ts — canonical CXSwitch execution loop
 import { NextResponse } from "next/server";
 import { getCandles, getCurrentPrice, krakenPairFormat, markKrakenOhlcPairSuccess } from "@/lib/kraken";
-import { generateSignal, getMarketSnapshot, shouldHold, setHysteresis, setExhaustionLock, getStochHistoryPointCount, loadTrendlinesFromKV, saveTrendlinesToKV } from "@/lib/strategy";
+import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, getStochHistoryPointCount } from "@/lib/strategy";
 import type { Signal } from "@/lib/strategy";
 import { get4HEmaDiagnostic } from "@/lib/ema-diagnostic";
 import { CXSWITCH_VERSION } from "@/lib/version";
@@ -315,7 +315,7 @@ export async function GET(request:Request){
  let marketData:any[]=[],alerts:any[]=[],newSignals:Signal[]=[],stateDegraded=false;
 
 
-  await loadTrendlinesFromKV();
+  // The minimal strategy is stateless: no trendline or hysteresis cache is loaded.
 
  // Fetch one consistent candle snapshot for every pair before evaluating any entry.
  // This lets position management clear exited/expired positions before generateSignal
@@ -420,32 +420,22 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
   let signal=result.signal;
-  // Hysteresis and the Stoch exhaustion lock are committed only after Telegram
-  // confirms delivery. Suppressed or failed alerts must not consume an entry.
-  let recentExitCooldown=false;
+  // The research replay enters at the next 4H candle open. Reprice the alert
+  // from Kraken's currently forming 4H candle before Jarvis/Telegram review.
   if(signal){
-    // Read history after signal generation: an exit earlier in this same cron
-    // must also block an immediate re-entry for the same symbol.
-    const latestSignalHistory=await getSignalHistory();
-    const now=Date.now();
-    const recentExit=latestSignalHistory.find((h:any)=>
-      h.pair===pair &&
-      h.status!=="ACTIVE" &&
-      !!h.exitReason &&
-      h.exitReason!=="manual_symbol_reset" &&
-      Number.isFinite(Number(h.exitTimestamp)) &&
-      Number(h.exitTimestamp)<=now &&
-      now-Number(h.exitTimestamp)<4*60*60*1000
-    );
-    if(recentExit){
-      recentExitCooldown=true;
-      console.log(`[SIGNAL BLOCKED] recent_exit_cooldown pair=${pair} exitReason=${recentExit.exitReason} exitAt=${new Date(Number(recentExit.exitTimestamp)).toISOString()}`);
+    try{
+      const nextCandle=await getLive4HCandle(pair);
+      applyNext4HOpenFill(signal,c4,nextCandle.open);
+      console.log(`[ENTRY FILL] ${pair} ${signal.direction} filled at next 4H open ${signal.entry}`);
+    }catch(fillError){
+      console.error(`[SIGNAL SUPPRESSED] ${pair} could not verify next 4H open fill: ${String(fillError)}`);
+      alerts.push({pair,direction:signal.direction,type:signal.type,status:"next_4h_open_unavailable",reason:String(fillError)});
       signal=undefined;
     }
   }
   dispatchPairSignal=signal;
   if(signal){snapshot.strategyStatus=`FIRED — ${signal.type} ${signal.direction}`;console.log(`[SIGNAL DECISION] ${pair} status=fired type=${signal.type} direction=${signal.direction} id=${signal.id}`);}
-  else {const blocked=recentExitCooldown?"recent_exit_cooldown":dbg.find((x:string)=>x.startsWith("[HYSTERESIS]"))||dbg.find((x:string)=>x.startsWith("[SIGNAL BLOCKED]"))||dbg.find((x:string)=>x.startsWith("[WAIT]"))||gateDebug;snapshot.strategyStatus=blocked?`WAIT — ${blocked.replace(/^\[[^\]]+\]\s*/, "")}`:"WAIT — no Signal object returned";console.log(`[SIGNAL DECISION] ${pair} status=not_fired reason=${snapshot.strategyStatus}`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${snapshot.alignedDirection||"NONE"} status=suppressed reason=no_signal_object detail=${snapshot.strategyStatus}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=no_signal_object detail=${snapshot.strategyStatus}`);}
+  else {const blocked=dbg.find((x:string)=>x.startsWith("[SIGNAL BLOCKED]"))||dbg.find((x:string)=>x.startsWith("[WAIT]"))||gateDebug;snapshot.strategyStatus=blocked?`WAIT — ${blocked.replace(/^\[[^\]]+\]\s*/, "")}`:"WAIT — no Signal object returned";console.log(`[SIGNAL DECISION] ${pair} status=not_fired reason=${snapshot.strategyStatus}`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${snapshot.alignedDirection||"NONE"} status=suppressed reason=no_signal_object detail=${snapshot.strategyStatus}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=no_signal_object detail=${snapshot.strategyStatus}`);}
   if(!signal){
     if(!existing){
       const normalizeSide=(value:any):"LONG"|"SHORT"|null=>{const side=String(value??"").toUpperCase();return side==="BULL"||side==="BULLISH"||side==="LONG"?"LONG":side==="BEAR"||side==="BEARISH"||side==="SHORT"?"SHORT":null;};
@@ -468,7 +458,7 @@ export async function GET(request:Request){
    if(existing){console.log(`[ALERT DISPATCH] pair=${pair} type=${signal.type} status=suppressed reason=active_position_exists`);return;}
    const history=historyAtStart;
    if(PAUSED_ALERT_PAIRS.has(pair)){console.log(`[PAIR] ${pair} — ${signal.type} paused; signal suppressed`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${signal.direction} status=suppressed reason=pair_paused`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=pair_paused`);alerts.push({pair,direction:signal.direction,type:signal.type,status:"paused"});return;}
-  if(sameRecentSignal(history,signal,Date.now())){console.log(`[PAIR] ${pair} — ${signal.type} deduped: same entry condition was alerted recently`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${signal.direction} status=suppressed reason=recent_signal_dedupe`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=recent_signal_dedupe`);return;}
+
   dispatchStage="cooldown_check";
   const cooldowns=await getCooldowns(),cd=cooldowns[`${pair}_${signal.direction}`];
   if(cd&&Date.now()<cd){console.log(`[PAIR] ${pair} — COOLDOWN until ${new Date(cd).toISOString()}`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${signal.direction} status=suppressed reason=cooldown_until_${cd}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=cooldown`);return;}
@@ -488,32 +478,11 @@ export async function GET(request:Request){
     alerts.push({pair,direction:signal.direction,type:signal.type,status:"jarvis_veto",reason:jarvisReview.reason});
     return;
   }
-  // Re-check momentum against the currently forming 4H candle immediately before delivery.
-  try{
-    const liveMomentum=await liveMomentumOpposes(pair,signal.direction,c4);
-    if(liveMomentum.opposes){
-      await releaseTelegramAlert(alertKey);telegramClaimed=false;
-      console.log(`[SIGNAL SUPPRESSED] ${pair} ${signal.type} ${signal.direction} not dispatched: live 4H momentum is opposing the entry.`);
-      console.log(`[LIVE MOMENTUM] ${pair} ${liveMomentum.detail}`);
-      alerts.push({pair,direction:signal.direction,type:signal.type,status:"live_momentum_veto",reason:liveMomentum.detail});
-      return;
-    }
-    console.log(`[LIVE MOMENTUM] ${pair} ${signal.direction} confirmed: ${liveMomentum.detail}`);
-  }catch(liveError){
-    await releaseTelegramAlert(alertKey);telegramClaimed=false;
-    console.error(`[SIGNAL SUPPRESSED] ${pair} ${signal.type} ${signal.direction} not dispatched: live 4H momentum unavailable — ${String(liveError)}`);
-    alerts.push({pair,direction:signal.direction,type:signal.type,status:"live_momentum_unavailable",reason:String(liveError)});
-    return;
-  }
+  // No live-momentum veto: the tested strategy is based on the closed 4H Stoch extreme.
   dispatchStage="telegram_send";telegramSendStarted=true;
   try{
     
     const telegramDelivery=await sendAlert({symbol:signal.pair,state:"ENTRY",price:signal.entry,bias:signal.direction,stopLoss:signal.stop,takeProfit:signal.tp2,takeProfit1:signal.tp1,takeProfit2:signal.tp2,rr:signal.rr,expectedMove:signal.expectedMove,signalClass:signal.signalClass,sizeMultiplier:signal.sizeMultiplier,context:signal.context,adx:signal.adx,rsi:signal.rsi,stochK:signal.stochK,stochD:signal.stochD,reason:signal.reason,updatedAt:new Date(signal.timestamp).toISOString(),signalType:signal.type,signalEmoji:"📊",jarvis:jarvisReview});
-    if(signal.type==="ENTRY_1"&&typeof signal.context?.closed4hTimestamp==="number"){
-      setHysteresis(signal.pair,"ENTRY_1",signal.entry,signal.context.closed4hTimestamp);
-      setExhaustionLock(signal.pair,signal.direction,signal.context.closed4hTimestamp);
-      console.log(`[ENTRY PROTECTION] ${pair} hysteresis=committed exhaustion_lock=${signal.direction} reason=telegram_api_accepted`);
-    }
     alerts.push({pair,direction:signal.direction,type:signal.type,status:"sent",telegramMessageId:telegramDelivery.messageId});
     newSignals.push(signal);
     console.log(`[ALERT] ${pair} — ${signal.type} sent @ ${signal.entry} | SL ${signal.stop} | TP ${signal.tp2}`);
@@ -553,7 +522,7 @@ export async function GET(request:Request){
     console.log(`[PERF] ${pair} processed in ${Date.now()-pairStarted}ms`);
   }
  }));
-  await saveTrendlinesToKV();
+  // No trendline or hysteresis state is persisted by the minimal strategy.
  if(newSignals.length){
    active=mergeNewSignalsIntoActive(active,newSignals);
    console.log(`[STATE ADD] Batched ${newSignals.length} new signal(s) into active state; one compact write will occur after reconciliation`);
