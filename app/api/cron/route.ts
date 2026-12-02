@@ -345,6 +345,17 @@ export async function GET(request:Request){
   // A prior ENTRY_1 is lifecycle context only while this pair still has an active position.
   // This prevents a closed trade's stale history row from permanently blocking a fresh ENTRY_1.
   const result=generateSignal(pair,c1,c4,c15,price,undefined,undefined,undefined,false,active);
+  // Build the shared market snapshot before it is consumed by the dashboard, Jarvis,
+  // and signal lifecycle. Prefer strategy.ts canonical market data when available.
+  const snapshot:any=result.market||getMarketSnapshot(pair,c1,c4,c15);
+  snapshot.currentPrice=price;
+  const trendlinePrice=Number(snapshot.trendlinePrice);
+  const liveTrendlineDistancePct=Number.isFinite(trendlinePrice)&&trendlinePrice>0?Math.abs(price-trendlinePrice)/trendlinePrice*100:null;
+  snapshot.trendlineDistancePct=liveTrendlineDistancePct;
+  snapshot.distToTrendline=liveTrendlineDistancePct;
+  snapshot.trendlineDistancePrice=price;
+  snapshot.momentumCandles4h=c4.slice(-220);
+  stateMarket=snapshot;
   const canonicalDailyDirection=String(snapshot.dailyDirection||"NEUTRAL");
 
   const dbg=result.debug||[];
