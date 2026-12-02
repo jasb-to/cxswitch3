@@ -235,7 +235,7 @@ export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):
     if(active){
       const price=Number(m?.currentPrice??m?.price),entry=Number(active.entry);
       const pnl=Number.isFinite(price)&&Number.isFinite(entry)&&entry>0?((price-entry)/entry*100)*(active.direction==="SHORT"?-1:1):null;
-      narratives[pair]="ACTIVE "+String(active.direction||"").toUpperCase()+" · "+(pnl===null?"PnL unavailable":(pnl>=0?"+":"")+pnl.toFixed(2)+"% PnL")+". V29 management is price-only: fixed 2× ATR stop and 5× ATR target.";
+      narratives[pair]="ACTIVE "+String(active.direction||"").toUpperCase()+" · "+(pnl===null?"PnL unavailable":(pnl>=0?"+":"")+pnl.toFixed(2)+"% PnL")+". V29 management is price-only: fixed 2× ATR stop and 4× ATR target.";
       continue;
     }
     if(direction!=="LONG"&&direction!=="SHORT"){

@@ -119,7 +119,7 @@ export default function Dashboard(){
         <div>JARVIS REASON · {j?.reason??a?.jarvisReason??"Advisory only · V29 execution unchanged"}</div>
         <div>STRUCTURE · {m?.structureShift?.reason??"—"}</div>
         <div>STRATEGY STATUS · {status}</div>
-        <div>ENTRY MODEL · COMPLETED DAILY EMA8/21 + CLOSED 4H STOCH RSI EXTREME</div><div>RISK MODEL · 2× ATR STOP / 5× ATR SINGLE TARGET</div>
+        <div>ENTRY MODEL · COMPLETED DAILY EMA8/21 + CLOSED 4H STOCH RSI EXTREME</div><div>RISK MODEL · 2× ATR STOP / 4× ATR SINGLE TARGET</div>
       </div>
       <div className="mt-auto flex justify-end pt-1">
         <button

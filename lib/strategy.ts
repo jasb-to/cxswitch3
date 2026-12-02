@@ -1,5 +1,5 @@
 // lib/strategy.ts — V29 Minimal Daily EMA8/21 + Closed 4H Stoch RSI
-// Entries fill at the next 4H open; management uses fixed 2x ATR stop / 5x ATR target only.
+// Entries fill at the next 4H open; management uses fixed 2x ATR stop / 4x ATR target only.
 
 import { getTrendlineState, setTrendlineState, getHysteresisState, setHysteresisState } from "./state";
 
@@ -38,7 +38,7 @@ export function priceRound(price:number):number {
 
 export const CURRENT_SIGNAL_VERSION = 29;
 const MIN_RR = 1.5;
-const TP2_ATR_MULTIPLIER = 5;
+const TARGET_ATR_MULTIPLIER = 4;
 const MAX_LEVERAGE = 15;
 const MAINTENANCE_MARGIN_RATE = 0.01;
 type Direction="LONG"|"SHORT";
@@ -483,19 +483,19 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  const volatility=atr(bars,14);
  if(!Number.isFinite(volatility)||volatility<=0){debug.push("[SIGNAL BLOCKED] invalid 4H ATR(14)");return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};}
  const stop=direction==="LONG"?price-2*volatility:price+2*volatility;
- const target=direction==="LONG"?price+5*volatility:price-5*volatility;
+ const target=direction==="LONG"?price+TARGET_ATR_MULTIPLIER*volatility:price-TARGET_ATR_MULTIPLIER*volatility;
  const signal:Signal={
   id:pair+"_MINIMAL_"+direction+"_"+candleTimestamp,pair,direction,type:"ENTRY_1",signalClass:"TREND",sizeMultiplier:1,
-  entry:price,stop,tp1:target,tp2:target,rr:2.5,
+  entry:price,stop,tp1:target,tp2:target,rr:2.0,
   adx:Math.round(av*10)/10,rsi:Math.round(rv*10)/10,stochK:st.k,stochD:st.d,
   expectedMove:Math.round(Math.abs(target-price)/price*1000)/10,
-  reason:direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme | 2x ATR stop / 5x ATR target",
+  reason:direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme | 2x ATR stop / 4x ATR target",
   timestamp:now,version:CURRENT_SIGNAL_VERSION,entryCandleTimestamp:candleTimestamp,
   context:{dailyDirection:direction,entry1Direction:direction,closed4hTimestamp:candleTimestamp}
  };
  debug.push("[TRIGGER] ENTRY_1 "+direction);
  debug.push("[STOP] "+priceRound(signal.stop)+" | 2x 4H ATR(14)");
- debug.push("[TARGET] "+priceRound(signal.tp2)+" | 5x 4H ATR(14), single full target");
+ debug.push("[TARGET] "+priceRound(signal.tp2)+" | 4x 4H ATR(14), single full target");
  debug.push("[SIGNAL] "+signal.direction+" entry="+priceRound(signal.entry)+" SL="+priceRound(signal.stop)+" TP="+priceRound(signal.tp2));
  return{signal,market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};
 }
@@ -506,10 +506,10 @@ export function applyNext4HOpenFill(signal:Signal,candles4h:Candle[],nextOpen:nu
  if(!Number.isFinite(nextOpen)||nextOpen<=0||!Number.isFinite(volatility)||volatility<=0)throw new Error("Cannot apply next-4H-open fill: invalid open or ATR");
  signal.entry=nextOpen;
  signal.stop=signal.direction==="LONG"?nextOpen-2*volatility:nextOpen+2*volatility;
- const target=signal.direction==="LONG"?nextOpen+5*volatility:nextOpen-5*volatility;
- signal.tp1=target;signal.tp2=target;signal.rr=2.5;
+ const target=signal.direction==="LONG"?nextOpen+TARGET_ATR_MULTIPLIER*volatility:nextOpen-TARGET_ATR_MULTIPLIER*volatility;
+ signal.tp1=target;signal.tp2=target;signal.rr=2.0;
  signal.expectedMove=Math.round(Math.abs(target-nextOpen)/nextOpen*1000)/10;
- signal.reason=signal.direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme | filled at next 4H open; 2x ATR stop / 5x ATR target";
+ signal.reason=signal.direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme | filled at next 4H open; 2x ATR stop / 4x ATR target";
  return signal;
 }
 
@@ -566,5 +566,5 @@ export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExit
   return{shouldHold:false,reason:"sl_hit",managementState:"EXIT",recommendation:"EXIT TRADE",exitPrice:stop,fourHDirection:null,momentumAligned:null,profitable};
  if(candleExit==="tp_hit"||(!candleExit&&targetTouchedByPrice))
   return{shouldHold:false,reason:"tp_hit",managementState:"EXIT",recommendation:"EXIT TRADE",exitPrice:target,fourHDirection:null,momentumAligned:null,profitable};
- return{shouldHold:true,reason:"fixed_2x_atr_stop_5x_atr_target_only",managementState:"STAY",recommendation:"STAY IN TRADE",fourHDirection:null,momentumAligned:null,profitable};
+ return{shouldHold:true,reason:"fixed_2x_atr_stop_4x_atr_target_only",managementState:"STAY",recommendation:"STAY IN TRADE",fourHDirection:null,momentumAligned:null,profitable};
 }

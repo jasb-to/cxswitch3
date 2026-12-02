@@ -35,12 +35,14 @@ test("V29 entry is the closed 4H directional Stoch RSI extreme without trendline
   assert.doesNotMatch(entry, /st\.k\s*[<>]=?\s*st\.d/);
 });
 
-test("V29 uses 2x ATR stop and 5x ATR single target", () => {
+test("V29 uses 2x ATR stop and 4x ATR single target", () => {
   assert.match(entry, /price-2\*volatility:price\+2\*volatility/);
-  assert.match(entry, /price\+5\*volatility:price-5\*volatility/);
-  assert.match(entry, /tp1:target,tp2:target,rr:2\.5/);
+  assert.ok(strategy.includes("const TARGET_ATR_MULTIPLIER = 4;"));
+  assert.ok(entry.includes("price+TARGET_ATR_MULTIPLIER*volatility"));
+  assert.ok(entry.includes("price-TARGET_ATR_MULTIPLIER*volatility"));
+  assert.match(entry, /tp1:target,tp2:target,rr:2\.0/);
   assert.match(fill, /nextOpen-2\*volatility:nextOpen\+2\*volatility/);
-  assert.match(fill, /nextOpen\+5\*volatility:nextOpen-5\*volatility/);
+  assert.match(fill, /nextOpen\+TARGET_ATR_MULTIPLIER\*volatility:nextOpen-TARGET_ATR_MULTIPLIER\*volatility/);
 });
 
 test("V29 fill is repriced from Kraken's next 4H candle open before dispatch", () => {
@@ -102,7 +104,7 @@ test("V29 research replay matches production entry, fill and fixed-exit rules", 
   assert.match(replay, /k > 80/);
   assert.match(replay, /entry = next\.open/);
   assert.match(replay, /entry - 2 \* volatility/);
-  assert.match(replay, /entry \+ 5 \* volatility/);
+  assert.match(replay, /entry \+ TARGET_ATR_MULTIPLIER \* volatility/);
   assert.match(replay, /if \(stopHit\)/);
   assert.match(replay, /else if \(targetHit\)/);
   assert.match(workflow, /Run Kraken V29 minimal EMA\/Stoch historical replay/);

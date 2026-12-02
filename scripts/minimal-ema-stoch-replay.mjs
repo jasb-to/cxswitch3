@@ -3,7 +3,7 @@
  * Minimal EMA + Stoch RSI Kraken replay.
  *
  * Entry: daily EMA8/21 direction + closed 4H Stoch RSI K extreme.
- * Exit: fixed 2x ATR stop / 5x ATR target only.
+ * Exit: fixed 2x ATR stop / 4x ATR target only.
  * Deliberately excludes trendlines, K/D crosses, EMA5/13 management,
  * daily-reversal exits, Stoch exits, hysteresis, exhaustion locks,
  * R:R gates, partial take-profits and sizing.
@@ -16,6 +16,7 @@ const API = "https://api.kraken.com/0/public";
 const INTERVAL_MS = 4 * 60 * 60 * 1000;
 const SYMBOLS = ["BTC", "ETH", "SOL", "HYPE", "DOGE", "LINK", "ZEC", "VIRTUAL", "NEAR", "SUI"];
 const COST_BPS = [0, 10, 20, 40];
+const TARGET_ATR_MULTIPLIER = 4;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const mean = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
 
@@ -199,7 +200,7 @@ function replay(pair, candles, splitTimestamp, options = {}) {
     if (options.maxExtensionAtr != null && dailyExtensionAtr != null && dailyExtensionAtr > options.maxExtensionAtr) continue;
     const next = candles[i + 1], entry = next.open;
     const stop = direction === "LONG" ? entry - 2 * volatility : entry + 2 * volatility;
-    const target = direction === "LONG" ? entry + 5 * volatility : entry - 5 * volatility;
+    const target = direction === "LONG" ? entry + TARGET_ATR_MULTIPLIER * volatility : entry - TARGET_ATR_MULTIPLIER * volatility;
     position = { direction, entry, entryTimestamp: next.timestamp, stop, target, entryExtensionAtr: dailyExtensionAtr,
       dailyDirectionAtEntry: ctx?.direction ?? null, mfePct: 0, maePct: 0 };
     if (options.rearm) armed = false;
@@ -263,7 +264,7 @@ async function main() {
     source: "Kraken public Spot OHLC, 4H, up to 720 closed candles per pair",
     strategy: {
       entry: "Baseline uses completed daily EMA8/21; comparison variants use completed daily EMA5/13 or closed 4H EMA5/13. All use closed 4H Stoch RSI extreme and next 4H open fills.",
-      exit: "Fixed 2x ATR(14) stop and 5x ATR(14) target, measured from actual next-bar entry; stop-first if both levels touched in one candle",
+      exit: "Fixed 2x ATR(14) stop and 4x ATR(14) target, measured from actual next-bar entry; stop-first if both levels touched in one candle",
       deliberatelyRemoved: ["trendline and pivot requirements","Stoch K/D turning or cross","4H EMA5/13 entry or management","daily reversal exit","opposite-Stoch exit","hysteresis","exhaustion lock","minimum R:R gate","partial take-profit","trade TTL","regime-based sizing"]
     },
     coverage: runs.map(r => ({ pair: r.baseline.pair, bars: r.baseline.bars, from: r.baseline.from, to: r.baseline.to,
@@ -275,7 +276,7 @@ async function main() {
       outOfSample: "Last 30% of each pair's post-warmup period; rules fixed, no parameter optimisation",
       concurrency: "At most one open position per pair; no portfolio-wide position cap or sizing",
       directionalSpeed: "dailyFast513 uses completed daily EMA5/13 instead of EMA8/21; fourHFast513 uses closed 4H EMA5/13 direction with Stoch extremes; fourHCrossEntry triggers directly on the closed 4H EMA5/13 crossover without waiting for a Stoch extreme; fourHCrossReversal also closes and reverses an existing position on an opposite closed 4H crossover. Slope variants require daily EMA8 to be rising for a long crossover or falling for a short crossover, even before daily EMA8/21 flips. Signals fill next 4H open.",
-      momentumManagement: "momentumManaged retains baseline entries and 2x ATR stop / 5x ATR target. After 8h, exits an unprofitable position if closed 4H EMA5/13 opposes; opposite Stoch exits are suppressed only while daily EMA8/21 and 4H EMA5/13 both align.",
+      momentumManagement: "momentumManaged retains baseline entries and 2x ATR stop / 4x ATR target. After 8h, exits an unprofitable position if closed 4H EMA5/13 opposes; opposite Stoch exits are suppressed only while daily EMA8/21 and 4H EMA5/13 both align.",
       duplicateSuppression: "After an entry, same-direction setup remains disarmed until Stoch RSI K exits its extreme; a new entry requires a fresh extreme.",
       overextension: "Distance from daily EMA8 divided by daily ATR(14); noChase2ATR skips entries above 2 daily ATR.",
       dailyManagement: "dailyGuard preserves stop/target and only permits an opposite Stoch extreme exit when daily EMA8/21 no longer agrees; dailyFlip preserves the stop but exits at close on completed daily EMA direction reversal.",
