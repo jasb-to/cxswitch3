@@ -363,20 +363,11 @@ export function narratePairState(pair:string,market:any,candles4h:Candle[],signa
   const p=Number(market?.currentPrice??market?.price??c.at(-1)?.close??0);
   const evaluation=evaluateGates(pair,c,p);
   const daily=String(market?.dailyDirection??evaluation.direction??"NEUTRAL").toUpperCase();
-  const dailyText=daily==="LONG"||daily==="SHORT"?daily:"NEUTRAL";
-  const momentum=market?.momentumAligned??evaluation.momentumAligned;
-  const exhaustion=market?.exhaustion??evaluation.exhaustion;
-  const tlDistance=liveTrendlineDistancePct(market);
-  const tlText=tlDistance!==null?" Trendline distance "+tlDistance.toFixed(2)+"%.":" Trendline distance unavailable.";
-  const filterText=" 4H EMA5/13 momentum is "+(momentum?"aligned":"misaligned")+" (trade-management context only)."+(exhaustion?" Stoch hard cap: "+exhaustion+".":"");
+  const k=Number(market?.stochK4h??market?.stochK);
   const skepticWarning=signal?formatSkepticWarning(devilAdvocateWarnings(signal.direction,market)):undefined;
-  if(!evaluation.direction)return "[JARVIS STATE] "+pair+" — DAILY MACRO (1D EMA8/21): "+dailyText+"."+filterText+tlText+" Waiting for the V28 trendline/Stoch trigger.";
-  const dir=evaluation.direction,st=evaluation.trigger,q=c.map(x=>x.close),rawStoch=stochState(q),kNow=rawStoch.k,dNow=rawStoch.d;
-  let stochSummary="Stoch is waiting for confirmation.";
-  if(st.entry1)stochSummary="Stoch is at the daily-direction extreme for ENTRY_1.";
-  else if(st.entry2)stochSummary="Stoch is turning in the daily direction for ENTRY_2.";
-  else if(dir==="LONG"&&kNow>dNow)stochSummary="Stoch is turning bullish, but entry timing is not ready yet.";
-  else if(dir==="SHORT"&&kNow<dNow)stochSummary="Stoch is turning bearish, but entry timing is not ready yet.";
-  if(signal)return "[JARVIS STATE] "+pair+" — "+signal.type+" "+dir+" fired using the dual-track daily EMA8/21 macro and EMA5/13 ENTRY_1 bias."+filterText+tlText+" "+stochSummary+" TP "+signal.tp1.toFixed(2)+"."+(skepticWarning?" "+skepticWarning:"");
-  return "[JARVIS STATE] "+pair+" — DAILY MACRO (1D EMA8/21): "+dailyText+"."+filterText+tlText+" "+stochSummary+" Waiting for a V28 trendline/Stoch trigger.";
+  if(signal)return "[JARVIS STATE] "+pair+" — V29 "+signal.direction+" entry fired. Completed daily EMA8/21 and closed 4H Stoch RSI extreme confirmed. Single target "+signal.tp2.toFixed(2)+"."+(skepticWarning?" "+skepticWarning:"");
+  if(daily!=="LONG"&&daily!=="SHORT")return "[JARVIS STATE] "+pair+" — Waiting for a completed daily EMA8/21 direction.";
+  if(!Number.isFinite(k))return "[JARVIS STATE] "+pair+" — Daily "+daily+" direction is set; 4H Stoch RSI unavailable.";
+  const extreme=daily==="LONG"?k<20:k>80;
+  return "[JARVIS STATE] "+pair+" — Daily "+daily+" direction. 4H Stoch K "+k.toFixed(1)+". "+(extreme?"Directional extreme reached; waiting for dispatch.":"Waiting for K "+(daily==="LONG"?"below 20":"above 80")+".");
 }
