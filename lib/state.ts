@@ -392,6 +392,24 @@ export async function reconcileSymbolCard(pair:string):Promise<{pair:string;rese
       await archiveClosedSignalHistory(h.id,"EXPIRED","manual_symbol_reset");
   }
 
+  // Clear every per-symbol entry suppressor as well as the visible trade.
+  // Otherwise a manual reset can appear successful but the next scan remains
+  // blocked by stale breakout, hysteresis, exhaustion, or cooldown state.
+  await clearLastBreakout(pair);
+  const trendlines=await getTrendlineState();
+  for(const key of Object.keys(trendlines))if(key.startsWith(`${pair}:`))delete trendlines[key];
+  await setTrendlineState(trendlines);
+  const hysteresis=await getHysteresisState();
+  delete hysteresis[pair];
+  await setHysteresisState(hysteresis);
+  const cooldowns=await getCooldowns();
+  delete cooldowns[`${pair}_LONG`];
+  delete cooldowns[`${pair}_SHORT`];
+  await setCooldowns(cooldowns);
+  const exitCooldowns=await getExitAlertCooldowns();
+  delete exitCooldowns[pair];
+  await setExitAlertCooldowns(exitCooldowns);
+
   // Always remove the persisted latest-alert pointer. getLatestAlerts() will
   // respect the reset timestamp and therefore will not derive this old alert
   // back from history.
@@ -399,7 +417,7 @@ export async function reconcileSymbolCard(pair:string):Promise<{pair:string;rese
   delete latestAfter[pair];
   await redis.set(LATEST_ALERTS_KEY,latestAfter);
 
-  console.log(`[CARD] ${pair} — RESET / RE-SYNC at ${new Date(now).toISOString()} | active removed=${resetTrades.length} | history expired=${historyChanged?"yes":"no"} | latest alert hidden=${hiddenAlertId||"none"}`);
+  console.log(`[CARD] ${pair} — RESET / RE-SYNC at ${new Date(now).toISOString()} | active removed=${resetTrades.length} | history expired=${historyChanged?"yes":"no"} | entry state cleared=breakout,trendline,hysteresis,exhaustion,cooldowns | latest alert hidden=${hiddenAlertId||"none"}`);
   return {pair,resetAt:now,hiddenAlertId,resetActiveIds:resetTrades.map(x=>x.id),activePosition:false};
 }
 
