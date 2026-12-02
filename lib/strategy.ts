@@ -483,7 +483,7 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  const volatility=atr(bars,14);
  if(!Number.isFinite(volatility)||volatility<=0){debug.push("[SIGNAL BLOCKED] invalid 4H ATR(14)");return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};}
  const stop=direction==="LONG"?price-2*volatility:price+2*volatility;
- const target=direction==="LONG"?price+TP2_ATR_MULTIPLIER*volatility:price-TP2_ATR_MULTIPLIER*volatility;
+ const target=direction==="LONG"?price+TARGET_ATR_MULTIPLIER*volatility:price-TARGET_ATR_MULTIPLIER*volatility;
  const signal:Signal={
   id:pair+"_MINIMAL_"+direction+"_"+candleTimestamp,pair,direction,type:"ENTRY_1",signalClass:"TREND",sizeMultiplier:1,
   entry:price,stop,tp1:target,tp2:target,rr:2.0,
@@ -506,7 +506,7 @@ export function applyNext4HOpenFill(signal:Signal,candles4h:Candle[],nextOpen:nu
  if(!Number.isFinite(nextOpen)||nextOpen<=0||!Number.isFinite(volatility)||volatility<=0)throw new Error("Cannot apply next-4H-open fill: invalid open or ATR");
  signal.entry=nextOpen;
  signal.stop=signal.direction==="LONG"?nextOpen-2*volatility:nextOpen+2*volatility;
- const target=signal.direction==="LONG"?nextOpen+TP2_ATR_MULTIPLIER*volatility:nextOpen-TP2_ATR_MULTIPLIER*volatility;
+ const target=signal.direction==="LONG"?nextOpen+TARGET_ATR_MULTIPLIER*volatility:nextOpen-TARGET_ATR_MULTIPLIER*volatility;
  signal.tp1=target;signal.tp2=target;signal.rr=2.0;
  signal.expectedMove=Math.round(Math.abs(target-nextOpen)/nextOpen*1000)/10;
  signal.reason=signal.direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme | filled at next 4H open; 2x ATR stop / 4x ATR target";
