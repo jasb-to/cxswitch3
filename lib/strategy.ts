@@ -513,11 +513,36 @@ export function applyNext4HOpenFill(signal:Signal,candles4h:Candle[],nextOpen:nu
  return signal;
 }
 
+// Display-only trendline diagnostic. It does not gate or alter V29 signals.
+function getDisplayTrendline(candles:Candle[],direction:"LONG"|"SHORT"):{price:number}|null{
+ if(candles.length<20)return null;
+ const pivots:{index:number;price:number}[]=[];
+ for(let i=3;i<candles.length-3;i++){
+  const current=candles[i];
+  const swingLow=current.low<candles[i-1].low&&current.low<candles[i-2].low&&current.low<candles[i+1].low&&current.low<candles[i+2].low;
+  const swingHigh=current.high>candles[i-1].high&&current.high>candles[i-2].high&&current.high>candles[i+1].high&&current.high>candles[i+2].high;
+  if(direction==="LONG"&&swingLow)pivots.push({index:i,price:current.low});
+  if(direction==="SHORT"&&swingHigh)pivots.push({index:i,price:current.high});
+ }
+ if(pivots.length<3)return null;
+ const recent=pivots.slice(-5),n=recent.length;
+ const sumX=recent.reduce((sum,p)=>sum+p.index,0),sumY=recent.reduce((sum,p)=>sum+p.price,0);
+ const sumXY=recent.reduce((sum,p)=>sum+p.index*p.price,0),sumX2=recent.reduce((sum,p)=>sum+p.index*p.index,0);
+ const denominator=n*sumX2-sumX*sumX;
+ if(!Number.isFinite(denominator)||denominator===0)return null;
+ const slope=(n*sumXY-sumX*sumY)/denominator,intercept=(sumY-slope*sumX)/n;
+ const price=slope*(candles.length-1)+intercept;
+ return Number.isFinite(price)&&price>0?{price}:null;
+}
+
 // --- MARKET SNAPSHOT ---
 export function getMarketSnapshot(pair:string,_candles1h:Candle[],candles4h:Candle[],_candles15m:Candle[]):any{
  const bars=[...candles4h],dailyCandles=aggregateTo1D(bars),macro=trend1DMacro(dailyCandles),q=bars.map(x=>x.close),dq=dailyCandles.map(x=>x.close);
  const st=stochRsi(q),st1=stochRsi(dq),e8=ema(dq,8).at(-1)??0,e21=ema(dq,21).at(-1)??0;
  const direction=macro.direction??null,rv=rsi(q),av=adx(bars),volatility=atr(bars,14);
+ const trendline=direction?getDisplayTrendline(bars,direction):null;
+ const trendlinePrice=trendline?.price??null;
+ const trendlineDistancePct=trendlinePrice!==null&&trendlinePrice>0?Math.abs((bars.at(-1)?.close??0)-trendlinePrice)/trendlinePrice*100:null;
  const extreme=direction==="LONG"?st.k<20:direction==="SHORT"?st.k>80:false;
  return{
   pair,price:bars.at(-1)?.close??0,timestamp:Date.now(),
@@ -525,7 +550,7 @@ export function getMarketSnapshot(pair:string,_candles1h:Candle[],candles4h:Cand
   dailyDirection:direction,entry1Direction:direction,alignedDirection:direction,dailyStrength:macro.strength,
   dailyClose:dq.at(-1)??0,dailyE8:e8,dailyE21:e21,ema8_1d:e8,ema21_1d:e21,
   stochK:st.k,stochD:st.d,stochK4h:st.k,stochD4h:st.d,stochK1d:st1.k,stochD1d:st1.d,
-  adx:av,rsi:rv,atr4h:volatility,trendlinePrice:null,trendlineDistancePct:null,distToTrendline:null,
+  adx:av,rsi:rv,atr4h:volatility,trendlinePrice,trendlineDistancePct,distToTrendline:trendlineDistancePct,
   sizeMultiplier:1,momentumAligned:null,exhaustion:null,
   strategyStatus:!direction?"WAIT — completed daily EMA8/21 unavailable":extreme?"READY — daily EMA8/21 + 4H Stoch RSI extreme":"WAIT — waiting for 4H Stoch RSI K "+(direction==="LONG"?"below 20":"above 80")
  };
