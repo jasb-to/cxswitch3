@@ -19,7 +19,7 @@ export interface Signal {
  signalClass:"TREND"|"REVERSAL"; sizeMultiplier:0.25|0.5|1;
  entry:number; stop:number; tp1:number; tp2:number; rr:number;
  adx:number; rsi:number; stochK:number; stochD:number; expectedMove:number;
- reason:string; timestamp:number; version:number; context?:{regime?:RegimeState;trendlinePrice?:number;momentumAligned?:boolean|null;fourHDirection?:Direction|null;dailyDirection?:Direction|null;entry1Direction?:Direction|null;closed4hTimestamp?:number};
+ reason:string; timestamp:number; version:number; entryCandleTimestamp?:number; context?:{regime?:RegimeState;trendlinePrice?:number;momentumAligned?:boolean|null;fourHDirection?:Direction|null;dailyDirection?:Direction|null;entry1Direction?:Direction|null;closed4hTimestamp?:number};
 }
 
 export interface Entry1State { pair:string; direction:"LONG"|"SHORT"; entry:number; timestamp:number; context?:any; }
@@ -490,7 +490,7 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
   adx:Math.round(av*10)/10,rsi:Math.round(rv*10)/10,stochK:st.k,stochD:st.d,
   expectedMove:Math.round(Math.abs(target-price)/price*1000)/10,
   reason:direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme | 2x ATR stop / 5x ATR target",
-  timestamp:now,version:CURRENT_SIGNAL_VERSION,
+  timestamp:now,version:CURRENT_SIGNAL_VERSION,entryCandleTimestamp:candleTimestamp,
   context:{dailyDirection:direction,entry1Direction:direction,closed4hTimestamp:candleTimestamp}
  };
  debug.push("[TRIGGER] ENTRY_1 "+direction);
@@ -547,7 +547,7 @@ export interface HoldResult{shouldHold:boolean;reason:string;managementState:"ST
 export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExitAlertAt?:number):HoldResult{
  const bars=[...c].sort((a,b)=>a.timestamp-b.timestamp);
  const stop=Number(s.stop),target=Number(s.tp2??s.tp1);
- const entryCandleTimestamp=Number(s.context?.closed4hTimestamp??0);
+ const entryCandleTimestamp=Number(s.entryCandleTimestamp??s.context?.closed4hTimestamp??0);
  const postEntryBars=bars.filter(bar=>entryCandleTimestamp>0?bar.timestamp>entryCandleTimestamp:bar.timestamp>=s.timestamp);
  let candleExit:"sl_hit"|"tp_hit"|null=null;
  for(const bar of postEntryBars){
