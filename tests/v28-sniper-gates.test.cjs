@@ -17,7 +17,7 @@ function section(source, start, end) {
 const entry = section(strategy, "export function generateSignal(", "/** Reprice a candidate");
 const fill = section(strategy, "export function applyNext4HOpenFill(", "// --- MARKET SNAPSHOT ---");
 const validity = section(strategy, "export function isSignalStillValid(", "export function filterExpiredSignals(");
-const management = section(strategy, "export function shouldHold(", "");
+const management = strategy.slice(strategy.indexOf("export function shouldHold("));
 
 test("V29 uses only completed UTC daily candles for EMA8/21", () => {
   const daily = section(strategy, "function aggregateTo1D(", "// --- FIND PIVOTS ---");
