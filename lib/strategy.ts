@@ -1,8 +1,5 @@
-// lib/strategy.ts — v28 "Trendline Break: StochRSI Timing + Position Build"
-// ============================================================
-// Architecture: stateful trendline, TV-exact StochRSI
-// EXIT: Stoch extreme opposite (matches chart)
-// ALERTS: ENTRY_1 and ENTRY_2
+// lib/strategy.ts — V29 Minimal Daily EMA8/21 + Closed 4H Stoch RSI
+// Entries fill at the next 4H open; management uses fixed 2x ATR stop / 5x ATR target only.
 
 import { getTrendlineState, setTrendlineState, getHysteresisState, setHysteresisState } from "./state";
 
