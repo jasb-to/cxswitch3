@@ -29,7 +29,7 @@ test("closed trades are durably upserted before removal from KV and retries are 
 
 test("cron routes all terminal trade outcomes through the SQL archive", () => {
   assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,exitStatus,hold.reason,exitPrice)'));
-  assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,"SL_HIT","sl_hit",price)'));
+  assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,"SL_HIT","sl_hit",exitPrice)'));
   assert.ok(cron.includes('archiveClosedSignalHistory(alert.id,"TP_HIT","tp_hit",price)'));
   assert.ok(cron.includes('archiveClosedSignalHistory(trade.id,"EXPIRED","manual_symbol_reset",undefined)'));
 });
