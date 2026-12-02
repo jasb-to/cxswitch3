@@ -41,7 +41,7 @@ test("V29 uses 2x ATR stop and 5x ATR single target", () => {
 });
 
 test("V29 fill is repriced from Kraken's next 4H candle open before dispatch", () => {
-  assert.match(cron, /applyNext4HOpenFill\(signal,c4,nextCandle\.open\)/);
+  assert.match(cron, /applyNext4HOpenFill\(candidateSignal,c4,nextCandle\.open\)/);
   assert.match(cron, /getLive4HCandle\(pair\)/);
   assert.match(cron, /next_4h_open_unavailable/);
   assert.match(cron, /next_4h_candle_already_touched_stop_or_target/);
