@@ -1,6 +1,6 @@
 # CXSwitch V29 — Minimal EMA + Stoch RSI Strategy
 
-The production candidate is implemented in `lib/strategy.ts`. V29 uses the minimal daily EMA8/21 + closed 4H Stoch RSI entry model, with a 4× ATR full-position target. The current 4× replay results and comparison with 5× are documented below. It deliberately removes the previous trendline and multi-stage V28 filters.
+The production strategy is implemented in `lib/strategy.ts`. V29 uses the minimal daily EMA8/21 + closed 4H Stoch RSI entry model, with a 5x ATR full-position target.
 
 ## Entry rules
 
@@ -14,8 +14,8 @@ The production candidate is implemented in `lib/strategy.ts`. V29 uses the minim
 ## Risk and exits
 
 - ATR is 4H ATR(14), using the same true-range calculation as the research replay.
-- Stop: 2 × 4H ATR from the actual next-4H-open fill.
-- Single full target: 4 × 4H ATR from the actual fill.
+- Stop: 2x 4H ATR from the actual next-4H-open fill.
+- Single full target: 5x 4H ATR from the actual fill (2.5R).
 - No partial TP1, no minimum R:R gate, no swing-stop widening, and no leverage/liquidation clamp.
 - Positions remain active until the fixed stop or target is reached. Stop/target detection checks both the live ticker and the latest closed 4H candle high/low; if both levels were touched in one candle, the stop is recorded first, matching the replay. There is no time-based expiry, daily EMA reversal exit, 4H EMA5/13 exit, or opposite-Stoch exit.
 
@@ -33,9 +33,9 @@ Jarvis is advisory only. It can describe the daily direction and Stoch threshold
 
 ## Research reference
 
-The 4× target replay was rerun in CI on 2026-12-02 against Kraken public Spot OHLC: 10 pairs, 720 closed 4H candles per pair (2026-08-04 12:00 UTC to 2026-12-02 08:00 UTC), completed UTC daily bars, next-4H-open fills, and a chronological last-30% out-of-sample split. At 20 bps assumed round-trip costs, the 4× baseline produced 69 OOS trades, 46 wins and 23 losses (66.67% win rate), +3.6865% mean trade return per trade, PF 2.726, and 12.65% maximum drawdown in the sequential trade-return series. At 10 bps it produced +3.7865% expectancy and PF 2.801; at 40 bps, +3.4865% and PF 2.583. A same-data 5× baseline artifact produced 46 OOS trades, +4.7506% expectancy, PF 3.329 and 15.71% maximum drawdown at 20 bps. Thus 4× has a lower simulated drawdown and more trades, while 5× has higher per-trade expectancy and profit factor; 4× is a lower-target compromise, not the best setting on those metrics. Sample limitation: 68 of the 69 4× OOS trades were SHORT and only one was LONG, so long-side performance is not established.
+The 5x target replay was rerun in CI on 2026-12-02 against Kraken public Spot OHLC: 10 pairs, 720 closed 4H candles per pair (2026-08-04 12:00 UTC to 2026-12-02 08:00 UTC), completed UTC daily bars, next-4H-open fills, and a chronological last-30% out-of-sample split. At 20 bps assumed round-trip costs, the 5x baseline produced 46 OOS trades, 31 wins and 15 losses (67.39% win rate), +4.7506% mean trade return per trade, PF 3.329, and 15.71% maximum drawdown in the sequential trade-return series.
 
-**Important sample limitation:** 68 of the 69 4× OOS trades were SHORT and only one was LONG. The reported edge is therefore demonstrated primarily in the bearish sample; the long-side result is not statistically established. The replay is per-pair, not a portfolio simulation, and does not test portfolio-wide exposure or position sizing.
+**Important sample limitation:** 45 of the 46 OOS trades were SHORT and only one was LONG. The reported edge is therefore demonstrated primarily in the bearish sample; the long-side result is not statistically established. The replay is per-pair, not a portfolio simulation, and does not test portfolio-wide exposure or position sizing.
 
 These are historical simulation results, not a promise or guarantee of future profitability. The replay does not model order-book depth, actual fill slippage, funding, user-specific fees, exchange outages, portfolio-level exposure, or manual execution behaviour. The system emits research/paper alerts only; it does not place or close exchange orders.
 

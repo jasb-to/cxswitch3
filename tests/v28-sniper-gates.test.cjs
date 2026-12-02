@@ -36,14 +36,15 @@ test("V29 entry is the closed 4H directional Stoch RSI extreme without trendline
   assert.doesNotMatch(entry, /st\.k\s*[<>]=?\s*st\.d/);
 });
 
-test("V29 uses 2x ATR stop and 4x ATR single target", () => {
+test("V29 uses 2x ATR stop and 5x ATR single target (2.5R)", () => {
   assert.match(entry, /price-2\*volatility:price\+2\*volatility/);
-  assert.ok(strategy.includes("const TARGET_ATR_MULTIPLIER = 4;"));
+  assert.ok(strategy.includes("const TARGET_ATR_MULTIPLIER = 5;"));
   assert.ok(entry.includes("price+TARGET_ATR_MULTIPLIER*volatility"));
   assert.ok(entry.includes("price-TARGET_ATR_MULTIPLIER*volatility"));
-  assert.match(entry, /tp1:target,tp2:target,rr:2\.0/);
+  assert.match(entry, /tp1:target,tp2:target,rr:2\.5/);
   assert.match(fill, /nextOpen-2\*volatility:nextOpen\+2\*volatility/);
   assert.match(fill, /nextOpen\+TARGET_ATR_MULTIPLIER\*volatility:nextOpen-TARGET_ATR_MULTIPLIER\*volatility/);
+  assert.match(fill, /signal\.tp1=target;signal\.tp2=target;signal\.rr=2\.5/);
 });
 
 test("V29 fill is repriced from Kraken's next 4H candle open before dispatch", () => {
@@ -83,8 +84,8 @@ test("dashboard shows trendline distance but hides risk-model banner and legacy 
   assert.match(dashboard, /4H Stoch RSI K threshold/);
   assert.match(dashboard, /TP \{money\(a\.tp2\?\?a\.target\)\}/);
   assert.match(dashboard, /TRENDLINE DISTANCE/);
-  assert.doesNotMatch(dashboard, /RISK MODEL|2× ATR STOP|4× ATR SINGLE TARGET/);
-  assert.doesNotMatch(dashboard, /TP1 \\{money|"TP1 "\\+money|· TP2 "\\+money/);
+  assert.doesNotMatch(dashboard, /RISK MODEL|2× ATR STOP|5× ATR SINGLE TARGET/);
+  assert.doesNotMatch(dashboard, /TP1 \\{money|"TP1 "\+money|· TP2 "\+money/);
   assert.match(dashboard, / · TARGET "\+money/);
   assert.doesNotMatch(telegram, /TP2 HIT/);
   assert.match(telegram, /TARGET HIT —/);
@@ -117,7 +118,8 @@ test("V29 research replay matches production entry, fill and fixed-exit rules", 
   assert.match(workflow, /artifacts\/minimal-ema-stoch-replay\.json/);
 });
 
-test("application identifies itself as V29", () => {
+test("application identifies itself as V29 and publishes its 5x ATR target", () => {
   assert.match(strategy, /CURRENT_SIGNAL_VERSION = 29/);
   assert.match(version, /CXSWITCH_VERSION = 29/);
+  assert.match(version, /5x ATR SINGLE TARGET \(2\.5R\)/);
 });
