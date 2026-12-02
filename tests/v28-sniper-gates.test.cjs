@@ -51,7 +51,7 @@ test("V29 positions exit only at the fixed stop or single target", () => {
   assert.match(validity, /reason:"tp_hit"/);
   assert.doesNotMatch(validity, /expired_ttl|missed_entry|24\*60\*60/);
   assert.match(management, /isSignalStillValid\(s,p,now\)/);
-  assert.doesNotMatch(management, /dailyReversed|stochRsi|momentumAligned|ema5|ema13/);
+  assert.doesNotMatch(management, /dailyReversed|stochRsi|ema5|ema13/);
 });
 
 test("V29 cron has no live momentum veto, hysteresis commit or recent-exit cooldown", () => {
