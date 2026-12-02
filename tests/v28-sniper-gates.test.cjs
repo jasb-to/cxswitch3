@@ -55,6 +55,16 @@ test("V29 positions exit only at the fixed stop or single target", () => {
   assert.doesNotMatch(management, /dailyReversed|stochRsi|ema5|ema13/);
 });
 
+test("V29 stop/target management checks closed 4H OHLC and applies stop-first ordering", () => {
+  assert.match(management, /stopTouchedByCandle/);
+  assert.match(management, /targetTouchedByCandle/);
+  assert.ok(management.indexOf("if(stopTouchedByCandle") < management.indexOf("if(targetTouchedByCandle"));
+  assert.match(cron, /last\.low<=stop/);
+  assert.match(cron, /last\.high>=tp2/);
+  assert.match(cron, /const exitPrice=stop/);
+  assert.match(cron, /const exitPrice=tp2/);
+});
+
 test("V29 cron has no live momentum veto, hysteresis commit or recent-exit cooldown", () => {
   assert.doesNotMatch(cron, /liveMomentumOpposes\(pair/);
   assert.doesNotMatch(cron, /setHysteresis\(signal\.pair/);
