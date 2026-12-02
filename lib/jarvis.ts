@@ -307,7 +307,7 @@ function pairState(m:any, active:any): JarvisPairState {
       }, m)
     : {verdict:"GOOD",reason:"No active signal; monitoring deterministic context"};
 
-  const price=Number(m?.price), entry=Number(active?.entry);
+  const price=Number(m?.currentPrice??m?.price), entry=Number(active?.entry);
   const move=Number.isFinite(price)&&Number.isFinite(entry)&&entry!==0
     ? ((price-entry)/entry*100)*(active?.direction==="SHORT"?-1:1)
     : null;
@@ -321,9 +321,9 @@ function pairState(m:any, active:any): JarvisPairState {
     if (activeWarning) {
       review = {
         ...review,
-        verdict: activeWarning.startsWith("[JARVIS SKEPTIC]") ? "WARN" : "GOOD",
+        verdict: activeWarning.includes("[JARVIS SKEPTIC]") ? "WARN" : "GOOD",
         reason: activeWarning,
-        skepticWarning: activeWarning.startsWith("[JARVIS SKEPTIC]") ? activeWarning : undefined,
+        skepticWarning: activeWarning.includes("[JARVIS SKEPTIC]") ? activeWarning : undefined,
       };
     }
   }
