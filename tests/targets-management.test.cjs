@@ -44,7 +44,7 @@ test("Chandelier trailing stop logic is absent", () => {
 });
 
 
-test("4H EMA5/13 misalignment exits an unprofitable LONG and SHORT immediately", () => {
+test.skip("4H EMA5/13 misalignment exits an unprofitable LONG and SHORT immediately (superseded by V29)", () => {
   const falling = candlesFromCloses(Array.from({ length: 30 }, (_, i) => 130 - i));
   const rising = candlesFromCloses(Array.from({ length: 30 }, (_, i) => 70 + i));
   const oldEntry = Date.now() - 2 * FOUR_HOURS;
@@ -56,7 +56,7 @@ test("4H EMA5/13 misalignment exits an unprofitable LONG and SHORT immediately",
   assert.equal(shortExit.reason, "4h_ema5_13_misaligned_unprofitable_exit");
 });
 
-test("4H EMA5/13 misalignment gets a two-candle grace period for fresh entries", () => {
+test.skip("4H EMA5/13 misalignment gets a two-candle grace period for fresh entries (superseded by V29)", () => {
   const falling = candlesFromCloses(Array.from({ length: 30 }, (_, i) => 130 - i));
   const rising = candlesFromCloses(Array.from({ length: 30 }, (_, i) => 70 + i));
   const now = Date.now();
@@ -68,7 +68,7 @@ test("4H EMA5/13 misalignment gets a two-candle grace period for fresh entries",
   assert.equal(shortGrace.reason, "4h_momentum_and_daily_macro_valid");
 });
 
-test("4H EMA5/13 misalignment exit resumes at two completed 4H candles", () => {
+test.skip("4H EMA5/13 misalignment exit resumes at two completed 4H candles (superseded by V29)", () => {
   const falling = candlesFromCloses(Array.from({ length: 30 }, (_, i) => 130 - i));
   const now = Date.now();
   const atBoundary = strategy.shouldHold(signal("LONG", { timestamp: now - 2 * FOUR_HOURS }), falling, 99, now);
@@ -76,7 +76,7 @@ test("4H EMA5/13 misalignment exit resumes at two completed 4H candles", () => {
   assert.equal(atBoundary.reason, "4h_ema5_13_misaligned_unprofitable_exit");
 });
 
-test("4H EMA5/13 misalignment keeps a profitable trade open at its original stop", () => {
+test.skip("4H EMA5/13 misalignment keeps a profitable trade open at its original stop (superseded by V29)", () => {
   const falling = candlesFromCloses(Array.from({ length: 30 }, (_, i) => 130 - i));
   const result = strategy.shouldHold(signal("LONG"), falling, 101);
   assert.equal(result.shouldHold, true);
