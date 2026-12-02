@@ -284,9 +284,12 @@ export async function GET(request:Request){
  console.log("[PERF] startup getSignalHistory started");
  const historyAtStart=await getSignalHistory();
  console.log(`[PERF] startup getSignalHistory completed in ${Date.now()-historyReadStarted}ms`);
+ // A manual reset timestamp is the lifecycle boundary even if SQL archival
+ // failed part-way through. Never recover an ACTIVE history row from before it.
+ const resetMarkers=await getCardResets();
  const activeKeys=new Set(active.map((x:any)=>`${x.pair}|${x.direction}`));
  const recoverable=historyAtStart
-   .filter((h:any)=>h.status==="ACTIVE"&&(h.type==="ENTRY_1"||h.type==="ENTRY_2")&&Number.isFinite(Number(h.tp1))&&Number.isFinite(Number(h.tp2))&&!activeKeys.has(`${h.pair}|${h.direction}`))
+   .filter((h:any)=>h.status==="ACTIVE"&&Number(h.timestamp)>Number(resetMarkers[h.pair]||0)&&(h.type==="ENTRY_1"||h.type==="ENTRY_2")&&Number.isFinite(Number(h.tp1))&&Number.isFinite(Number(h.tp2))&&!activeKeys.has(`${h.pair}|${h.direction}`))
    .reduce((map:any,h:any)=>{
      const key=`${h.pair}|${h.direction}`;
      if(!map.has(key)||h.timestamp>map.get(key).timestamp)map.set(key,h);

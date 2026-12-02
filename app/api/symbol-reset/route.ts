@@ -6,14 +6,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // Keep this allowlist aligned with the symbol cards rendered by app/page.tsx.
-const PAIRS = new Set(["BTC", "ETH", "SOL", "HYPE", "LINK", "VIRTUAL", "AVAX", "DOGE", "ZEC"]);
+const PAIRS = new Set(["BTC", "ETH", "SOL", "HYPE", "LINK", "VIRTUAL", "DOGE", "ZEC", "SUI", "NEAR"]);
 
 export async function POST(request: Request) {
   const token = `symbol-reset:${Date.now()}:${Math.random().toString(36).slice(2)}`;
   let locked = false;
   try {
     const body = await request.json();
-    const pair = String(body?.pair || "").toUpperCase();
+    const pair = String(body?.pair || "").trim().toUpperCase();
     if (!PAIRS.has(pair)) return NextResponse.json({ error: "Invalid symbol" }, { status: 400 });
 
     // Serialize reset against the cron's active-position read/modify/write cycle.

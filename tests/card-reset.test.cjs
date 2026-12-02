@@ -22,3 +22,27 @@ test("reset comparison preserves trades created after the reset", () => {
   assert.equal(oldSignal > resetAt, false);
   assert.equal(newSignal > resetAt, true);
 });
+
+
+test("reset API allowlist exactly matches every dashboard card, including SUI and NEAR", () => {
+  const page = fs.readFileSync(path.join(__dirname, "../app/page.tsx"), "utf8");
+  const route = fs.readFileSync(path.join(__dirname, "../app/api/symbol-reset/route.ts"), "utf8");
+  const pagePairs = page.match(/const PAIRS=\[([^\]]+)\]/)?.[1]
+    .split(",").map(x => x.replace(/["']/g, "").trim()).filter(Boolean) ?? [];
+  const apiPairs = route.match(/const PAIRS = new Set\(\[([^\]]+)\]\)/)?.[1]
+    .split(",").map(x => x.replace(/["']/g, "").trim()).filter(Boolean) ?? [];
+  assert.deepEqual(apiPairs.sort(), pagePairs.sort());
+  assert.ok(apiPairs.includes("SUI"));
+  assert.ok(apiPairs.includes("NEAR"));
+});
+
+test("manual reset clears all persisted per-symbol entry suppressors", () => {
+  const state = fs.readFileSync(path.join(__dirname, "../lib/state.ts"), "utf8");
+  const reset = state.slice(state.indexOf("export async function reconcileSymbolCard"), state.indexOf("export async function getLatestAlerts"));
+  assert.match(reset, /await clearLastBreakout\(pair\)/);
+  assert.match(reset, /getTrendlineState\(\)/);
+  assert.match(reset, /getHysteresisState\(\)/);
+  assert.match(reset, /getCooldowns\(\)/);
+  assert.match(reset, /getExitAlertCooldowns\(\)/);
+  assert.match(reset, /manual_symbol_reset/);
+});

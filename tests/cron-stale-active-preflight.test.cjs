@@ -28,3 +28,9 @@ test("every shouldHold=false result is removed, not only an allowlisted reason",
 test("preflight market snapshot uses current pair price and 4H candles", () => {
   assert.match(route, /currentPrice:Number\(candles\.livePrice\),momentumCandles4h:candles\.c4\.slice\(-220\)/);
 });
+
+
+test("cron never recovers an ACTIVE history row older than its symbol reset marker", () => {
+  assert.match(route, /const resetMarkers=await getCardResets\(\)/);
+  assert.match(route, /Number\(h\.timestamp\)>Number\(resetMarkers\[h\.pair\]\|\|0\)/);
+});
