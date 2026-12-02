@@ -227,9 +227,9 @@ function detectOpportunity(m:any, evaluation:any): JarvisOpportunity|undefined {
 
 function liveTrendlineDistancePct(m:any):number|null {
   const price=Number(m?.currentPrice??m?.price),line=Number(m?.trendlinePrice);
-  if(Number.isFinite(price)&&price>0&&Number.isFinite(line)&&line>0)return Math.abs(price-line)/line*100;
-  const fallback=Number(m?.trendlineDistancePct??m?.distToTrendline);
-  return Number.isFinite(fallback)?Math.abs(fallback):null;
+  if(Number.isFinite(line)&&line>0)return Number.isFinite(price)&&price>0?Math.abs(price-line)/line*100:null;
+  const fallbackValue=m?.trendlineDistancePct??m?.distToTrendline;
+  return typeof fallbackValue==="number"&&Number.isFinite(fallbackValue)?Math.abs(fallbackValue):null;
 }
 
 /** Advisory-only radar: consumes existing snapshot values and never changes V28 gates or execution. */
