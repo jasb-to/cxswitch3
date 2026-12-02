@@ -44,7 +44,7 @@ function managementAdvice(h:any,m:any){
     return{managementState:"EXIT",status:"failed",recommendation:"🔴 EXIT TRADE",reason:"V29 fixed stop reached. Close the full position.",exitPrice:hold.exitPrice,nextAction:"EXIT FULL POSITION"};
   if(hold.reason==="tp_hit")
     return{managementState:"EXIT",status:"healthy",recommendation:"🟢 TARGET HIT",reason:"V29 single full target reached. Close the full position.",exitPrice:hold.exitPrice,nextAction:"CLOSE FULL POSITION"};
-  return{managementState:"STAY",status:"healthy",recommendation:"🟢 STAY IN TRADE",reason:"V29 thesis remains active. No partial TP1 or indicator-based exit.",nextAction:`HOLD · SL ${h.stop} · TARGET ${h.tp2??h.target}`};
+  return{managementState:"STAY",status:"healthy",recommendation:"🟢 STAY IN TRADE",reason:"V29 thesis remains active. No partial profit-taking or indicator-based exit.",nextAction:`HOLD · SL ${h.stop} · TARGET ${h.tp2??h.target}`};
 }
 
 function latestAlertMomentum(pair:string,history:any[],market:any,activePosition?:any){
