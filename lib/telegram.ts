@@ -183,7 +183,7 @@ export async function sendManagementAlert(update:{
   }else if(update.kind==="PARTIAL_TARGET_HIT"){
     text=`💰 TARGET HIT — ${update.pair} ${update.direction} reached the fixed target at ${formatPrice(update.price)}. Close the full position at the fixed target. This is a manual action — CX Switch does not execute exchange orders.`;
   }else if(update.kind==="TARGET_HIT"){
-    text=`🎯 TP2 HIT — ${update.pair} ${update.direction} reached ${formatPrice(update.price)}. Close the remaining position.`;
+    text=`🎯 TP2 HIT — ${update.pair} ${update.direction} reached ${formatPrice(update.price)}. Close the full position.`;
   }else if(update.kind==="TRAIL"){
     text=`CX — ${update.pair} ${update.direction}. Trail stop raised to ${formatPrice(update.stop)}.`;
   }else if(update.kind==="TRAIL_EXIT"){
