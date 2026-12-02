@@ -225,6 +225,13 @@ function detectOpportunity(m:any, evaluation:any): JarvisOpportunity|undefined {
   };
 }
 
+function liveTrendlineDistancePct(m:any):number|null {
+  const price=Number(m?.currentPrice??m?.price),line=Number(m?.trendlinePrice);
+  if(Number.isFinite(price)&&price>0&&Number.isFinite(line)&&line>0)return Math.abs(price-line)/line*100;
+  const fallback=Number(m?.trendlineDistancePct??m?.distToTrendline);
+  return Number.isFinite(fallback)?Math.abs(fallback):null;
+}
+
 /** Advisory-only radar: consumes existing snapshot values and never changes V28 gates or execution. */
 export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):Record<string,string> {
   const activeByPair=new Map((activeSignals||[]).map(x=>[String(x?.pair||""),x]));
