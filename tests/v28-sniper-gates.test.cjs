@@ -81,7 +81,15 @@ test("dashboard status suffix uses the same live distance as the detail row", ()
   assert.match(dashboard, /const trendlineNote=typeof trendlineDistancePct==="number"/);
 });
 
-test("Jarvis recomputes proximity from the same live price and trendline as ENTRY_1", () => {\n  assert.match(jarvis, /function liveTrendlineDistancePct\\(m:any\\)/);\n  assert.match(jarvis, /Math\\.abs\\(price-line\\)\\/line\\*100/);\n  assert.match(jarvis, /const distance=liveTrendlineDistancePct\\(m\\)/);\n  assert.match(jarvis, /distance!==null&&distance<1\\.2/);\n  assert.match(jarvis, /const tlDistance=liveTrendlineDistancePct\\(market\\)/);\n});\n\ntest("dashboard keeps the daily macro while omitting redundant fast-momentum panels", () => {
+test("Jarvis recomputes proximity from the same live price and trendline as ENTRY_1", () => {
+  assert.match(jarvis, /function liveTrendlineDistancePct\\(m:any\\)/);
+  assert.match(jarvis, /Math\\.abs\\(price-line\\)\\/line\\*100/);
+  assert.match(jarvis, /const distance=liveTrendlineDistancePct\\(m\\)/);
+  assert.match(jarvis, /distance!==null&&distance<1\\.2/);
+  assert.match(jarvis, /const tlDistance=liveTrendlineDistancePct\\(market\\)/);
+});
+
+test("dashboard keeps the daily macro while omitting redundant fast-momentum panels", () => {
   assert.match(dashboard, /DAILY MACRO \(8\/21\)/);
   assert.doesNotMatch(dashboard, /FAST BIAS \(5\/13\)/);
   assert.doesNotMatch(dashboard, /4H EMA5\/13 MOMENTUM/);
