@@ -33,7 +33,9 @@ Jarvis is advisory only. It can describe the daily direction and Stoch threshold
 
 ## Research reference
 
-The minimal-strategy replay used Kraken public spot OHLC, 10 pairs, up to 720 closed 4H candles per pair (2026-08-03 to 2026-12-01), completed UTC daily bars, next-4H-open fills, and a chronological last-30% out-of-sample split. The recorded baseline at 10 bps assumed round-trip costs was 45 OOS trades, 28 wins, 17 losses, 62.22% win rate, +4.59% mean trade return, and PF 3.199. At 20 bps it was +4.49% mean trade return and PF 3.111.
+The CI replay ran on 2026-12-02 against Kraken public spot OHLC: 10 pairs, 720 closed 4H candles per pair (latest candle 2026-12-02 08:00 UTC), completed UTC daily bars, next-4H-open fills, and a chronological last-30% out-of-sample split. At 10 bps assumed round-trip costs, the baseline produced 46 OOS trades, 31 wins and 15 losses (67.39% win rate), +4.8506% mean trade return per trade, PF 3.416, and 15.51% maximum drawdown in the sequential trade-return series. At 20 bps it produced +4.7506% mean trade return and PF 3.329; at 40 bps, +4.5506% and PF 3.162.
+
+**Important sample limitation:** 45 of the 46 OOS trades were SHORT and only one was LONG. The reported edge is therefore demonstrated primarily in the bearish sample; the long-side result is not statistically established. The replay is per-pair, not a portfolio simulation, and does not test portfolio-wide exposure or position sizing.
 
 These are historical simulation results, not a promise or guarantee of future profitability. The replay does not model order-book depth, actual fill slippage, funding, user-specific fees, exchange outages, portfolio-level exposure, or manual execution behaviour. The system emits research/paper alerts only; it does not place or close exchange orders.
 
