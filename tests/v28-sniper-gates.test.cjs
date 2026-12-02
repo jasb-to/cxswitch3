@@ -9,6 +9,7 @@ const version = fs.readFileSync("lib/version.ts", "utf8");
 const replay = fs.readFileSync("scripts/minimal-ema-stoch-replay.mjs", "utf8");
 const workflow = fs.readFileSync(".github/workflows/cxswitch-ci.yml", "utf8");
 const state = fs.readFileSync("lib/state.ts", "utf8");
+const telegram = fs.readFileSync("lib/telegram.ts", "utf8");
 
 function section(source, start, end) {
   const a = source.indexOf(start);
@@ -81,7 +82,10 @@ test("dashboard describes the V29 Stoch threshold and one full target, not trend
   assert.match(dashboard, /ENTRY TRIGGER/);
   assert.match(dashboard, /4H Stoch RSI K threshold/);
   assert.match(dashboard, /TP \{money\(a\.tp2\?\?a\.target\)\}/);
-  assert.doesNotMatch(dashboard, /TRENDLINE ·|TP1 \{money/);
+  assert.doesNotMatch(dashboard, /TRENDLINE ·|TP1 \{money|"TP1 "\+money|· TP2 "\+money/);
+  assert.match(dashboard, / · TARGET "\+money/);
+  assert.doesNotMatch(telegram, /TP2 HIT/);
+  assert.match(telegram, /TARGET HIT —/);
 });
 
 test("Jarvis is advisory and its narrative is based on daily EMA8/21 plus 4H Stoch K", () => {
