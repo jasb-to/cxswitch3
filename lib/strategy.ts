@@ -544,9 +544,20 @@ export function filterExpiredSignals(signals:Signal[],prices:Record<string,numbe
 export type TradeStatus="ACTIVE"|"TP_HIT"|"SL_HIT"|"EXPIRED";
 export function checkTradeStatus(s:Signal,p:number,now=Date.now()):TradeStatus{const v=isSignalStillValid(s,p,now);if(v.reason==="sl_hit")return"SL_HIT";if(v.reason==="tp_hit")return"TP_HIT";return"ACTIVE";}
 export interface HoldResult{shouldHold:boolean;reason:string;managementState:"STAY"|"EXIT";recommendation:"STAY IN TRADE"|"EXIT TRADE";newStop?:number;exitPrice?:number;fourHDirection:Direction|null;momentumAligned:boolean|null;profitable:boolean|null}
-export function shouldHold(s:Signal,_candles:Candle[],p:number,now=Date.now(),_lastExitAlertAt?:number):HoldResult{
- const v=isSignalStillValid(s,p,now);
+export function shouldHold(s:Signal,c:Candle[],p:number,now=Date.now(),_lastExitAlertAt?:number):HoldResult{
+ const bars=[...c].sort((a,b)=>a.timestamp-b.timestamp),last=bars.at(-1);
+ const stop=Number(s.stop),target=Number(s.tp2??s.tp1);
+ const stopTouchedByCandle=!!last&&(s.direction==="LONG"?last.low<=stop:last.high>=stop);
+ const targetTouchedByCandle=!!last&&(s.direction==="LONG"?last.high>=target:last.low<=target);
+ const stopTouchedByPrice=s.direction==="LONG"?p<=stop:p>=stop;
+ const targetTouchedByPrice=s.direction==="LONG"?p>=target:p<=target;
  const profitable=s.direction==="LONG"?p>s.entry:p<s.entry;
- if(!v.valid)return{shouldHold:false,reason:v.reason,managementState:"EXIT",recommendation:"EXIT TRADE",exitPrice:p,fourHDirection:null,momentumAligned:null,profitable};
+ // Match the replay's intrabar convention: when both levels are touched in one
+ // OHLC candle, the protective stop wins. Use the actual level, not the later
+ // ticker snapshot, as the recorded paper exit price.
+ if(stopTouchedByCandle||stopTouchedByPrice)
+  return{shouldHold:false,reason:"sl_hit",managementState:"EXIT",recommendation:"EXIT TRADE",exitPrice:stop,fourHDirection:null,momentumAligned:null,profitable};
+ if(targetTouchedByCandle||targetTouchedByPrice)
+  return{shouldHold:false,reason:"tp_hit",managementState:"EXIT",recommendation:"EXIT TRADE",exitPrice:target,fourHDirection:null,momentumAligned:null,profitable};
  return{shouldHold:true,reason:"fixed_2x_atr_stop_5x_atr_target_only",managementState:"STAY",recommendation:"STAY IN TRADE",fourHDirection:null,momentumAligned:null,profitable};
 }
