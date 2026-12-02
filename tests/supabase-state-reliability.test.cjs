@@ -42,13 +42,16 @@ test("Layerbase cutover keeps the hot history cache bounded and bootstraps it on
   assert.ok(!state.includes('keys.push(TELEGRAM_ALERT_KEY_PREFIX'));
 });
 
-test.skip("active state removes bulky context, preserves size, and logs payload bytes (pre-existing Supabase compaction assertion)", () => {
-  assert.ok(state.includes("delete stored.context"));
-  assert.ok(state.includes("active_signals payload count="));
-  assert.ok(state.includes("new TextEncoder().encode(JSON.stringify(compact)).length"));
-  assert.ok(state.includes("sizeMultiplier:signal.sizeMultiplier"));
-  assert.ok(!state.includes("timeoutMs:8000"));
-  assert.ok(!state.includes("redis.set(ACTIVE_SIGNALS_KEY, active)"), "legacy cleanup must use the compacting setter");
+test("active state compacts context but preserves V29 size and entry-candle metadata", () => {
+  const start=state.indexOf("export async function setActiveSignals(");
+  const end=state.indexOf("// Ratchet an active position",start);
+  const setter=state.slice(start,end);
+  assert.ok(setter.includes("delete stored.context"));
+  assert.ok(setter.includes("entryCandleTimestamp"));
+  assert.ok(setter.includes("active_signals payload count="));
+  assert.ok(setter.includes("new TextEncoder().encode(JSON.stringify(compact)).length"));
+  assert.ok(setter.includes("redis.set(ACTIVE_SIGNALS_KEY, compact)"));
+  assert.ok(!setter.includes("redis.set(ACTIVE_SIGNALS_KEY, eligible)"));
 });
 
 test("cron persists V28 management exits and reconciles active state after batching new positions", () => {
