@@ -2,7 +2,6 @@
 import { Redis } from "./supabase-kv";
 
 import { evaluateGates } from "./strategy";
-import { get4HEmaDiagnostic } from "./ema-diagnostic";
 import type { Candle, Signal } from "./strategy";
 
 const redis = new Redis();
