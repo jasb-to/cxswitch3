@@ -269,11 +269,10 @@ export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):
     const macroSide=side(macro),fastSide=side(fast),dir=macroSide||fastSide;
     const distance=liveTrendlineDistancePct(m);
     const k=Number(m?.entry1ClosedStochK??m?.stochK4h??m?.stochK);
-    const nearLine=distance!==null&&distance<1.2;
     let analysis:string;
     if(!macroSide||!fastSide) analysis="Macro "+macro+" · fast 5/13 bias "+fast+". Waiting for both directional readings.";
     else if(macroSide!==fastSide) analysis="Watching "+pair+" · macro "+macroSide+" conflicts with fast 5/13 "+fastSide+". No aligned V28 setup yet.";
-    else if(!nearLine) analysis="Watching "+pair+" "+dir+". Trend is aligned, but price is "+(Number.isFinite(distance)?distance.toFixed(2)+"%":"an unknown distance")+" from the trendline. Need a pullback to the line.";
+    else if(distance===null||distance>=1.2) analysis="Watching "+pair+" "+dir+". Trend is aligned, but price is "+(Number.isFinite(distance)?distance.toFixed(2)+"%":"an unknown distance")+" from the trendline. Need a pullback to the line.";
     else if(!Number.isFinite(k)) analysis="Watching "+pair+" "+dir+". Price is at the trendline, but Stoch K is unavailable; waiting for the V28 Stoch condition.";
     else if(dir==="LONG"?k<=20:k>=80) analysis="READY: "+pair+" "+dir+". Price is at the trendline and Stoch K is "+k.toFixed(1)+" (extreme). Waiting for the next candle close to confirm the V28 trigger.";
     else analysis="Watching "+pair+" "+dir+". Price is at the trendline, but Stoch K is "+k.toFixed(1)+". Waiting for Stoch to hit "+(dir==="LONG"?"20":"80")+" to trigger.";
