@@ -3,6 +3,8 @@ name: CX Switch reversal strategy replay
 on:
   push:
     branches: [research/reversal-strategy-replay-20261203]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
