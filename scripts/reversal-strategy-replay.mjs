@@ -206,7 +206,7 @@ function combinedPortfolio(trades,variants){
   equityEvents.sort((a,b)=>a.time-b.time||a.trade.entryTime-b.trade.entryTime);
   let equity=STARTING_EQUITY,peak=STARTING_EQUITY,maxDd=0;
   for(const e of equityEvents){equity+=e.pnl;peak=Math.max(peak,equity);maxDd=Math.max(maxDd,peak-equity);}
-  const wins=accepted.filter(t=>t.netPct>0),losses=accepted.filter(t=>t.netPct<0);
+  const closedAccepted=accepted.filter(t=>t.reason!=="end_of_data");\n  const wins=closedAccepted.filter(t=>t.netPct>0),losses=closedAccepted.filter(t=>t.netPct<0);
   const grossWins=wins.reduce((a,t)=>a+t.pnlPctOfStartingEquity,0),grossLoss=-losses.reduce((a,t)=>a+t.pnlPctOfStartingEquity,0);
   const byStrategy={};
   for(const v of variants){const ts=accepted.filter(t=>t.variant===v);byStrategy[v]={trades:ts.length,netContributionPct:+ts.reduce((a,t)=>a+t.pnlPctOfStartingEquity,0).toFixed(2)};}
