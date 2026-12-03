@@ -165,7 +165,8 @@ async function loadPair(symbol){
     }catch(e){console.log(`ARCHIVE_MISSING ${symbol} ${month}: ${e.message}`);}
   }
   fs.rmSync(tmp,{recursive:true,force:true});
-  rows.sort((a,b)=>a.timestamp-b.timestamp);\n  console.log(`DATA ${symbol}: raw15m=${rows.length} first=${rows[0]?.timestamp??"—"} last=${rows.at(-1)?.timestamp??"—"}`);
+  rows.sort((a,b)=>a.timestamp-b.timestamp);
+  console.log(`DATA ${symbol}: raw15m=${rows.length} first=${rows[0]?.timestamp??"—"} last=${rows.at(-1)?.timestamp??"—"}`);
   const dedup=rows.filter((x,i)=>i===0||x.timestamp!==rows[i-1].timestamp);
   const cutoff=Date.now()-2*INTERVAL15M;
   return dedup.filter(x=>x.timestamp+INTERVAL15M<=cutoff);
