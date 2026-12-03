@@ -315,7 +315,9 @@ async function main(){
   });
   const portfolioComparisons=[
     combinedPortfolio(runs,["V29_SIMPLE"]),
-    combinedPortfolio(runs,["V29_SIMPLE","SEP29_COUNTERTREND_TP1_1_5R"]),\n    combinedPortfolio(runs,["V29_SIMPLE","MAY29_COUNTERTREND_TP1_1_5R"]),\n    combinedPortfolio(runs,["V29_SIMPLE","V28_COUNTERTREND_TRENDLINE_STOCH_TP1_1_5R"]),
+    combinedPortfolio(runs,["V29_SIMPLE","SEP29_COUNTERTREND_TP1_1_5R"]),
+    combinedPortfolio(runs,["V29_SIMPLE","MAY29_COUNTERTREND_TP1_1_5R"]),
+    combinedPortfolio(runs,["V29_SIMPLE","V28_COUNTERTREND_TRENDLINE_STOCH_TP1_1_5R"]),
     combinedPortfolio(runs,["V29_SIMPLE","OCT04_TRENDLINE_REVERSAL"]),
     combinedPortfolio(runs,["V29_SIMPLE","SEP29_COUNTERTREND_TP1_2R"])
   ];
