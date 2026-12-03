@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 const SYMBOLS = ["BTCUSDT","ETHUSDT","SOLUSDT","HYPEUSDT","DOGEUSDT","LINKUSDT","ZECUSDT","VIRTUALUSDT","NEARUSDT","SUIUSDT"];
 const MONTHS = ["2026-08","2026-09","2026-10","2026-11"];
 const COST_BPS = 20;
+const COMMON_OOS_START = Date.parse("2026-11-01T00:00:00.000Z");
 const INTERVAL4H = 4 * 60 * 60 * 1000;
 const INTERVAL15M = 15 * 60 * 1000;
 const mean = xs => xs.length ? xs.reduce((a,b)=>a+b,0)/xs.length : 0;
@@ -98,7 +99,7 @@ function signalFor(name,c4,c15){
     if(k>80&&fast<slow)return "SHORT";
     return null;
   }
-  if(name==="SEP29_PRICE_ACTION"){
+  if(name.startsWith("SEP29")){
     const longFailure=last.low>=prev.low||(last.low<prev.low&&last.close>prev.close);
     const shortFailure=last.high<=prev.high||(last.high>prev.high&&last.close<prev.close);
     const longReaction=longFailure&&(last.close>prev.close||last.high>prev.high);
@@ -140,7 +141,9 @@ function simulate(pair,c4,c15,variant,split){
     const direction=signalFor(variant,hist,c15.filter(x=>x.timestamp+INTERVAL15M<=bar.timestamp+INTERVAL4H));
     if(!direction)continue;signals++;
     const vol=atr(hist);if(!(vol>0))continue;
-    const entry=next.open,stop=direction==="LONG"?entry-2*vol:entry+2*vol,target=direction==="LONG"?entry+5*vol:entry-5*vol;
+    const entry=next.open,stop=direction==="LONG"?entry-2*vol:entry+2*vol;
+    const targetMultiple=variant==="SEP29_TP1_1_5R"?1.5:variant==="SEP29_TP1_2R"?2:5;
+    const target=direction==="LONG"?entry+targetMultiple*vol:entry-targetMultiple*vol;
     // Discard a gap-through setup rather than granting a fill beyond its risk geometry.
     if(direction==="LONG"?(entry<=stop||entry>=target):(entry>=stop||entry<=target))continue;
     pos={direction,entry,stop,target,entryTime:next.timestamp};
@@ -189,7 +192,7 @@ async function loadPair(symbol){
 }
 
 function combinedPortfolio(trades,variants){
-  const priority={V29_SIMPLE:0,SEP29_PRICE_ACTION:1,OCT04_TRENDLINE_REVERSAL:2};
+  const priority={V29_SIMPLE:0,SEP29_TP1_1_5R:1,OCT04_TRENDLINE_REVERSAL:2};
   const candidates=trades.filter(t=>variants.includes(t.variant)&&t.oos)
     .sort((a,b)=>a.entryTime-b.entryTime||priority[a.variant]-priority[b.variant]||a.pair.localeCompare(b.pair));
   const accepted=[],activeByPair=new Map(),equityEvents=[],openAtEnd=[];
@@ -233,13 +236,13 @@ function combinedPortfolio(trades,variants){
   };
 }
 async function main(){
-  const names=["V29_SIMPLE","MAY29_COUNTERTREND","SEP29_PRICE_ACTION","OCT04_TRENDLINE_REVERSAL"],runs=[],coverage=[];
+  const names=["V29_SIMPLE","SEP29_TP1_1_5R","SEP29_TP1_2R","OCT04_TRENDLINE_REVERSAL"],runs=[],coverage=[];
   for(const symbol of SYMBOLS){
     const m15=await loadPair(symbol),c4=aggregate(m15,INTERVAL4H);
     if(c4.length<300){console.log(`SKIP ${symbol}: only ${c4.length} complete 4H candles`);continue;}
     const warm=c4.findIndex((_,i)=>dailyBars(c4.slice(0,i+1)).length>=25);
     if(warm<0||c4.length-warm<80){console.log(`SKIP ${symbol}: insufficient warmup/history`);continue;}
-    const split=c4[warm].timestamp+(c4.at(-1).timestamp-c4[warm].timestamp)*0.7;
+    const split=COMMON_OOS_START;
     coverage.push({symbol,bars15m:m15.length,bars4h:c4.length,from:new Date(c4[0].timestamp).toISOString(),to:new Date(c4.at(-1).timestamp).toISOString(),oosFrom:new Date(split).toISOString()});
     for(const name of names){const r=simulate(symbol,c4,m15,name,split);runs.push(...r.trades);console.log(`REPLAYED ${symbol} ${name}: candidates=${r.signals} trades=${r.trades.length}`);}
   }
@@ -260,11 +263,11 @@ async function main(){
   });
   const portfolioComparisons=[
     combinedPortfolio(runs,["V29_SIMPLE"]),
-    combinedPortfolio(runs,["V29_SIMPLE","SEP29_PRICE_ACTION"]),
+    combinedPortfolio(runs,["V29_SIMPLE","SEP29_TP1_1_5R"]),
     combinedPortfolio(runs,["V29_SIMPLE","OCT04_TRENDLINE_REVERSAL"]),
-    combinedPortfolio(runs,["V29_SIMPLE","SEP29_PRICE_ACTION","OCT04_TRENDLINE_REVERSAL"])
+    combinedPortfolio(runs,["V29_SIMPLE","SEP29_TP1_2R","OCT04_TRENDLINE_REVERSAL"])
   ];
-  const report={generatedAt:new Date().toISOString(),dataSource:"Binance public spot monthly 15m klines, aggregated to UTC 4H; Aug-Nov 2026",methodology:{universe:coverage.map(x=>x.symbol),split:"Chronological 70% train / final 30% out-of-sample per pair after 25 complete daily candles warmup",fill:"Next 4H candle open",commonExit:"2x 4H ATR(14) stop / 5x 4H ATR(14) target; stop-first if both touched in same candle",cost:"20 bps round trip deducted from each completed trade",portfolio:"One concurrent position per pair; no cross-pair portfolio cap; no leverage/funding/order-book/slippage beyond fixed cost. Open positions at the end are excluded from win rate/profit factor/expectancy and reported separately at last close.",normalization:"Historical reversal entry rules compared with a common V29-style exit to isolate entry quality; not a reproduction of each old strategy's historical stop/target management",strategies:{V29_SIMPLE:"Completed UTC daily EMA8/21 direction + true 4H Stoch RSI K<20 for LONG / K>80 for SHORT",MAY29_COUNTERTREND:"May 29 legacy 14-change RSI-style Stoch value <20 plus 15m SMA8>SMA21 for LONG, >80 plus 15m SMA8<SMA21 for SHORT; ADX(14)>=20",SEP29_PRICE_ACTION:"Sep 29 failure-to-extend + meaningful 4H close reaction, constrained to completed daily EMA8/21 direction; continuation bars excluded; Fib/weekly/exhaustion layers intentionally omitted to test the PA reversal core",OCT04_TRENDLINE_REVERSAL:"Oct 4 countertrend reversal: opposing-sloped confirmed 4H pivot trendline, within 1.2%, plus true 4H Stoch RSI extreme turning against completed daily EMA8/21 direction"}},coverage,summary,portfolioComparisons,trades:runs};
+  const report={generatedAt:new Date().toISOString(),dataSource:"Binance public spot monthly 15m klines, aggregated to UTC 4H; Aug-Nov 2026",methodology:{universe:coverage.map(x=>x.symbol),split:"Common out-of-sample window for every strategy and pair: 2026-11-01 through 2026-11-30 UTC",fill:"Next 4H candle open",commonExit:"V29: 2x 4H ATR stop / 5x ATR target. September: 2x ATR stop / TP1 sensitivity at 1.5x or 2x ATR; stop-first if both touched in same candle",cost:"20 bps round trip deducted from each completed trade",portfolio:"One concurrent position per pair; no cross-pair portfolio cap; no leverage/funding/order-book/slippage beyond fixed cost. Open positions at the end are excluded from win rate/profit factor/expectancy and reported separately at last close.",normalization:"Historical reversal entry rules compared with a common V29-style exit to isolate entry quality; not a reproduction of each old strategy's historical stop/target management",strategies:{V29_SIMPLE:"Completed UTC daily EMA8/21 direction + true 4H Stoch RSI K<20 for LONG / K>80 for SHORT",MAY29_COUNTERTREND:"May 29 legacy 14-change RSI-style Stoch value <20 plus 15m SMA8>SMA21 for LONG, >80 plus 15m SMA8<SMA21 for SHORT; ADX(14)>=20",SEP29_TP1_1_5R:"Sep 29 failure-to-extend + meaningful 4H close reaction, completed daily EMA8/21 direction; 2x ATR stop / 1.5x ATR TP1",SEP29_TP1_2R:"Same September price-action entry; 2x ATR stop / 2x ATR TP1",OCT04_TRENDLINE_REVERSAL:"Oct 4 countertrend reversal: opposing-sloped confirmed 4H pivot trendline, within 1.2%, plus true 4H Stoch RSI extreme turning against completed daily EMA8/21 direction"}},coverage,summary,portfolioComparisons,trades:runs};
   fs.mkdirSync("artifacts",{recursive:true});fs.writeFileSync("artifacts/reversal-strategy-comparison.json",JSON.stringify(report,null,2));
   console.log("REVERSAL_REPLAY_JSON_START");console.log(JSON.stringify(report,null,2));console.log("REVERSAL_REPLAY_JSON_END");
 }
