@@ -110,6 +110,28 @@ function signalFor(name,c4,c15){
     if(dir==="LONG"&&shortReaction&&!upContinuation)return "SHORT";
     return null;
   }
+  if(name.startsWith("SWING_FAILURE_RECLAIM")){
+    // Two-stage, confirmed swing-failure reversal against the daily EMA8/21.
+    // Stage 1: a 4H candle sweeps the prior 8-bar extreme but closes back inside.
+    // Stage 2: within the next 3 closed candles, price closes through the failure
+    // candle's opposite extreme. Trigger only on the first crossing (no repeats).
+    const lookback=8, maxConfirm=3;
+    const first=Math.max(lookback+1,c4.length-maxConfirm-1);
+    for(let j=c4.length-1;j>=first;j--){
+      const failure=c4[j], prior=c4.slice(j-lookback,j);
+      const priorLow=Math.min(...prior.map(x=>x.low));
+      const priorHigh=Math.max(...prior.map(x=>x.high));
+      if(dir==="SHORT" && failure.low<priorLow && failure.close>priorLow && failure.close>failure.open){
+        const age=c4.length-1-j;
+        if(age>=1 && age<=maxConfirm && last.close>failure.high && prev.close<=failure.high) return "LONG";
+      }
+      if(dir==="LONG" && failure.high>priorHigh && failure.close<priorHigh && failure.close<failure.open){
+        const age=c4.length-1-j;
+        if(age>=1 && age<=maxConfirm && last.close<failure.low && prev.close>=failure.low) return "SHORT";
+      }
+    }
+    return null;
+  }
   if(name==="OCT04_TRENDLINE_REVERSAL"){
     const line=trendlineReversal(c4,dir);if(!line||!(line.price>0))return null;
     const dist=Math.abs(last.close-line.price)/last.close;
@@ -142,7 +164,7 @@ function simulate(pair,c4,c15,variant,split){
     if(!direction)continue;signals++;
     const vol=atr(hist);if(!(vol>0))continue;
     const entry=next.open,stop=direction==="LONG"?entry-2*vol:entry+2*vol;
-    const targetMultiple=variant==="SEP29_COUNTERTREND_TP1_1_5R"?1.5:variant==="SEP29_COUNTERTREND_TP1_2R"?2:5;
+    const targetMultiple=(variant.endsWith("1_5R")?1.5:variant.endsWith("2R")?2:5);
     const target=direction==="LONG"?entry+targetMultiple*vol:entry-targetMultiple*vol;
     // Discard a gap-through setup rather than granting a fill beyond its risk geometry.
     if(direction==="LONG"?(entry<=stop||entry>=target):(entry>=stop||entry<=target))continue;
@@ -233,7 +255,7 @@ function combinedPortfolio(trades,variants){
   };
 }
 async function main(){
-  const names=["V29_SIMPLE","SEP29_COUNTERTREND_TP1_1_5R","SEP29_COUNTERTREND_TP1_2R","OCT04_TRENDLINE_REVERSAL"],runs=[],coverage=[];
+  const names=["V29_SIMPLE","SEP29_COUNTERTREND_TP1_1_5R","SEP29_COUNTERTREND_TP1_2R","SWING_FAILURE_RECLAIM_TP1_1_5R","SWING_FAILURE_RECLAIM_TP1_2R","OCT04_TRENDLINE_REVERSAL"],runs=[],coverage=[];
   for(const symbol of SYMBOLS){
     const m15=await loadPair(symbol),c4=aggregate(m15,INTERVAL4H);
     if(c4.length<300){console.log(`SKIP ${symbol}: only ${c4.length} complete 4H candles`);continue;}
@@ -264,7 +286,7 @@ async function main(){
     combinedPortfolio(runs,["V29_SIMPLE","OCT04_TRENDLINE_REVERSAL"]),
     combinedPortfolio(runs,["V29_SIMPLE","SEP29_COUNTERTREND_TP1_2R"])
   ];
-  const report={generatedAt:new Date().toISOString(),dataSource:"Binance public spot monthly 15m klines, aggregated to UTC 4H; Aug-Nov 2026",methodology:{universe:coverage.map(x=>x.symbol),split:"Common out-of-sample window for every strategy and pair: 2026-11-01 through 2026-11-30 UTC",fill:"Next 4H candle open",commonExit:"V29: 2x 4H ATR stop / 5x ATR target. September: 2x ATR stop / TP1 sensitivity at 1.5x or 2x ATR; stop-first if both touched in same candle",cost:"20 bps round trip deducted from each completed trade",portfolio:"Single-strategy control uses 25% initial-equity positions and four slots. Dual portfolios split initial equity equally between independent sleeves, each with four slots and 12.5% total-equity notional per position; sleeves may hold the same pair simultaneously. Open positions are marked separately.",normalization:"Historical reversal entry rules compared with a common V29-style exit to isolate entry quality; not a reproduction of each old strategy's historical stop/target management",strategies:{V29_SIMPLE:"Completed UTC daily EMA8/21 direction + true 4H Stoch RSI K<20 for LONG / K>80 for SHORT",SEP29_COUNTERTREND_TP1_1_5R:"Sep 29 failure-to-extend + meaningful 4H close reaction against completed daily EMA8/21 direction; 2x ATR stop / 1.5x ATR TP1",SEP29_COUNTERTREND_TP1_2R:"Same countertrend September price-action entry; 2x ATR stop / 2x ATR TP1",OCT04_TRENDLINE_REVERSAL:"Oct 4 countertrend reversal: opposing-sloped confirmed 4H pivot trendline, within 1.2%, plus true 4H Stoch RSI extreme turning against completed daily EMA8/21 direction"}},coverage,summary,portfolioComparisons,trades:runs};
+  const report={generatedAt:new Date().toISOString(),dataSource:"Binance public spot monthly 15m klines, aggregated to UTC 4H; Aug-Nov 2026",methodology:{universe:coverage.map(x=>x.symbol),split:"Common out-of-sample window for every strategy and pair: 2026-11-01 through 2026-11-30 UTC",fill:"Next 4H candle open",commonExit:"V29: 2x 4H ATR stop / 5x ATR target. September: 2x ATR stop / TP1 sensitivity at 1.5x or 2x ATR; stop-first if both touched in same candle",cost:"20 bps round trip deducted from each completed trade",portfolio:"Single-strategy control uses 25% initial-equity positions and four slots. Dual portfolios split initial equity equally between independent sleeves, each with four slots and 12.5% total-equity notional per position; sleeves may hold the same pair simultaneously. Open positions are marked separately.",normalization:"Historical reversal entry rules compared with a common V29-style exit to isolate entry quality; not a reproduction of each old strategy's historical stop/target management",strategies:{V29_SIMPLE:"Completed UTC daily EMA8/21 direction + true 4H Stoch RSI K<20 for LONG / K>80 for SHORT",SEP29_COUNTERTREND_TP1_1_5R:"Sep 29 failure-to-extend + meaningful 4H close reaction against completed daily EMA8/21 direction; 2x ATR stop / 1.5x ATR TP1",SEP29_COUNTERTREND_TP1_2R:"Same countertrend September price-action entry; 2x ATR stop / 2x ATR TP1",SWING_FAILURE_RECLAIM_TP1_1_5R:"Against daily EMA8/21: sweep prior 8-bar extreme and close back inside, then within 3 bars close through failure candle opposite extreme; 2x ATR stop / 1.5x ATR target",SWING_FAILURE_RECLAIM_TP1_2R:"Same confirmed two-stage swing-failure/reclaim entry; 2x ATR stop / 2x ATR target",OCT04_TRENDLINE_REVERSAL:"Oct 4 countertrend reversal: opposing-sloped confirmed 4H pivot trendline, within 1.2%, plus true 4H Stoch RSI extreme turning against completed daily EMA8/21 direction"}},coverage,summary,portfolioComparisons,trades:runs};
   fs.mkdirSync("artifacts",{recursive:true});fs.writeFileSync("artifacts/reversal-strategy-comparison.json",JSON.stringify(report,null,2));
   console.log("REVERSAL_REPLAY_JSON_START");console.log(JSON.stringify(report,null,2));console.log("REVERSAL_REPLAY_JSON_END");
 }
