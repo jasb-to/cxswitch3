@@ -76,7 +76,7 @@ function fitLine(ps){
 function trendlineReversal(c4,dir){
   const swingDirection=dir==="LONG"?"SHORT":"LONG";
   const ps=pivots(c4,swingDirection).slice(-5),fit=fitLine(ps);if(!fit)return null;
-  const valid=dir==="LONG"?fit.slope>0:fit.slope<0;
+  const valid=dir==="LONG"?fit.slope<0:fit.slope>0;
   // Reversal is against daily direction: LONG against bearish macro uses ascending support;
   // SHORT against bullish macro uses descending resistance.
   if(!valid)return null;
