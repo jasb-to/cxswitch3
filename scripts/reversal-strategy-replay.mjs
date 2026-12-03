@@ -190,9 +190,9 @@ async function loadPair(symbol){
 
 function combinedPortfolio(trades,variants){
   const priority={V29_SIMPLE:0,SEP29_PRICE_ACTION:1,OCT04_TRENDLINE_REVERSAL:2};
-  const candidates=trades.filter(t=>variants.includes(t.variant)&&t.reason!=="end_of_data"&&t.oos)
+  const candidates=trades.filter(t=>variants.includes(t.variant)&&t.oos)
     .sort((a,b)=>a.entryTime-b.entryTime||priority[a.variant]-priority[b.variant]||a.pair.localeCompare(b.pair));
-  const accepted=[],activeByPair=new Map(),equityEvents=[];
+  const accepted=[],activeByPair=new Map(),equityEvents=[],openAtEnd=[];
   const SLOT_PCT=25,MAX_POSITIONS=4,STARTING_EQUITY=100;
   for(const t of candidates){
     for(const [pair,held] of activeByPair){if(held.exitTime<=t.entryTime)activeByPair.delete(pair);}
@@ -216,7 +216,7 @@ function combinedPortfolio(trades,variants){
     closedTrades:accepted.length,wins:wins.length,losses:losses.length,winRatePct:accepted.length?+(wins.length/accepted.length*100).toFixed(2):null,
     netPortfolioReturnPct:+(equity-STARTING_EQUITY).toFixed(2),endingEquity:+equity.toFixed(2),
     profitFactor:grossLoss?+(grossWins/grossLoss).toFixed(3):grossWins?"Infinity":null,
-    maxDrawdownPct:+maxDd.toFixed(2),averageNetTradePct:accepted.length?+mean(accepted.map(t=>t.netPct)).toFixed(4):null,
+    maxDrawdownRealisedPct:+maxDd.toFixed(2),averageNetTradePct:(accepted.length-openAtEnd.length)?+mean(accepted.filter(t=>t.reason!=="end_of_data").map(t=>t.netPct)).toFixed(4):null,
     rejectedOverlaps:candidates.length-accepted.length,byStrategy
   };
 }
