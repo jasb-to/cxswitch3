@@ -28,6 +28,22 @@ jobs:
           corepack prepare pnpm@9.15.9 --activate
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Run V29 vs price-structure historical replay (5x ATR)
+        run: node scripts/price-structure-replay.mjs
+      - name: Upload price-structure replay report
+        uses: actions/upload-artifact@v4
+        with:
+          name: price-structure-replay-report
+          path: artifacts/price-structure-replay.json
+          if-no-files-found: error
+      - name: Run horizontal support, resistance and retest research replay
+        run: node scripts/price-action-structure-replay.mjs
+      - name: Upload price-action structure replay report
+        uses: actions/upload-artifact@v4
+        with:
+          name: price-action-structure-replay-report
+          path: artifacts/price-action-structure-replay.json
+          if-no-files-found: error
       - name: Run regression suite
         run: pnpm test
       - name: Run Kraken V29 minimal EMA/Stoch historical replay
