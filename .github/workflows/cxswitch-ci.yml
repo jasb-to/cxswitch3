@@ -38,6 +38,14 @@ jobs:
           name: v29-minimal-ema-stoch-replay-report
           path: artifacts/minimal-ema-stoch-replay.json
           if-no-files-found: error
+      - name: Run V29 vs price-structure historical replay (5x ATR)
+        run: node scripts/price-structure-replay.mjs
+      - name: Upload price-structure replay report
+        uses: actions/upload-artifact@v4
+        with:
+          name: price-structure-replay-report
+          path: artifacts/price-structure-replay.json
+          if-no-files-found: error
       - name: Run legacy V28 comparison replay
         run: node scripts/v28-kraken-replay.mjs
       - name: Upload legacy V28 comparison report
