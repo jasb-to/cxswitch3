@@ -200,23 +200,35 @@ function combinedPortfolio(trades,variants){
     const netPct=t.grossPct-COST_BPS/100;
     const pnl=STARTING_EQUITY*SLOT_PCT/100*netPct/100;
     const acceptedTrade={...t,netPct,notionalPctOfStartingEquity:SLOT_PCT,pnlPctOfStartingEquity:pnl};
-    accepted.push(acceptedTrade);activeByPair.set(t.pair,acceptedTrade);
-    equityEvents.push({time:t.exitTime,pnl,trade:acceptedTrade});
+    accepted.push(acceptedTrade);
+    activeByPair.set(t.pair,acceptedTrade);
+    if(t.reason==="end_of_data")openAtEnd.push(acceptedTrade);
+    else equityEvents.push({time:t.exitTime,pnl,trade:acceptedTrade});
   }
   equityEvents.sort((a,b)=>a.time-b.time||a.trade.entryTime-b.trade.entryTime);
-  let equity=STARTING_EQUITY,peak=STARTING_EQUITY,maxDd=0;
-  for(const e of equityEvents){equity+=e.pnl;peak=Math.max(peak,equity);maxDd=Math.max(maxDd,peak-equity);}
-  const closedAccepted=accepted.filter(t=>t.reason!=="end_of_data");\n  const wins=closedAccepted.filter(t=>t.netPct>0),losses=closedAccepted.filter(t=>t.netPct<0);
-  const grossWins=wins.reduce((a,t)=>a+t.pnlPctOfStartingEquity,0),grossLoss=-losses.reduce((a,t)=>a+t.pnlPctOfStartingEquity,0);
+  let realisedEquity=STARTING_EQUITY,peak=STARTING_EQUITY,maxDd=0;
+  for(const e of equityEvents){realisedEquity+=e.pnl;peak=Math.max(peak,realisedEquity);maxDd=Math.max(maxDd,peak-realisedEquity);}
+  const unrealisedPnl=openAtEnd.reduce((a,t)=>a+t.pnlPctOfStartingEquity,0);
+  const endingEquity=realisedEquity+unrealisedPnl;
+  const closedAccepted=accepted.filter(t=>t.reason!=="end_of_data");
+  const wins=closedAccepted.filter(t=>t.netPct>0),losses=closedAccepted.filter(t=>t.netPct<0);
+  const grossWins=wins.reduce((a,t)=>a+t.pnlPctOfStartingEquity,0);
+  const grossLoss=-losses.reduce((a,t)=>a+t.pnlPctOfStartingEquity,0);
   const byStrategy={};
-  for(const v of variants){const ts=accepted.filter(t=>t.variant===v);byStrategy[v]={trades:ts.length,netContributionPct:+ts.reduce((a,t)=>a+t.pnlPctOfStartingEquity,0).toFixed(2)};}
+  for(const v of variants){
+    const ts=accepted.filter(t=>t.variant===v);
+    byStrategy[v]={acceptedTrades:ts.length,openAtEnd:ts.filter(t=>t.reason==="end_of_data").length,netContributionPct:+ts.reduce((a,t)=>a+t.pnlPctOfStartingEquity,0).toFixed(2)};
+  }
   return{
     strategies:variants,
     assumptions:{startingEquity:100,positionNotional:"25% of initial equity per trade",maxConcurrentPositions:MAX_POSITIONS,onePositionPerPair:true,conflictPriority:"V29 > September > October; first valid signal wins per pair until exit",capital:"Fully funded, maximum 100% gross exposure; fixed initial notional, no compounding"},
-    closedTrades:accepted.length,wins:wins.length,losses:losses.length,winRatePct:accepted.length?+(wins.length/accepted.length*100).toFixed(2):null,
-    netPortfolioReturnPct:+(equity-STARTING_EQUITY).toFixed(2),endingEquity:+equity.toFixed(2),
+    closedTrades:closedAccepted.length,openPositionsAtEnd:openAtEnd.length,
+    wins:wins.length,losses:losses.length,winRatePct:closedAccepted.length?+(wins.length/closedAccepted.length*100).toFixed(2):null,
+    realisedEndingEquity:+realisedEquity.toFixed(2),unrealisedPnlPct:+unrealisedPnl.toFixed(2),
+    netPortfolioReturnPct:+(endingEquity-STARTING_EQUITY).toFixed(2),endingEquity:+endingEquity.toFixed(2),
     profitFactor:grossLoss?+(grossWins/grossLoss).toFixed(3):grossWins?"Infinity":null,
-    maxDrawdownRealisedPct:+maxDd.toFixed(2),averageNetTradePct:(accepted.length-openAtEnd.length)?+mean(accepted.filter(t=>t.reason!=="end_of_data").map(t=>t.netPct)).toFixed(4):null,
+    maxDrawdownRealisedPct:+maxDd.toFixed(2),
+    averageNetTradePct:closedAccepted.length?+mean(closedAccepted.map(t=>t.netPct)).toFixed(4):null,
     rejectedOverlaps:candidates.length-accepted.length,byStrategy
   };
 }
