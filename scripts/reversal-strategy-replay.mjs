@@ -161,11 +161,11 @@ async function loadPair(symbol){
       const res=await fetch(url,{signal:AbortSignal.timeout(30000)});if(!res.ok)throw new Error(`HTTP ${res.status}`);
       fs.writeFileSync(zip,Buffer.from(await res.arrayBuffer()));
       const csv=execFileSync("unzip",["-p",zip],{encoding:"utf8",maxBuffer:100*1024*1024});
-      for(const line of csv.trim().split(/\r?\n/)){const v=line.split(",");if(v.length<6)continue;const t=Number(v[0]);if(!Number.isFinite(t))continue;rows.push({timestamp:t,open:+v[1],high:+v[2],low:+v[3],close:+v[4],volume:+v[5]});}
+      for(const line of csv.trim().split(/\r?\n/)){const v=line.split(",");if(v.length<6)continue;let t=Number(v[0]);if(!Number.isFinite(t))continue;if(t>1e14)t/=1000;rows.push({timestamp:t,open:+v[1],high:+v[2],low:+v[3],close:+v[4],volume:+v[5]});}
     }catch(e){console.log(`ARCHIVE_MISSING ${symbol} ${month}: ${e.message}`);}
   }
   fs.rmSync(tmp,{recursive:true,force:true});
-  rows.sort((a,b)=>a.timestamp-b.timestamp);
+  rows.sort((a,b)=>a.timestamp-b.timestamp);\n  console.log(`DATA ${symbol}: raw15m=${rows.length} first=${rows[0]?.timestamp??"—"} last=${rows.at(-1)?.timestamp??"—"}`);
   const dedup=rows.filter((x,i)=>i===0||x.timestamp!==rows[i-1].timestamp);
   const cutoff=Date.now()-2*INTERVAL15M;
   return dedup.filter(x=>x.timestamp+INTERVAL15M<=cutoff);
