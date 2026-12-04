@@ -1,0 +1,33 @@
+name: V28 intraday reversal timing research
+
+on:
+  push:
+    branches: [research/v28-intraday-reversal-timing-20261204]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Run 15m reversal timing comparison
+        run: node scripts/v28-intraday-reversal-timing.mjs
+      - name: Upload timing report
+        uses: actions/upload-artifact@v4
+        with:
+          name: v28-intraday-timing-report
+          path: artifacts/v28-intraday-timing.json
+          if-no-files-found: error
