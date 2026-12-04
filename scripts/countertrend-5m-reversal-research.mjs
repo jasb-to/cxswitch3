@@ -140,7 +140,7 @@ function runV29(pair,c4,daily,costBps){
      if(stop||target){const exit=stop?active.stop:active.target,reason=stop?"STOP":"TARGET",raw=pct(active.dir,active.entry,exit);trades.push({...active,exitTime:closeTime,exit,reason,grossPct:raw,holdMinutes:(closeTime-active.entryTime)/60000});active=null;}
    }
    if(active)continue;
-   const dir=macroAt(daily,closeTime),k=ks[i],extreme=dir==="LONG"?k<20:dir==="SHORT"?k>80:false;
+   const dir=macroAt(daily,closeTime),k=ks[i-29],extreme=dir==="LONG"?k<20:dir==="SHORT"?k>80:false;
    if(!dir||!extreme)continue;
    const vol=atr(c4.slice(0,i+1),14);if(!(vol>0))continue;
    const entry=c4[i+1].open,stop=dir==="LONG"?entry-2*vol:entry+2*vol,target=dir==="LONG"?entry+5*vol:entry-5*vol;
