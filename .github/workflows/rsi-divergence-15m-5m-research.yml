@@ -1,8 +1,6 @@
 name: RSI divergence 15m-5m reversal research
 
 on:
-  push:
-    branches: [research/intraday-sweep-reversal-20261204]
   workflow_dispatch:
 
 permissions:
