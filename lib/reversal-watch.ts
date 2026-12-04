@@ -125,3 +125,60 @@ export function evaluateV28ReversalWatch(pair:string,candles:ReversalWatchCandle
     rewardRisk:0.75,reason:"Opposing 2-bar-confirmed 4H pivot trendline within 1.2% + countertrend Stoch RSI turn; historical exhaustion checks passed"
   };
 }
+
+export interface V28ReversalShadowTrade {
+ id:string;pair:string;direction:"LONG"|"SHORT";dailyDirection:"LONG"|"SHORT";
+ signalCandleTimestamp:number;entryCandleTimestamp:number;entry:number;stop:number;target:number;atr14:number;
+ trendlinePrice:number;trendlineDistancePct:number;stochK:number;stochD:number;
+ status:"ACTIVE"|"TP_HIT"|"SL_HIT";exit?:number;exitTimestamp?:number;exitReason?:string;netReturnPct?:number;
+}
+export interface V28ReversalShadowState {
+ lastSignalCandleTimestamp:number;active:V28ReversalShadowTrade|null;closedTrades:V28ReversalShadowTrade[];skippedEntries:number;
+}
+export function emptyV28ReversalShadowState():V28ReversalShadowState {
+ return{lastSignalCandleTimestamp:0,active:null,closedTrades:[],skippedEntries:0};
+}
+export function advanceV28ReversalShadow(
+ state:V28ReversalShadowState,candles:ReversalWatchCandle[],candidate:V28ReversalWatchCandidate|null,
+ nextOpen?:{timestamp:number;open:number;high:number;low:number}
+):{state:V28ReversalShadowState;event:string|null}{
+ const next:V28ReversalShadowState={
+  lastSignalCandleTimestamp:Number(state?.lastSignalCandleTimestamp??0),
+  active:state?.active?{...state.active}:null,
+  closedTrades:[...(state?.closedTrades??[])],skippedEntries:Number(state?.skippedEntries??0)
+ };
+ const bars=[...candles].sort((a,b)=>a.timestamp-b.timestamp);
+ if(next.active){
+  for(const bar of bars.filter(x=>x.timestamp>=next.active!.entryCandleTimestamp)){
+   const stopHit=next.active.direction==="LONG"?bar.low<=next.active.stop:bar.high>=next.active.stop;
+   const targetHit=next.active.direction==="LONG"?bar.high>=next.active.target:bar.low<=next.active.target;
+   if(!stopHit&&!targetHit)continue;
+   const exit=stopHit?next.active.stop:next.active.target;
+   const netReturnPct=((exit-next.active.entry)/next.active.entry*100)*(next.active.direction==="LONG"?1:-1)-0.20;
+   const closed:V28ReversalShadowTrade={...next.active,status:stopHit?"SL_HIT":"TP_HIT",exit,exitTimestamp:bar.timestamp+4*60*60*1000,exitReason:stopHit?"stop_first":"target",netReturnPct};
+   next.closedTrades=[...next.closedTrades,closed].slice(-50);next.active=null;
+   return{state:next,event:`closed ${closed.status} ${closed.pair} ${closed.direction} netPct=${netReturnPct.toFixed(3)}`};
+  }
+  return{state:next,event:null};
+ }
+ if(!candidate||candidate.closed4hTimestamp<=next.lastSignalCandleTimestamp)return{state:next,event:null};
+ next.lastSignalCandleTimestamp=candidate.closed4hTimestamp;
+ if(!nextOpen||!Number.isFinite(nextOpen.open)||nextOpen.open<=0){
+  next.skippedEntries++;return{state:next,event:`skipped ${candidate.pair} missing_next_4h_open`};
+ }
+ const entry=nextOpen.open,stop=candidate.direction==="LONG"?entry-2*candidate.atr14:entry+2*candidate.atr14;
+ const target=candidate.direction==="LONG"?entry+1.5*candidate.atr14:entry-1.5*candidate.atr14;
+ const stopTouched=candidate.direction==="LONG"?nextOpen.low<=stop:nextOpen.high>=stop;
+ const targetTouched=candidate.direction==="LONG"?nextOpen.high>=target:nextOpen.low<=target;
+ if(stopTouched||targetTouched){
+  next.skippedEntries++;return{state:next,event:`skipped ${candidate.pair} next_4h_candle_already_touched_${stopTouched?"stop":"target"}`};
+ }
+ next.active={
+  id:`V28RW_${candidate.pair}_${candidate.direction}_${candidate.closed4hTimestamp}`,
+  pair:candidate.pair,direction:candidate.direction,dailyDirection:candidate.dailyDirection,
+  signalCandleTimestamp:candidate.closed4hTimestamp,entryCandleTimestamp:nextOpen.timestamp,entry,stop,target,
+  atr14:candidate.atr14,trendlinePrice:candidate.trendlinePrice,trendlineDistancePct:candidate.trendlineDistancePct,
+  stochK:candidate.stochK,stochD:candidate.stochD,status:"ACTIVE"
+ };
+ return{state:next,event:`opened ${candidate.pair} ${candidate.direction} entry=${entry} stop=${stop} target=${target} target=1.5ATR stop=2ATR RR=0.75`};
+}
