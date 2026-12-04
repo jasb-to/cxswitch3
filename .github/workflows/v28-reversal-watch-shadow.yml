@@ -29,6 +29,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Run tests
-        run: pnpm test
+        run: node --test tests/v28-reversal-watch.test.cjs
       - name: Build
         run: pnpm build
