@@ -88,7 +88,7 @@ async function appendArchive(url,file,tmp,rows){
  if(!res.ok)throw new Error("HTTP "+res.status);
  fs.writeFileSync(zip,Buffer.from(await res.arrayBuffer()));
  const csv=execFileSync("unzip",["-p",zip],{encoding:"utf8",maxBuffer:100*1024*1024});
- for(const line of csv.trim().split(/\r?\n/)){const v=line.split(",");if(v.length<6)continue;const t=Number(v[0]);if(Number.isFinite(t))rows.push({timestamp:t,open:+v[1],high:+v[2],low:+v[3],close:+v[4],volume:+v[5]});}
+ for(const line of csv.trim().split(/\r?\n/)){const v=line.split(",");if(v.length<6)continue;const rawTime=Number(v[0]);const t=rawTime>1e14?rawTime/1000:rawTime;if(Number.isFinite(t))rows.push({timestamp:t,open:+v[1],high:+v[2],low:+v[3],close:+v[4],volume:+v[5]});}
 }
 async function load(symbol){
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"cx15-")),rows=[];
