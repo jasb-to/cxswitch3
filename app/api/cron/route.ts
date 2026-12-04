@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCandles, getCurrentPrice, krakenPairFormat, markKrakenOhlcPairSuccess } from "@/lib/kraken";
 import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, getStochHistoryPointCount } from "@/lib/strategy";
 import type { Signal } from "@/lib/strategy";
+import { evaluateV28ReversalWatch } from "@/lib/reversal-watch";
 import { CXSWITCH_VERSION } from "@/lib/version";
 import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
 import { sendAlert, sendManagementAlert } from "@/lib/telegram";
@@ -21,6 +22,8 @@ const MIN_CRON_INTERVAL_MS=2*60*1000;
 const SIGNAL_DEDUP_MS=45*60*1000;
 const SIGNAL_DEDUP_ENTRY_PCT=0.004;
 const VERBOSE_CRON_LOGS=process.env.CRON_VERBOSE_LOGS==="true";
+// Opt-in observer only: never creates a Signal, writes active state, or sends alerts.
+const REVERSAL_WATCH_SHADOW_ENABLED=process.env.REVERSAL_WATCH_SHADOW==="true";
 const round=(n:number)=>n>=10000?Math.round(n):n>=1000?Math.round(n*10)/10:n>=100?Math.round(n*100)/100:Math.round(n*1000)/1000;
 
 // Compact 4H market-structure context for every asset in each cron run.
@@ -383,6 +386,18 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.filter(x=>x.startsWith("[SWINGS]")||x.startsWith("[TL]")||x.startsWith("[TL POINTS]")).forEach(x=>console.log(x));
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
+  // Independent V28-era observer. It is disabled by default and has no path to
+  // V29 signal dispatch, Jarvis review, Telegram, or active-position state.
+  if(REVERSAL_WATCH_SHADOW_ENABLED){
+    try{
+      const shadow=evaluateV28ReversalWatch(pair,c4);
+      if(shadow){
+        console.log(`[REVERSAL WATCH SHADOW] candidate pair=${pair} direction=${shadow.direction} daily=${shadow.dailyDirection} closed4h=${new Date(shadow.closed4hTimestamp).toISOString()} referenceClose=${shadow.referencePrice} trendline=${shadow.trendlinePrice} distancePct=${shadow.trendlineDistancePct.toFixed(3)} stochK=${shadow.stochK} stochD=${shadow.stochD} stop=${shadow.stop} target=${shadow.target} rewardRisk=${shadow.rewardRisk} status=OBSERVE_ONLY`);
+      }
+    }catch(shadowError){
+      console.error(`[REVERSAL WATCH SHADOW] ${pair} evaluation failed; V29 unaffected: ${String(shadowError)}`);
+    }
+  }
   let signal=result.signal;
   let fillSuppressionStatus:string|null=null;
   // The research replay enters at the next 4H candle open. Reprice the alert
