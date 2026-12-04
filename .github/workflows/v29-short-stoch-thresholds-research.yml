@@ -1,0 +1,33 @@
+name: V29 short Stoch threshold research
+
+on:
+  push:
+    branches: [research/v29-short-stoch-thresholds-20261204]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Run alternative V29 short thresholds
+        run: node scripts/v29-short-stoch-thresholds-research.mjs
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: v29-short-stoch-threshold-report
+          path: |
+            artifacts/v29-short-stoch-thresholds.json
+            artifacts/v29-short-stoch-thresholds-summary.json
+          if-no-files-found: error
