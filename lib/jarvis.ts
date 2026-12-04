@@ -7,7 +7,7 @@ import type { Candle, Signal } from "./strategy";
 const redis = new Redis();
 const JARVIS_KEY = "cxswitch:jarvis_state";
 
-export type JarvisVerdict = "GOOD" | "WARN" | "VETO";
+export type JarvisVerdict = "GOOD" | "WATCH" | "WARN" | "VETO";
 
 export interface JarvisReview {
   verdict: JarvisVerdict;
@@ -121,7 +121,7 @@ export interface JarvisPairState {
 }
 
 export interface JarvisSnapshot {
-  portfolioState: "GOOD" | "WARN" | "VETO";
+  portfolioState: "GOOD" | "WATCH" | "WARN" | "VETO";
   whatChanged: string;
   pairs: Record<string, JarvisPairState>;
   updatedAt: number;
@@ -252,13 +252,14 @@ export function buildJarvisNarrative(marketSnapshot:any[], activeSignals:any[]):
 }
 function pairState(m:any, active:any): JarvisPairState {
   const candles=Array.isArray(m?.momentumCandles4h)?m.momentumCandles4h:[];
-  const evaluation=candles.length?evaluateGates(String(m?.pair||"?"),candles,Number(m?.price||m?.currentPrice||0)):null;
+  const evaluation=candles.length?evaluateGates(String(m?.pair||"?"),candles,Number(m?.currentPrice??m?.price??0)):null;
   let opportunity=detectOpportunity(m,evaluation);
   if(opportunity && (active?.direction==="LONG" || active?.direction==="SHORT")){
     const activeDirection=active.direction as "LONG"|"SHORT";
     opportunity={...opportunity,activePosition:activeDirection,positionConflict:activeDirection!==opportunity.direction};
   }
-  const direction=(active?.direction || m?.dailyLive?.direction || m?.direction || "NEUTRAL") as "LONG"|"SHORT"|"NEUTRAL";
+  const dailyDirection=directionFromDaily(m?.dailyDirection);
+  const direction=(active?.direction || (dailyDirection==="BULL"?"LONG":dailyDirection==="BEAR"?"SHORT":m?.dailyLive?.direction || m?.direction) || "NEUTRAL") as "LONG"|"SHORT"|"NEUTRAL";
   let review: JarvisReview = active
     ? reviewFiredSignal({
         id:String(active.id||"active"),
@@ -281,7 +282,18 @@ function pairState(m:any, active:any): JarvisPairState {
         timestamp:Number(active.timestamp||Date.now()),
         version:Number(active.version||0),
       }, m)
-    : {verdict:"GOOD",reason:"No active signal; monitoring deterministic context"};
+    : {
+        verdict:"WATCH",
+        reason:!evaluation
+          ? "No active position · market context unavailable; waiting for a valid V29 snapshot."
+          : !dailyDirection || dailyDirection==="NEUTRAL"
+            ? "No active position · waiting for completed daily EMA8/21 direction."
+            : !Number.isFinite(Number(m?.stochK4h??m?.stochK))
+              ? "No active position · daily "+(dailyDirection==="BEAR"?"SHORT":"LONG")+" bias set; 4H Stoch RSI unavailable."
+              : (dailyDirection==="BEAR" ? Number(m?.stochK4h??m?.stochK)<=80 : Number(m?.stochK4h??m?.stochK)>=20)
+                ? "No active position · daily "+(dailyDirection==="BEAR"?"SHORT":"LONG")+" bias; 4H Stoch K "+Number(m?.stochK4h??m?.stochK).toFixed(1)+" has not reached the V29 entry extreme."
+                : "No active position · V29 entry conditions appear ready; awaiting confirmed cron signal."
+      };
 
   const price=Number(m?.currentPrice??m?.price), entry=Number(active?.entry);
   const move=Number.isFinite(price)&&Number.isFinite(entry)&&entry!==0
@@ -331,13 +343,14 @@ export async function runJarvis(marketData:any[], active:any[]): Promise<JarvisS
   const narratives=buildJarvisNarrative(marketData,active);
   for(const [pair,narrative] of Object.entries(narratives)){if(pairs[pair]){pairs[pair].currentAnalysis=narrative;pairs[pair].reason=activeByPair.has(pair)?"Active position · advisory momentum review":"Pre-signal radar · monitoring V29 SIMPLE EMA/Stoch conditions";}}
   const all=Object.values(pairs);
-  const hasVeto=false;
+  const hasVeto=all.some(x=>x.verdict==="VETO");
   const hasWarn=all.some(x=>x.verdict==="WARN");
+  const hasWatch=all.some(x=>x.verdict==="WATCH");
   const watched=all.filter(x=>!x.position).length;
   const closest=marketData.filter(m=>!activeByPair.has(m.pair)&&["LONG","SHORT"].includes(String(m.dailyDirection))&&Number.isFinite(Number(m.stochK4h??m.stochK))).map(m=>({m,distance:Math.abs(Number(m.stochK4h??m.stochK)-(m.dailyDirection==="LONG"?20:80))})).sort((a,b)=>a.distance-b.distance)[0];
   const closestText=closest?" Closest trigger: "+closest.m.pair+" "+closest.m.dailyDirection+" · Stoch K "+Number(closest.m.stochK4h??closest.m.stochK).toFixed(1)+".":"";
   const snapshot:JarvisSnapshot={
-    portfolioState:hasVeto?"VETO":hasWarn?"WARN":"GOOD",
+    portfolioState:hasVeto?"VETO":hasWarn?"WARN":hasWatch?"WATCH":"GOOD",
     whatChanged:"Watching "+watched+" setups."+closestText,
     pairs,
     updatedAt:Date.now(),
