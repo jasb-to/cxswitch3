@@ -3,9 +3,9 @@ import { NextResponse } from "next/server";
 import { getCandles, getCurrentPrice, krakenPairFormat, markKrakenOhlcPairSuccess } from "@/lib/kraken";
 import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, getStochHistoryPointCount } from "@/lib/strategy";
 import type { Signal } from "@/lib/strategy";
-import { evaluateV28ReversalWatch } from "@/lib/reversal-watch";
+import { evaluateV28ReversalWatch, advanceV28ReversalShadow } from "@/lib/reversal-watch";
 import { CXSWITCH_VERSION } from "@/lib/version";
-import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
+import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout, getV28ReversalShadowState, setV28ReversalShadowState } from "@/lib/state";
 import { sendAlert, sendManagementAlert } from "@/lib/telegram";
 import { narratePairState, runJarvis, reviewFiredSignal } from "@/lib/jarvis";
 
@@ -339,7 +339,7 @@ export async function GET(request:Request){
    alerts.push({status:"preflight_management_failed",reason:String(error)});
  }
 
- await Promise.all(PAIRS.map(async (pair)=>{const pairStarted=Date.now();let stateMarket:any=undefined;let stateCandles4h:any[]=[];let stateCandles15m:any[]=[];let stateSignal:Signal|undefined=undefined;let dispatchPairSignal:Signal|undefined=undefined;let dispatchStage="signal_evaluation";let stateAddAttempted=false;let telegramClaimed=false;let telegramSendStarted=false;let claimedTelegramKey:string|undefined=undefined;try{
+ await Promise.all(PAIRS.map(async (pair)=>{const pairStarted=Date.now();let live4hPromise:Promise<any>|null=null;const readLive4h=()=>{if(!live4hPromise)live4hPromise=getLive4HCandle(pair);return live4hPromise;};let stateMarket:any=undefined;let stateCandles4h:any[]=[];let stateCandles15m:any[]=[];let stateSignal:Signal|undefined=undefined;let dispatchPairSignal:Signal|undefined=undefined;let dispatchStage="signal_evaluation";let stateAddAttempted=false;let telegramClaimed=false;let telegramSendStarted=false;let claimedTelegramKey:string|undefined=undefined;try{
   const candleSet=candleByPair.get(pair);
   if(!candleSet||!candleSet.c1.length||!candleSet.c4.length||!candleSet.c15.length){
     console.log(`[PAIR] ${pair} — SKIP insufficient candles`);
@@ -386,16 +386,19 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.filter(x=>x.startsWith("[SWINGS]")||x.startsWith("[TL]")||x.startsWith("[TL POINTS]")).forEach(x=>console.log(x));
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
-  // Independent V28-era observer. It is disabled by default and has no path to
-  // V29 signal dispatch, Jarvis review, Telegram, or active-position state.
+  // Independent V28-era paper observer. It writes only its own namespaced state;
+  // it never creates a V29 Signal, touches active_signals, reviews Jarvis, or alerts.
   if(REVERSAL_WATCH_SHADOW_ENABLED){
     try{
-      const shadow=evaluateV28ReversalWatch(pair,c4);
-      if(shadow){
-        console.log(`[REVERSAL WATCH SHADOW] candidate pair=${pair} direction=${shadow.direction} daily=${shadow.dailyDirection} closed4h=${new Date(shadow.closed4hTimestamp).toISOString()} referenceClose=${shadow.referencePrice} trendline=${shadow.trendlinePrice} distancePct=${shadow.trendlineDistancePct.toFixed(3)} stochK=${shadow.stochK} stochD=${shadow.stochD} stop=${shadow.stop} target=${shadow.target} rewardRisk=${shadow.rewardRisk} status=OBSERVE_ONLY`);
-      }
+      const shadowState=await getV28ReversalShadowState(pair);
+      const shadowCandidate=shadowState.active?null:evaluateV28ReversalWatch(pair,c4);
+      const nextCandle=shadowCandidate?await readLive4h():undefined;
+      const advanced=advanceV28ReversalShadow(shadowState,c4,shadowCandidate,nextCandle?{timestamp:nextCandle.timestamp,open:nextCandle.open,high:nextCandle.high,low:nextCandle.low}:undefined);
+      await setV28ReversalShadowState(pair,advanced.state);
+      if(advanced.event)console.log(`[REVERSAL WATCH SHADOW] ${advanced.event}`);
+      else if(advanced.state.active)console.log(`[REVERSAL WATCH SHADOW] active pair=${pair} direction=${advanced.state.active.direction} entry=${advanced.state.active.entry} SL=${advanced.state.active.stop} TP=${advanced.state.active.target} closedTrades=${advanced.state.closedTrades.length}`);
     }catch(shadowError){
-      console.error(`[REVERSAL WATCH SHADOW] ${pair} evaluation failed; V29 unaffected: ${String(shadowError)}`);
+      console.error(`[REVERSAL WATCH SHADOW] ${pair} paper evaluation failed; V29 unaffected: ${String(shadowError)}`);
     }
   }
   let signal=result.signal;
@@ -405,7 +408,7 @@ export async function GET(request:Request){
   if(signal){
     const candidateSignal=signal;
     try{
-      const nextCandle=await getLive4HCandle(pair);
+      const nextCandle=await readLive4h();
       applyNext4HOpenFill(candidateSignal,c4,nextCandle.open);
       const alreadyTouched=candidateSignal.direction==="LONG"
         ? nextCandle.low<=candidateSignal.stop||nextCandle.high>=candidateSignal.tp2
