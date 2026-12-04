@@ -48,6 +48,11 @@ test("shadow observer is isolated from order, alert, and V29 state paths", () =>
   const cron = fs.readFileSync(path.join(__dirname, "../app/api/cron/route.ts"), "utf8");
   assert.match(cron, /process\.env\.REVERSAL_WATCH_SHADOW==="true"/);
   assert.match(cron, /REVERSAL WATCH SHADOW/);
+  const signalDecision = cron.indexOf("let signal=result.signal;");
+  const shadowObserver = cron.indexOf("// Independent V28-era paper observer.");
+  const v29FillCheck = cron.indexOf("const nextCandle=await getLive4HCandle(pair);", signalDecision);
+  assert.ok(signalDecision >= 0 && v29FillCheck > signalDecision && shadowObserver > v29FillCheck,
+    "V29 next-open fill decision must run before shadow observer");
 });
 
 test("shadow paper trade enters at next 4H open with 2ATR stop and 1.5ATR target", () => {
