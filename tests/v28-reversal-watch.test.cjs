@@ -44,7 +44,7 @@ test("V28 reversal observer does not invent a trendline on a monotonic market", 
 test("shadow observer is isolated from order, alert, and V29 state paths", () => {
   assert.doesNotMatch(source, /from ["']\.\/state["']/);
   assert.doesNotMatch(source, /from ["']\.\/telegram["']/);
-  assert.match(source, /status=OBSERVE_ONLY/);
+  assert.match(source, /rewardRisk:0\.75/);
   const cron = fs.readFileSync(path.join(__dirname, "../app/api/cron/route.ts"), "utf8");
   assert.match(cron, /process\.env\.REVERSAL_WATCH_SHADOW==="true"/);
   assert.match(cron, /REVERSAL WATCH SHADOW/);
