@@ -193,7 +193,7 @@ async function main(){
  for(const symbol of SYMBOLS){
    const bars=await load(symbol);if(bars.length<12000){console.log("SKIP "+symbol+" bars="+bars.length);continue;}
    const c4=aggregate(bars,I4),daily=dailyFrom4h(c4);
-   coverage.push({pair:symbol,5mBars:bars.length,4hBars:c4.length,from:new Date(bars[0].timestamp).toISOString(),to:new Date(bars.at(-1).timestamp).toISOString()});
+   coverage.push({pair:symbol,bars5m:bars.length,bars4h:c4.length,from:new Date(bars[0].timestamp).toISOString(),to:new Date(bars.at(-1).timestamp).toISOString()});
    for(const cost of [20,40])baseline.get(cost).push(...runV29(symbol,c4,daily,cost));
    for(const setup of ["SWEEP","STOCH_TURN","BB_RECLAIM"])for(const mode of ["BOS_3","EMA8_RECLAIM"])for(const targetR of [1.5,2])for(const holdBars of [12,24]){
      const t=runCounter(symbol,bars,c4,daily,setup,mode,targetR,holdBars);
