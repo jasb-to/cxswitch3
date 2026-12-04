@@ -339,7 +339,7 @@ export async function GET(request:Request){
    alerts.push({status:"preflight_management_failed",reason:String(error)});
  }
 
- await Promise.all(PAIRS.map(async (pair)=>{const pairStarted=Date.now();let live4hPromise:Promise<any>|null=null;const readLive4h=()=>{if(!live4hPromise)live4hPromise=getLive4HCandle(pair);return live4hPromise;};let stateMarket:any=undefined;let stateCandles4h:any[]=[];let stateCandles15m:any[]=[];let stateSignal:Signal|undefined=undefined;let dispatchPairSignal:Signal|undefined=undefined;let dispatchStage="signal_evaluation";let stateAddAttempted=false;let telegramClaimed=false;let telegramSendStarted=false;let claimedTelegramKey:string|undefined=undefined;try{
+ await Promise.all(PAIRS.map(async (pair)=>{const pairStarted=Date.now();let stateMarket:any=undefined;let stateCandles4h:any[]=[];let stateCandles15m:any[]=[];let stateSignal:Signal|undefined=undefined;let dispatchPairSignal:Signal|undefined=undefined;let dispatchStage="signal_evaluation";let stateAddAttempted=false;let telegramClaimed=false;let telegramSendStarted=false;let claimedTelegramKey:string|undefined=undefined;try{
   const candleSet=candleByPair.get(pair);
   if(!candleSet||!candleSet.c1.length||!candleSet.c4.length||!candleSet.c15.length){
     console.log(`[PAIR] ${pair} — SKIP insufficient candles`);
@@ -392,7 +392,7 @@ export async function GET(request:Request){
     try{
       const shadowState=await getV28ReversalShadowState(pair);
       const shadowCandidate=shadowState.active?null:evaluateV28ReversalWatch(pair,c4);
-      const nextCandle=shadowCandidate?await readLive4h():undefined;
+      const nextCandle=shadowCandidate?await getLive4HCandle(pair):undefined;
       const advanced=advanceV28ReversalShadow(shadowState,c4,shadowCandidate,nextCandle?{timestamp:nextCandle.timestamp,open:nextCandle.open,high:nextCandle.high,low:nextCandle.low}:undefined);
       await setV28ReversalShadowState(pair,advanced.state);
       if(advanced.event)console.log(`[REVERSAL WATCH SHADOW] ${advanced.event}`);
@@ -408,7 +408,7 @@ export async function GET(request:Request){
   if(signal){
     const candidateSignal=signal;
     try{
-      const nextCandle=await readLive4h();
+      const nextCandle=await getLive4HCandle(pair);
       applyNext4HOpenFill(candidateSignal,c4,nextCandle.open);
       const alreadyTouched=candidateSignal.direction==="LONG"
         ? nextCandle.low<=candidateSignal.stop||nextCandle.high>=candidateSignal.tp2
