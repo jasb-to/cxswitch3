@@ -17,14 +17,14 @@ const ema=(a,p)=>{if(!a.length)return[];const k=2/(p+1),o=[a[0]];for(let i=1;i<a
 function rsiSeries(a,p=14){
  if(a.length<=p)return[];
  let g=0,l=0;for(let i=1;i<=p;i++){const d=a[i]-a[i-1];if(d>0)g+=d;else l-=d;}
- let ag=g/p,al=l/p,out=[al===0?100:100-100/(1+ag/al)];
- for(let i=p+1;i<a.length;i++){const d=a[i]-a[i-1];ag=(ag*(p-1)+Math.max(d,0))/p;al=(al*(p-1)+Math.max(-d,0))/p;out.push(al===0?100:100-100/(1+ag/al));}
+ let ag=g/p,al=l/p,out=[Math.round((al===0?100:100-100/(1+ag/al))*10)/10];
+ for(let i=p+1;i<a.length;i++){const d=a[i]-a[i-1];ag=(ag*(p-1)+Math.max(d,0))/p;al=(al*(p-1)+Math.max(-d,0))/p;out.push(Math.round((al===0?100:100-100/(1+ag/al))*10)/10);}
  return out;
 }
 function stochKSeries(a){
  const r=rsiSeries(a),raw=[];
  for(let i=13;i<r.length;i++){const w=r.slice(i-13,i+1),lo=Math.min(...w),hi=Math.max(...w);raw.push(hi===lo?50:(r[i]-lo)/(hi-lo)*100);}
- const k=[];for(let i=2;i<raw.length;i++)k.push(mean(raw.slice(i-2,i+1)));
+ const k=[];for(let i=2;i<raw.length;i++)k.push(Math.round(mean(raw.slice(i-2,i+1))*10)/10);
  return k;
 }
 function atr(bars,p=14){
