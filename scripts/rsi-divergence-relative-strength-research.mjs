@@ -172,9 +172,9 @@ async function main(){
   }
  }
  fs.mkdirSync("artifacts",{recursive:true});
- fs.writeFileSync("artifacts/rsi-long-walkforward.json",JSON.stringify(result,null,2));
+ fs.writeFileSync("artifacts/rsi-divergence-relative-strength.json",JSON.stringify(result,null,2));
  const compact={generatedAt:result.generatedAt,config:CONFIG,filters:result.filters,coverage,candidate:Object.fromEntries(variants.map(v=>[v,Object.fromEntries(COSTS.map(cost=>{const x=result.candidate[v][String(cost)];return[String(cost),{full:x.full,periods:x.periods,byQuarter:x.byQuarter,byPair:x.byPair,overlapWithV29Short:x.overlapWithV29Short}]}))])),v29:Object.fromEntries(COSTS.map(cost=>[String(cost),{full:result.v29[String(cost)].full,byQuarter:result.v29[String(cost)].byQuarter}]))};
- fs.writeFileSync("artifacts/rsi-long-walkforward-summary.json",JSON.stringify(compact,null,2));
+ fs.writeFileSync("artifacts/rsi-divergence-relative-strength-summary.json",JSON.stringify(compact,null,2));
  console.log("SUMMARY "+JSON.stringify(compact));
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
