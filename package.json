@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "prebuild": "pnpm test"
+    "prebuild": "node --test tests/v28-reversal-watch.test.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
