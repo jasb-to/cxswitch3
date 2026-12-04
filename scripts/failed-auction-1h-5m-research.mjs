@@ -154,7 +154,20 @@ async function load(symbol){
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"failed-auction-")),rows=[];
  for(const month of MONTHS){
    const file=symbol+"-5m-"+month+".zip",url="https://data.binance.vision/data/spot/monthly/klines/"+symbol+"/5m/"+file;
-   try{await append(url,file,tmp,rows);}catch(e){console.log("MONTHLY_MISSING "+symbol+" "+month+" "+e.message);}
+   try{await append(url,file,tmp,rows);}
+   catch(e){
+     console.log("MONTHLY_MISSING "+symbol+" "+month+" "+e.message);
+     if(month==="2026-11"){
+       for(let startDay=1;startDay<=30;startDay+=5){
+         const days=Array.from({length:Math.min(5,31-startDay)},(_,j)=>startDay+j);
+         await Promise.all(days.map(async day=>{
+           const date="2026-11-"+String(day).padStart(2,"0"),dailyFile=symbol+"-5m-"+date+".zip";
+           const dailyUrl="https://data.binance.vision/data/spot/daily/klines/"+symbol+"/5m/"+dailyFile;
+           try{await append(dailyUrl,dailyFile,tmp,rows);}catch(err){console.log("DAILY_MISSING "+symbol+" "+date+" "+err.message);}
+         }));
+       }
+     }
+   }
  }
  for(const date of DEC_DAYS){
    const file=symbol+"-5m-"+date+".zip",url="https://data.binance.vision/data/spot/daily/klines/"+symbol+"/5m/"+file;
@@ -163,7 +176,12 @@ async function load(symbol){
  fs.rmSync(tmp,{recursive:true,force:true});
  rows.sort((a,b)=>a.timestamp-b.timestamp);
  const dedup=rows.filter((x,i)=>i===0||x.timestamp!==rows[i-1].timestamp),usable=dedup.filter(x=>x.timestamp+I5<=Date.now()-2*I5);
- console.log("DATA "+symbol+" bars="+usable.length+" from="+(usable[0]?new Date(usable[0].timestamp).toISOString():"—")+" to="+(usable.at(-1)?new Date(usable.at(-1).timestamp).toISOString():"—"));
+ const dayCount=new Map();
+ for(const x of usable){const d=new Date(x.timestamp).toISOString().slice(0,10);dayCount.set(d,(dayCount.get(d)||0)+1);}
+ const novComplete=Array.from({length:30},(_,i)=>"2026-11-"+String(i+1).padStart(2,"0")).filter(d=>(dayCount.get(d)||0)>=286).length;
+ const decComplete=DEC_DAYS.filter(d=>(dayCount.get(d)||0)>=286).length;
+ console.log("DATA "+symbol+" bars="+usable.length+" from="+(usable[0]?new Date(usable[0].timestamp).toISOString():"—")+" to="+(usable.at(-1)?new Date(usable.at(-1).timestamp).toISOString():"—")+" novDays="+novComplete+"/30 decDays="+decComplete+"/3");
+ if(novComplete<29||decComplete<2)throw new Error("Incomplete data coverage for "+symbol+": November "+novComplete+"/30, December "+decComplete+"/3");
  return usable;
 }
 async function main(){
@@ -172,7 +190,7 @@ async function main(){
    configs.push({lookback,volMult,closeStrength,trigger,targetR,holdBars,entryWindowBars,costBps});
  const all=new Map(configs.map(q=>[JSON.stringify(q),[]])),v29=new Map([20,40].map(c=>[c,[]])),coverage=[];
  for(const pair of SYMBOLS){
-   const bars=await load(pair);if(bars.length<12000)continue;
+   const bars=await load(pair);if(bars.length<12000)throw new Error("Insufficient bars for "+pair+": "+bars.length);
    const h1=aggregate(bars,I1),h4=aggregate(bars,I4),daily=dailyFrom4h(h4);
    coverage.push({pair,bars5m:bars.length,bars1h:h1.length,bars4h:h4.length,from:new Date(bars[0].timestamp).toISOString(),to:new Date(bars.at(-1).timestamp).toISOString()});
    for(const cost of [20,40])v29.get(cost).push(...runV29(pair,h4,daily,cost));
@@ -181,7 +199,7 @@ async function main(){
      all.get(JSON.stringify(q)).push(...t.map(x=>({...x,period:x.entryTime>=DEC?"DEC":x.entryTime>=NOV?"NOV":"PRIOR"})));
    }
  }
- if(coverage.length<8)throw new Error("Insufficient symbol coverage: "+coverage.length);
+ if(coverage.length!==SYMBOLS.length)throw new Error("Incomplete symbol coverage: "+coverage.length+"/"+SYMBOLS.length);
  const summary=configs.map(q=>{
    const t=all.get(JSON.stringify(q))??[],closed=t.filter(x=>x.reason!=="END");
    return{...q,full:metrics(closed),preNov:metrics(closed.filter(x=>x.entryTime<NOV)),nov:metrics(closed.filter(x=>x.entryTime>=NOV&&x.entryTime<DEC)),dec:metrics(closed.filter(x=>x.entryTime>=DEC)),byMonth:split(closed),byDirection:{LONG:metrics(closed.filter(x=>x.dir==="LONG")),SHORT:metrics(closed.filter(x=>x.dir==="SHORT"))}};
