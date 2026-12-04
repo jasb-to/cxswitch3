@@ -31,16 +31,17 @@ function deltaRatio(bars,end,windowBars){
  return total>0?(2*buy-total)/total:0;
 }
 function buildLongEvents(m15,daily){
- const lows=[],events=[];
+ const lows=[],events=[],rsi=rsiSeries(m15.map(x=>x.close));
  for(let p=2;p<m15.length-2;p++){
   const confirmIndex=p+2,confirmTime=m15[confirmIndex].timestamp+I15,macro=macroAt(daily,confirmTime);
   if(macro!=="SHORT")continue;
   const prior=[...lows].reverse().find(x=>p-x.index>=4&&p-x.index<=CONFIG.lookback);
   const volBase=mean(m15.slice(Math.max(0,p-20),p).map(x=>x.volume));
   const volumeRatio=volBase>0?m15[p].volume/volBase:0;
-  const av=atr(m15.slice(0,p+1),14);if(!(av>0))continue;
+  // ATR(14) needs only the final 14 true ranges (15 candles), not the full history.
+  const av=atr(m15.slice(Math.max(0,p-14),p+1),14);if(!(av>0))continue;
   const cvd6h=deltaRatio(m15,p,24),cvd24h=deltaRatio(m15,p,96);
-  const rv=rsiSeries(m15.slice(0,p+1).map(x=>x.close)).at(-1);
+  const rv=rsi[p-14];
   // No RSI divergence gate: the setup is a lower confirmed price low in a daily bear trend.
   // CVD is then tested as the independent order-flow divergence/confirmation.
   if(prior&&pivotLow(m15,p)&&m15[p].low<prior.price-0.05*av&&volumeRatio>=CONFIG.volumeRatioMin){
