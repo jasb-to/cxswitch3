@@ -155,15 +155,15 @@ export function advanceV28ReversalShadow(
     skippedEntries:Number(state?.skippedEntries??0)
   };
   const bars=[...candles].sort((a,b)=>a.timestamp-b.timestamp);
-  if(next.active){
-    for(const bar of bars.filter(x=>x.timestamp>=next.active!.entryCandleTimestamp)){
-      const stopHit=next.active.direction==="LONG"?bar.low<=next.active.stop:bar.high>=next.active.stop;
-      const targetHit=next.active.direction==="LONG"?bar.high>=next.active.target:bar.low<=next.active.target;
+  const active=next.active;
+  if(active){
+    for(const bar of bars.filter(x=>x.timestamp>=active.entryCandleTimestamp)){
+      const stopHit=active.direction==="LONG"?bar.low<=active.stop:bar.high>=active.stop;
+      const targetHit=active.direction==="LONG"?bar.high>=active.target:bar.low<=active.target;
       if(!stopHit&&!targetHit)continue;
-      const stopFirst=stopHit;
-      const exit=stopFirst?next.active.stop:next.active.target;
-      const netReturnPct=((exit-next.active.entry)/next.active.entry*100)*(next.active.direction==="LONG"?1:-1)-0.20;
-      const closed:V28ReversalShadowTrade={...next.active,status:stopFirst?"SL_HIT":"TP_HIT",exit,exitTimestamp:bar.timestamp+4*60*60*1000,exitReason:stopFirst?"stop_first":"target",netReturnPct};
+      const exit=stopHit?active.stop:active.target;
+      const netReturnPct=((exit-active.entry)/active.entry*100)*(active.direction==="LONG"?1:-1)-0.20;
+      const closed:V28ReversalShadowTrade={...active,status:stopHit?"SL_HIT":"TP_HIT",exit,exitTimestamp:bar.timestamp+4*60*60*1000,exitReason:stopHit?"stop_first":"target",netReturnPct};
       next.closedTrades=[...next.closedTrades,closed].slice(-50);
       next.active=null;
       return{state:next,event:`closed ${closed.status} ${closed.pair} ${closed.direction} netPct=${netReturnPct.toFixed(3)}`};
