@@ -84,7 +84,39 @@ function run(pair,bars,mode,targetATR,holdBars,costBps){
  return trades;
 }
 function metrics(t){const r=t.map(x=>x.netPct),w=r.filter(x=>x>0),l=r.filter(x=>x<0),gw=w.reduce((a,b)=>a+b,0),gl=-l.reduce((a,b)=>a+b,0);return{trades:r.length,wins:w.length,losses:l.length,winRatePct:r.length?+(w.length/r.length*100).toFixed(2):null,expectancyPct:r.length?+mean(r).toFixed(4):null,profitFactor:gl?+(gw/gl).toFixed(3):gw?"Infinity":null,netSumPct:+r.reduce((a,b)=>a+b,0).toFixed(2),avgEntryDelayMin:+mean(t.map(x=>x.entryDelayMinutes)).toFixed(1),avgHoldMin:+mean(t.map(x=>x.holdMinutes)).toFixed(1),avgMFE:+mean(t.map(x=>x.mfePct??0)).toFixed(3),avgMAE:+mean(t.map(x=>x.maePct??0)).toFixed(3),targets:t.filter(x=>x.reason==="TARGET").length,stops:t.filter(x=>x.reason==="STOP").length,timeExits:t.filter(x=>x.reason==="TIME").length};}
-async function load(symbol){const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"cx15-")),rows=[];for(const month of MONTHS){const f=symbol+"-15m-"+month+".zip",url="https://data.binance.vision/data/spot/monthly/klines/"+symbol+"/15m/"+f;try{const r=await fetch(url);if(!r.ok)throw Error("HTTP "+r.status);const z=path.join(tmp,f);fs.writeFileSync(z,Buffer.from(await r.arrayBuffer()));const csv=execFileSync("unzip",["-p",z],{encoding:"utf8",maxBuffer:100e6});for(const line of csv.trim().split(/\r?\n/)){const v=line.split(",");if(v.length>=6)rows.push({timestamp:+v[0],open:+v[1],high:+v[2],low:+v[3],close:+v[4],volume:+v[5]});}}catch(e){console.log("MISSING "+symbol+" "+month+" "+e.message);}}fs.rmSync(tmp,{recursive:true,force:true});rows.sort((a,b)=>a.timestamp-b.timestamp);const dedup=rows.filter((x,i)=>i===0||x.timestamp!==rows[i-1].timestamp);return dedup.filter(x=>x.timestamp+I15<=Date.now()-2*I15);}
+async function appendArchive(url,file,tmp,rows){
+ const zip=path.join(tmp,file),res=await fetch(url,{signal:AbortSignal.timeout(30000)});
+ if(!res.ok)throw new Error("HTTP "+res.status);
+ fs.writeFileSync(zip,Buffer.from(await res.arrayBuffer()));
+ const csv=execFileSync("unzip",["-p",zip],{encoding:"utf8",maxBuffer:100*1024*1024});
+ for(const line of csv.trim().split(/\r?\n/)){const v=line.split(",");if(v.length<6)continue;const t=Number(v[0]);if(Number.isFinite(t))rows.push({timestamp:t,open:+v[1],high:+v[2],low:+v[3],close:+v[4],volume:+v[5]});}
+}
+async function load(symbol){
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"cx15-")),rows=[];
+ for(const month of MONTHS){
+  const file=symbol+"-15m-"+month+".zip",url="https://data.binance.vision/data/spot/monthly/klines/"+symbol+"/15m/"+file;
+  try{await appendArchive(url,file,tmp,rows);}
+  catch(e){
+   console.log("MONTHLY_MISSING "+symbol+" "+month+" "+e.message);
+   if(month==="2026-11"){
+    for(let startDay=1;startDay<=30;startDay+=5){
+     const days=Array.from({length:Math.min(5,31-startDay)},(_,j)=>startDay+j);
+     await Promise.all(days.map(async day=>{
+      const date="2026-11-"+String(day).padStart(2,"0"),dailyFile=symbol+"-15m-"+date+".zip";
+      const dailyUrl="https://data.binance.vision/data/spot/daily/klines/"+symbol+"/15m/"+dailyFile;
+      try{await appendArchive(dailyUrl,dailyFile,tmp,rows);}catch(err){console.log("DAILY_MISSING "+symbol+" "+date+" "+err.message);}
+     }));
+    }
+   }
+  }
+ }
+ fs.rmSync(tmp,{recursive:true,force:true});
+ rows.sort((a,b)=>a.timestamp-b.timestamp);
+ const dedup=rows.filter((x,i)=>i===0||x.timestamp!==rows[i-1].timestamp);
+ const cutoff=Date.now()-2*I15,filtered=dedup.filter(x=>x.timestamp+I15<=cutoff);
+ console.log("DATA "+symbol+" raw="+rows.length+" dedup="+dedup.length+" usable="+filtered.length+" first="+(dedup[0]?.timestamp??"—")+" last="+(dedup.at(-1)?.timestamp??"—")+" now="+Date.now());
+ return filtered;
+}
 async function main(){
  const configs=[];for(const mode of ["IMMEDIATE","STOCH_15M","EMA_CROSS_15M","BREAK_PREV_15M"])for(const targetATR of [1.5,2.25])for(const holdBars of [4,8,16])for(const costBps of [20,40])configs.push({mode,targetATR,holdBars,costBps});
  const all=[],coverage=[];
