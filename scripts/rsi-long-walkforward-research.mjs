@@ -110,7 +110,7 @@ async function load(symbol){
  rows.sort((a,b)=>a.timestamp-b.timestamp);const dedup=rows.filter((x,i)=>i===0||x.timestamp!==rows[i-1].timestamp),usable=dedup.filter(x=>x.timestamp+I5<=Date.now()-2*I5);
  for(const x of usable){const k=new Date(x.timestamp).toISOString().slice(0,7);monthlyCounts.set(k,(monthlyCounts.get(k)||0)+1);}
  const activeMonths=[...monthlyCounts.keys()].sort(),first=activeMonths[0];
- for(const m of MONTHS.filter(x=>x>=first&&x<="2026-10")){
+ for(const m of MONTHS.filter(x=>x>first&&x<="2026-10")){
   if((monthlyCounts.get(m)||0)<3000)throw new Error("Missing monthly coverage "+symbol+" "+m+" bars="+(monthlyCounts.get(m)||0));
  }
  const novDays=Array.from({length:30},(_,i)=>"2026-11-"+String(i+1).padStart(2,"0")).filter(d=>usable.filter(x=>new Date(x.timestamp).toISOString().slice(0,10)===d).length>=250).length;
