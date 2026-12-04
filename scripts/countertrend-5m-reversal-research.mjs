@@ -84,7 +84,9 @@ function setupDirection(c4,i,daily){
 function pct(dir,e,x){return(dir==="LONG"?x-e:e-x)/e*100;}
 function metrics(t){
  const r=t.map(x=>x.netPct),wins=r.filter(x=>x>0),losses=r.filter(x=>x<0),gw=wins.reduce((a,b)=>a+b,0),gl=-losses.reduce((a,b)=>a+b,0);
- return{trades:r.length,wins:wins.length,losses:losses.length,winRatePct:r.length?+(wins.length/r.length*100).toFixed(2):null,expectancyPct:r.length?+mean(r).toFixed(4):null,profitFactor:gl?+(gw/gl).toFixed(3):gw?"Infinity":null,netSumPct:+r.reduce((a,b)=>a+b,0).toFixed(3),targets:t.filter(x=>x.reason==="TARGET").length,stops:t.filter(x=>x.reason==="STOP").length,timeExits:t.filter(x=>x.reason==="TIME").length,avgEntryDelayMin:+mean(t.map(x=>x.entryDelayMinutes)).toFixed(1),avgHoldMin:+mean(t.map(x=>x.holdMinutes)).toFixed(1)};
+ const riskPct=t.map(x=>Math.abs(x.entry-x.stop)/x.entry*100),rMultiples=t.map((x,i)=>riskPct[i]>0?x.netPct/riskPct[i]:0);
+ const rw=rMultiples.filter(x=>x>0),rl=rMultiples.filter(x=>x<0),grw=rw.reduce((a,b)=>a+b,0),grl=-rl.reduce((a,b)=>a+b,0);
+ return{trades:r.length,wins:wins.length,losses:losses.length,winRatePct:r.length?+(wins.length/r.length*100).toFixed(2):null,expectancyPct:r.length?+mean(r).toFixed(4):null,profitFactor:gl?+(gw/gl).toFixed(3):gw?"Infinity":null,netSumPct:+r.reduce((a,b)=>a+b,0).toFixed(3),avgRiskPct:+mean(riskPct).toFixed(3),expectancyR:r.length?+mean(rMultiples).toFixed(4):null,profitFactorR:grl?+(grw/grl).toFixed(3):grw?"Infinity":null,netSumR:+rMultiples.reduce((a,b)=>a+b,0).toFixed(3),targets:t.filter(x=>x.reason==="TARGET").length,stops:t.filter(x=>x.reason==="STOP").length,timeExits:t.filter(x=>x.reason==="TIME").length,avgEntryDelayMin:+mean(t.map(x=>x.entryDelayMinutes)).toFixed(1),avgHoldMin:+mean(t.map(x=>x.holdMinutes)).toFixed(1)};
 }
 function periodMetrics(t){
  const periods={AUG:t.filter(x=>new Date(x.entryTime).getUTCMonth()===7),SEP:t.filter(x=>new Date(x.entryTime).getUTCMonth()===8),OCT:t.filter(x=>new Date(x.entryTime).getUTCMonth()===9),NOV:t.filter(x=>new Date(x.entryTime).getUTCMonth()===10)};
