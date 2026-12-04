@@ -386,21 +386,6 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.filter(x=>x.startsWith("[SWINGS]")||x.startsWith("[TL]")||x.startsWith("[TL POINTS]")).forEach(x=>console.log(x));
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
-  // Independent V28-era paper observer. It writes only its own namespaced state;
-  // it never creates a V29 Signal, touches active_signals, reviews Jarvis, or alerts.
-  if(REVERSAL_WATCH_SHADOW_ENABLED){
-    try{
-      const shadowState=await getV28ReversalShadowState(pair);
-      const evaluatedCandidate=shadowState.active?null:evaluateV28ReversalWatch(pair,c4);const shadowCandidate=evaluatedCandidate&&evaluatedCandidate.closed4hTimestamp>Number(shadowState.lastSignalCandleTimestamp||0)?evaluatedCandidate:null;
-      const nextCandle=shadowCandidate?await getLive4HCandle(pair):undefined;
-      const advanced=advanceV28ReversalShadow(shadowState,c4,shadowCandidate,nextCandle?{timestamp:nextCandle.timestamp,open:nextCandle.open,high:nextCandle.high,low:nextCandle.low}:undefined);
-      await setV28ReversalShadowState(pair,advanced.state);
-      if(advanced.event)console.log(`[REVERSAL WATCH SHADOW] ${advanced.event}`);
-      else if(advanced.state.active)console.log(`[REVERSAL WATCH SHADOW] active pair=${pair} direction=${advanced.state.active.direction} entry=${advanced.state.active.entry} SL=${advanced.state.active.stop} TP=${advanced.state.active.target} closedTrades=${advanced.state.closedTrades.length}`);
-    }catch(shadowError){
-      console.error(`[REVERSAL WATCH SHADOW] ${pair} paper evaluation failed; V29 unaffected: ${String(shadowError)}`);
-    }
-  }
   let signal=result.signal;
   let fillSuppressionStatus:string|null=null;
   // The research replay enters at the next 4H candle open. Reprice the alert
@@ -431,6 +416,21 @@ export async function GET(request:Request){
   dispatchPairSignal=signal;
   if(signal){snapshot.strategyStatus=`FIRED — ${signal.type} ${signal.direction}`;console.log(`[SIGNAL DECISION] ${pair} status=fired type=${signal.type} direction=${signal.direction} id=${signal.id}`);}
   else {const blocked=dbg.find((x:string)=>x.startsWith("[SIGNAL BLOCKED]"))||dbg.find((x:string)=>x.startsWith("[WAIT]"))||gateDebug;snapshot.strategyStatus=fillSuppressionStatus?`WAIT — ${fillSuppressionStatus}`:blocked?`WAIT — ${blocked.replace(/^\[[^\]]+\]\s*/, "")}`:"WAIT — no Signal object returned";console.log(`[SIGNAL DECISION] ${pair} status=not_fired reason=${snapshot.strategyStatus}`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${snapshot.alignedDirection||"NONE"} status=suppressed reason=no_signal_object detail=${snapshot.strategyStatus}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=no_signal_object detail=${snapshot.strategyStatus}`);}
+  // Independent V28-era paper observer. It writes only its own namespaced state;
+  // it never creates a V29 Signal, touches active_signals, reviews Jarvis, or alerts.
+  if(REVERSAL_WATCH_SHADOW_ENABLED){
+    try{
+      const shadowState=await getV28ReversalShadowState(pair);
+      const evaluatedCandidate=shadowState.active?null:evaluateV28ReversalWatch(pair,c4);const shadowCandidate=evaluatedCandidate&&evaluatedCandidate.closed4hTimestamp>Number(shadowState.lastSignalCandleTimestamp||0)?evaluatedCandidate:null;
+      const nextCandle=shadowCandidate?await getLive4HCandle(pair):undefined;
+      const advanced=advanceV28ReversalShadow(shadowState,c4,shadowCandidate,nextCandle?{timestamp:nextCandle.timestamp,open:nextCandle.open,high:nextCandle.high,low:nextCandle.low}:undefined);
+      await setV28ReversalShadowState(pair,advanced.state);
+      if(advanced.event)console.log(`[REVERSAL WATCH SHADOW] ${advanced.event}`);
+      else if(advanced.state.active)console.log(`[REVERSAL WATCH SHADOW] active pair=${pair} direction=${advanced.state.active.direction} entry=${advanced.state.active.entry} SL=${advanced.state.active.stop} TP=${advanced.state.active.target} closedTrades=${advanced.state.closedTrades.length}`);
+    }catch(shadowError){
+      console.error(`[REVERSAL WATCH SHADOW] ${pair} paper evaluation failed; V29 unaffected: ${String(shadowError)}`);
+    }
+  }
   if(!signal){
     if(!existing){
       const normalizeSide=(value:any):"LONG"|"SHORT"|null=>{const side=String(value??"").toUpperCase();return side==="BULL"||side==="BULLISH"||side==="LONG"?"LONG":side==="BEAR"||side==="BEARISH"||side==="SHORT"?"SHORT":null;};
