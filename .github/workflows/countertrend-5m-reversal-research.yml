@@ -1,8 +1,6 @@
 name: Countertrend 5m reversal research
 
 on:
-  push:
-    branches: [research/intraday-sweep-reversal-20261204]
   pull_request:
     branches: [main]
   workflow_dispatch:
