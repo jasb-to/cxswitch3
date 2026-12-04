@@ -3,8 +3,9 @@ import { NextResponse } from "next/server";
 import { getCandles, getCurrentPrice, krakenPairFormat, markKrakenOhlcPairSuccess } from "@/lib/kraken";
 import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, getStochHistoryPointCount } from "@/lib/strategy";
 import type { Signal } from "@/lib/strategy";
+import { evaluateV28ReversalWatch, advanceV28ReversalShadow } from "@/lib/reversal-watch";
 import { CXSWITCH_VERSION } from "@/lib/version";
-import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
+import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout, getV28ReversalShadowState, setV28ReversalShadowState } from "@/lib/state";
 import { sendAlert, sendManagementAlert } from "@/lib/telegram";
 import { narratePairState, runJarvis, reviewFiredSignal } from "@/lib/jarvis";
 
@@ -21,6 +22,8 @@ const MIN_CRON_INTERVAL_MS=2*60*1000;
 const SIGNAL_DEDUP_MS=45*60*1000;
 const SIGNAL_DEDUP_ENTRY_PCT=0.004;
 const VERBOSE_CRON_LOGS=process.env.CRON_VERBOSE_LOGS==="true";
+// Opt-in observer only: never creates a Signal, writes active state, or sends alerts.
+const REVERSAL_WATCH_SHADOW_ENABLED=process.env.REVERSAL_WATCH_SHADOW==="true";
 const round=(n:number)=>n>=10000?Math.round(n):n>=1000?Math.round(n*10)/10:n>=100?Math.round(n*100)/100:Math.round(n*1000)/1000;
 
 // Compact 4H market-structure context for every asset in each cron run.
@@ -383,6 +386,21 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.filter(x=>x.startsWith("[SWINGS]")||x.startsWith("[TL]")||x.startsWith("[TL POINTS]")).forEach(x=>console.log(x));
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
+  // Independent V28-era paper observer. It writes only its own namespaced state;
+  // it never creates a V29 Signal, touches active_signals, reviews Jarvis, or alerts.
+  if(REVERSAL_WATCH_SHADOW_ENABLED){
+    try{
+      const shadowState=await getV28ReversalShadowState(pair);
+      const evaluatedCandidate=shadowState.active?null:evaluateV28ReversalWatch(pair,c4);const shadowCandidate=evaluatedCandidate&&evaluatedCandidate.closed4hTimestamp>Number(shadowState.lastSignalCandleTimestamp||0)?evaluatedCandidate:null;
+      const nextCandle=shadowCandidate?await getLive4HCandle(pair):undefined;
+      const advanced=advanceV28ReversalShadow(shadowState,c4,shadowCandidate,nextCandle?{timestamp:nextCandle.timestamp,open:nextCandle.open,high:nextCandle.high,low:nextCandle.low}:undefined);
+      await setV28ReversalShadowState(pair,advanced.state);
+      if(advanced.event)console.log(`[REVERSAL WATCH SHADOW] ${advanced.event}`);
+      else if(advanced.state.active)console.log(`[REVERSAL WATCH SHADOW] active pair=${pair} direction=${advanced.state.active.direction} entry=${advanced.state.active.entry} SL=${advanced.state.active.stop} TP=${advanced.state.active.target} closedTrades=${advanced.state.closedTrades.length}`);
+    }catch(shadowError){
+      console.error(`[REVERSAL WATCH SHADOW] ${pair} paper evaluation failed; V29 unaffected: ${String(shadowError)}`);
+    }
+  }
   let signal=result.signal;
   let fillSuppressionStatus:string|null=null;
   // The research replay enters at the next 4H candle open. Reprice the alert
