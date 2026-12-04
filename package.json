@@ -9,7 +9,8 @@
     "test": "node --test tests/*.test.cjs",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "prebuild": "pnpm test"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
