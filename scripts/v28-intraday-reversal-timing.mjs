@@ -68,8 +68,7 @@ function run(pair,bars,mode,targetATR,holdBars,costBps){
      continue;
    }
    // Arm only when a fully closed 4H candle confirms the exact historical setup.
-   const closed4h=c4.filter(x=>x.timestamp+I4<=bar.timestamp);
-   if(closed4h.length>=80){const id=closed4h.length-1;if(id!==lastSetup){const dir=reversalSetup(closed4h);if(dir){armed={dir,setupTime:closed4h[id].timestamp+I4,expires:closed4h[id].timestamp+I4+I4};lastSetup=id;}else lastSetup=id;}}
+   if(c4idx>=80&&c4idx-1!==lastSetup){const closed4h=c4.slice(0,c4idx),id=c4idx-1;const dir=reversalSetup(closed4h);if(dir){armed={dir,setupTime:closed4h[id].timestamp+I4,expires:closed4h[id].timestamp+I4+I4};lastSetup=id;}else lastSetup=id;}
    if(!armed)continue;
    if(bar.timestamp>=armed.expires){armed=null;continue;}
    if(bar.timestamp<armed.setupTime)continue;
