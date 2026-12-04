@@ -51,26 +51,31 @@ function bollinger(closes,n=20){
  if(closes.length<n)return null;const w=closes.slice(-n),m=mean(w),sd=Math.sqrt(mean(w.map(x=>(x-m)**2)));
  return{mid:m,upper:m+2*sd,lower:m-2*sd};
 }
-function setupFor(c4,i,daily){
+function setupsFor(c4,i,daily){
  const b=c4[i],closeTime=b.timestamp+I4,macro=macroAt(daily,closeTime);
- if(!macro||i<25)return null;
+ if(!macro||i<25)return [];
  const prior=c4.slice(i-8,i),closes=c4.slice(0,i+1).map(x=>x.close),ks=stochKSeries(closes);
- const k=ks.at(-1),prevK=ks.at(-2),reversal=macro==="SHORT"?"LONG":"SHORT";
+ const k=ks.at(-1),prevK=ks.at(-2),reversal=macro==="SHORT"?"LONG":"SHORT",hits=[];
  if(reversal==="LONG"){
    const lo=Math.min(...prior.map(x=>x.low)),range=Math.max(1e-12,b.high-b.low);
    const sweep=b.low<lo&&b.close>lo&&b.close>=b.low+range*0.55;
    const stoch=Number.isFinite(k)&&Number.isFinite(prevK)&&k<20&&k>prevK;
    const bb=bollinger(closes.slice(0,-1));
    const band=!!bb&&b.low<bb.lower&&b.close>bb.lower;
-   return sweep?"SWEEP":stoch?"STOCH_TURN":band?"BB_RECLAIM":null;
+   if(sweep)hits.push("SWEEP");
+   if(stoch)hits.push("STOCH_TURN");
+   if(band)hits.push("BB_RECLAIM");
  } else {
    const hi=Math.max(...prior.map(x=>x.high)),range=Math.max(1e-12,b.high-b.low);
    const sweep=b.high>hi&&b.close<hi&&b.close<=b.high-range*0.55;
    const stoch=Number.isFinite(k)&&Number.isFinite(prevK)&&k>80&&k<prevK;
    const bb=bollinger(closes.slice(0,-1));
    const band=!!bb&&b.high>bb.upper&&b.close<bb.upper;
-   return sweep?"SWEEP":stoch?"STOCH_TURN":band?"BB_RECLAIM":null;
+   if(sweep)hits.push("SWEEP");
+   if(stoch)hits.push("STOCH_TURN");
+   if(band)hits.push("BB_RECLAIM");
  }
+ return hits;
 }
 function setupDirection(c4,i,daily){
  const macro=macroAt(daily,c4[i].timestamp+I4);
@@ -108,8 +113,8 @@ function runCounter(pair,bars,c4,daily,setup,mode,targetR,holdBars){
    const closedIndex=c4idx-1;
    if(closedIndex>=25&&closedIndex!==lastSetup){
      lastSetup=closedIndex;
-     const candidate=setupFor(c4,closedIndex,daily);
-     if(candidate===setup){
+     const candidates=setupsFor(c4,closedIndex,daily);
+     if(candidates.includes(setup)){
        const dir=setupDirection(c4,closedIndex,daily);
        const closeTime=c4[closedIndex].timestamp+I4;
        armed={dir,setupTime:closeTime,expires:closeTime+60*60000,setupBar:closedIndex};
@@ -121,7 +126,7 @@ function runCounter(pair,bars,c4,daily,setup,mode,targetR,holdBars){
    const vol=atr(bars.slice(0,i+1),14);if(!(vol>0)){armed=null;continue;}
    const recent=bars.slice(Math.max(0,i-11),i+1),swing=armed.dir==="LONG"?Math.min(...recent.map(x=>x.low)):Math.max(...recent.map(x=>x.high));
    const buffer=0.15*vol,entry=bars[i+1].open,stop=armed.dir==="LONG"?swing-buffer:swing+buffer,risk=Math.abs(entry-stop);
-   if(risk<0.5*vol||risk>3*vol){armed=null;continue;}
+   if((armed.dir==="LONG"&&stop>=entry)||(armed.dir==="SHORT"&&stop<=entry)||risk<0.5*vol||risk>3*vol){armed=null;continue;}
    const target=armed.dir==="LONG"?entry+targetR*risk:entry-targetR*risk;
    active={pair,setup,mode,targetR,holdBars,dir:armed.dir,setupTime:armed.setupTime,entryTime:bars[i+1].timestamp,entryIndex:i+1,entry,stop,target,riskATR:risk/vol,entryDelayMinutes:(bars[i+1].timestamp-armed.setupTime)/60000};
    armed=null;
