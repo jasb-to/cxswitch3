@@ -31,6 +31,7 @@ const ONE_TIME_BTC_SHORT_CLEANUP_KEY = "cxswitch:cleanup:btc_short_20260923";
 const TELEGRAM_ALERT_TTL_SECONDS = 60*60*6;
 const CLEANUP_KEY = "cxswitch:cleanup:bandwidth_20261002_v1";
 const LEGACY_1D_LOG_KEY = "cxswitch:1d_trend_log_v2";
+const V28_REVERSAL_SHADOW_PREFIX = "cxswitch:shadow:v28_reversal:";
 
 // Legacy V28 caches retained for compatibility/reset cleanup only; V29 does not read or write them.
 const STRATEGY_TRENDLINE_KEY="cxswitch:v28_trendline_state";
@@ -574,4 +575,12 @@ export async function clearLastBreakout(pair:string):Promise<void>{
   const state=(await redis.get<Record<string,import("./strategy").BreakoutRecord>>("cxswitch:v28_breakout_state"))||{};
   delete state[pair];
   await redis.set("cxswitch:v28_breakout_state",state);
+}
+
+/** Separate paper-only V28 reversal state. Never shared with V29 active signals/history. */
+export async function getV28ReversalShadowState(pair:string):Promise<any>{
+  return (await redis.get<any>(V28_REVERSAL_SHADOW_PREFIX+pair))??{lastSignalCandleTimestamp:0,active:null,closedTrades:[],skippedEntries:0};
+}
+export async function setV28ReversalShadowState(pair:string,state:any):Promise<void>{
+  if(await redis.set(V28_REVERSAL_SHADOW_PREFIX+pair,state)!=="OK")throw new Error(`V28 reversal shadow state write failed for ${pair}`);
 }
