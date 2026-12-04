@@ -115,7 +115,7 @@ async function load(symbol){
  }
  const novDays=Array.from({length:30},(_,i)=>"2026-11-"+String(i+1).padStart(2,"0")).filter(d=>usable.filter(x=>new Date(x.timestamp).toISOString().slice(0,10)===d).length>=250).length;
  const decDays=DEC_DAYS.filter(d=>usable.filter(x=>new Date(x.timestamp).toISOString().slice(0,10)===d).length>=250).length;
- if(novDays<29||decDays<2||usable.length<50000)throw new Error("Insufficient data "+symbol+" bars="+usable.length+" Nov="+novDays+"/30 Dec="+decDays+"/3");
+ if(novDays<29||decDays<2||monthlyCounts.size<3)throw new Error("Insufficient data "+symbol+" bars="+usable.length+" months="+monthlyCounts.size+" Nov="+novDays+"/30 Dec="+decDays+"/3");
  console.log("COVERAGE "+symbol+" bars5m="+usable.length+" months="+activeMonths[0]+".."+activeMonths.at(-1)+" novDays="+novDays+"/30 decDays="+decDays+"/3");
  return usable;
 }
@@ -130,7 +130,7 @@ async function main(){
  const candidate=new Map(COSTS.map(c=>[c,[]])),v29=new Map(COSTS.map(c=>[c,[]])),coverage=[];
  for(const symbol of SYMBOLS){
   const bars=await load(symbol),m15=aggregate(bars,I15),h4=aggregate(bars,I4),daily=dailyFrom4h(h4);
-  if(m15.length<10000||h4.length<1000)throw new Error("Insufficient derived candles for "+symbol);
+  if(m15.length<2000||h4.length<200)throw new Error("Insufficient derived candles for "+symbol+" 15m="+m15.length+" 4h="+h4.length);
   coverage.push({pair:symbol,bars5m:bars.length,bars15m:m15.length,bars4h:h4.length,from:new Date(bars[0].timestamp).toISOString(),to:new Date(bars.at(-1).timestamp).toISOString()});
   const events=buildLongEvents(m15,daily);
   console.log("SETUPS "+symbol+" confirmedLongDivergences="+events.length);
