@@ -391,7 +391,7 @@ export async function GET(request:Request){
   if(REVERSAL_WATCH_SHADOW_ENABLED){
     try{
       const shadowState=await getV28ReversalShadowState(pair);
-      const shadowCandidate=shadowState.active?null:evaluateV28ReversalWatch(pair,c4);
+      const evaluatedCandidate=shadowState.active?null:evaluateV28ReversalWatch(pair,c4);const shadowCandidate=evaluatedCandidate&&evaluatedCandidate.closed4hTimestamp>Number(shadowState.lastSignalCandleTimestamp||0)?evaluatedCandidate:null;
       const nextCandle=shadowCandidate?await getLive4HCandle(pair):undefined;
       const advanced=advanceV28ReversalShadow(shadowState,c4,shadowCandidate,nextCandle?{timestamp:nextCandle.timestamp,open:nextCandle.open,high:nextCandle.high,low:nextCandle.low}:undefined);
       await setV28ReversalShadowState(pair,advanced.state);
