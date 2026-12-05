@@ -86,7 +86,7 @@ async function loadSymbol(symbol) {
   for(const c of sorted)if(!unique.length||c.timestamp!==unique.at(-1).timestamp)unique.push(c);
   const now=Date.now(),closed=unique.filter(c=>c.timestamp+I4<=now);
   const first=closed[0]?.timestamp,last=closed.at(-1)?.timestamp;
-  if(closed.length<1500)throw new Error(`Only ${closed.length} closed 4H bars for ${symbol}`);
+  if(closed.length<150)throw new Error(`Only ${closed.length} closed 4H bars for ${symbol}; need at least 25 days of history`);
   const result={symbol,bars4h:closed.length,from:iso(first),to:iso(last),monthsAvailable:monthStats.filter(x=>!x.missing&&!x.error).length,monthsMissing:monthStats.filter(x=>x.missing).length,archiveErrors:monthStats.filter(x=>x.error).slice(0,5)};
   dataRows=[];
   return {candles:closed,coverage:result};
