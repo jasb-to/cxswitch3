@@ -34,25 +34,17 @@ function dailySeries(closes) {
   return candles;
 }
 function sampleChochBars() {
-  const out = [];
-  let price = 100;
-  for (let i = 0; i < 70; i++) {
-    price += i < 28 ? 0 : i < 48 ? 0.2 : i < 60 ? -0.05 : 0.08;
-    out.push(bar(i * I4, price, price + 0.3, price - 0.3, price));
-  }
-  const pivots = [
-    [101.2,100.5,101.0],[102.0,100.8,101.7],[104.0,101.4,103.5],
-    [103.0,101.8,102.2],[102.4,101.1,101.8],[103.4,102.0,103.0],
-    [106.0,102.8,105.5],[104.0,103.0,103.5],[103.5,102.7,103.0],[102.9,102.3,102.5],
-  ];
-  for (const [high, low, close] of pivots) out.push(bar(out.length * I4, close, high, low, close));
-  for (let i = 0; i < 8; i++) {
-    const close = 102 - i * 0.05;
-    out.push(bar(out.length * I4, close, close + 0.2, close - 0.2, close));
-  }
-  const last = out.at(-1);
-  out[out.length - 1] = bar(last.timestamp, 101.5, 101.7, 98.5, 99);
-  return out;
+  const closes = Array(48).fill(100);
+  closes.push(
+    99, 96, 94, 96, 98,       // confirmed L1 at index 50
+    103, 106, 110, 107, 105,  // confirmed H1 at index 55
+    108, 111, 105, 112, 115,  // confirmed L2 at index 60
+    117, 119, 120, 118, 117,  // confirmed H2 at index 65
+    98                         // closed candle breaks below L2 at index 68
+  );
+  return closes.map((close, index) =>
+    bar(index * I4, close, close + 1, close - 1, close)
+  );
 }
 
 test("EMA series uses V29's first-close seed", () => {
