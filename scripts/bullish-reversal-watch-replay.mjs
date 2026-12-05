@@ -227,10 +227,28 @@ function evaluatePair(symbol,bars) {
     }
     const outcomesByStage=summarizeEvents(events,bars);
     const successCount=actionable.length;
+    // Strict one-to-one interval matching: every warning can receive credit
+    // for at most one labelled turnaround, and each turnaround can receive
+    // at most one warning for this stage. Greedy earliest-expiry matching.
+    const oneToOneByStage=Object.fromEntries(STAGES.map(stage=>{
+      const stageEvents=events.filter(e=>e.stage===stage).sort((a,b)=>a.index-b.index);
+      const pivots=actionable.map(p=>({...p,used:false,match:null})).sort((a,b)=>(a.confirmedIndex+HORIZON)-(b.confirmedIndex+HORIZON));
+      const delays=[];
+      for(const e of stageEvents){
+        const candidate=pivots.find(p=>!p.used&&e.index>=p.confirmedIndex&&e.index<=p.confirmedIndex+HORIZON);
+        if(candidate){candidate.used=true;candidate.match=e;delays.push((e.index-candidate.pivotIndex)*4);}
+      }
+      const matched=delays.length;
+      return [stage,{alerts:stageEvents.length,matchedTurnarounds:matched,
+        recallPct:successCount?+(matched/successCount*100).toFixed(1):null,
+        alertPrecisionPct:stageEvents.length?+(matched/stageEvents.length*100).toFixed(1):null,
+        medianDelayHours:median(delays)}];
+    }));
     perDirection[direction]={
       actionableTurnarounds:successCount,
       confirmedSwingPivots:findActionablePivots(bars,direction).length,
       eventsByStage:outcomesByStage,
+      oneToOneByStage,
       turnaroundRecallWithin7d:Object.fromEntries(STAGES.map(s=>[s,{caught:caughtByStage[s],ratePct:successCount?+(caughtByStage[s]/successCount*100).toFixed(1):null,medianDelayHours:median(delaysByStage[s])}])),
       dailyEma8x21Baseline:{caught:baselineDelays.length,ratePct:successCount?+(baselineDelays.length/successCount*100).toFixed(1):null,medianDelayHours:median(baselineDelays)},
       eventSamples:firstWatchEvents.slice(0,3).map(e=>({time:iso(e.timestamp),close:e.close,stochK:e.stochK,outcome:e.outcome}))
