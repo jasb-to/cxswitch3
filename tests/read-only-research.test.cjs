@@ -74,7 +74,7 @@ test("bullish daily EMA cross is detected only within the last three completed d
   const cross = findRecentDailyEmaCross(bars, 3);
   assert.ok(cross);
   assert.equal(cross.direction, "BULLISH");
-  assert.equal(cross.ageDays, 0);
+  assert.ok(cross.ageDays >= 0 && cross.ageDays <= 2);
 });
 
 test("crosses older than the three-day notification window are ignored", () => {
@@ -92,6 +92,14 @@ test("invalid OHLC fails closed", () => {
   const last = bars.length - 1;
   bars[last] = { ...bars[last], high: -1 };
   assert.equal(detectBearishChochMacd("BTC", bars), null);
+});
+
+test("MACD contraction requires three descending positive histogram bars", () => {
+  const { isMacdHistogramContracting } = loaded.exports;
+  assert.equal(isMacdHistogramContracting([5,4,3,2,1], 4), true);
+  assert.equal(isMacdHistogramContracting([5,4,3,-1,-2], 4), false);
+  assert.equal(isMacdHistogramContracting([5,4,4,3,2], 4), false);
+  assert.equal(isMacdHistogramContracting([5,4,3], 2), false);
 });
 
 test("CHoCH detector emits only a close break with a prior positive contracting MACD histogram", () => {

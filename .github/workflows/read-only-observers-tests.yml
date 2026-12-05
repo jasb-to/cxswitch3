@@ -28,5 +28,7 @@ jobs:
           pnpm install --frozen-lockfile
       - name: Run research observer tests
         run: node --test tests/read-only-research.test.cjs
+      - name: TypeScript type-check
+        run: pnpm exec tsc --noEmit
       - name: Run full regression suite
         run: pnpm test

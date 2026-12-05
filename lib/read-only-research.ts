@@ -90,6 +90,12 @@ function macdHistogram(closes: number[]): number[] {
   const signal = emaSeries(macd, 9);
   return macd.map((v, i) => v - signal[i]);
 }
+
+export function isMacdHistogramContracting(histogram: number[], signalIndex: number): boolean {
+  if (!Number.isInteger(signalIndex) || signalIndex < 3 || signalIndex >= histogram.length) return false;
+  const a = histogram[signalIndex - 3], b = histogram[signalIndex - 2], c = histogram[signalIndex - 1];
+  return Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && a > b && b > c && c > 0;
+}
 function atr14(candles: Candle[]): number {
   if (candles.length < 15) return 0;
   const ranges: number[] = [];
@@ -149,8 +155,7 @@ export function detectBearishChochMacd(pair: string, input: Candle[]): BearishCh
 
   const histogram = macdHistogram(candles.map(c => c.close));
   const contraction: [number, number, number] = [histogram[index - 3], histogram[index - 2], histogram[index - 1]];
-  if (!contraction.every(Number.isFinite) ||
-      !(contraction[0] > contraction[1] && contraction[1] > contraction[2] && contraction[2] > 0)) return null;
+  if (!isMacdHistogramContracting(histogram, index)) return null;
 
   const volatility = atr14(candles);
   if (!(volatility > 0)) return null;
