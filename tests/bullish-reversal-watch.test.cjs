@@ -34,6 +34,25 @@ function baseInput() {
   };
 }
 
+function bounceInput({ structure = false, dailyBullish = false } = {}) {
+  const closes = Array.from({ length: 50 }, (_, i) => i < 40 ? 120 - i * 0.8 : 90 + (i - 40) * 1.7);
+  const fourHour = candles(closes);
+  if (structure) {
+    fourHour[30].low = 80;
+    fourHour[40].low = 85;
+    fourHour[35].high = 105;
+  }
+  const dailyCloses = Array.from({ length: 40 }, (_, i) =>
+    dailyBullish ? 100 + i * 1.5 : 150 - i * 1.5
+  );
+  return {
+    fourHour,
+    daily: candles(dailyCloses, 24 * 60 * 60 * 1000),
+    stochK: [8, 12, 18, 24],
+    stochD: [10, 11, 13, 20],
+  };
+}
+
 test("does not treat oversold alone as a reversal", () => {
   const input = baseInput();
   input.stochK = [5, 7, 6, 4];
@@ -78,4 +97,27 @@ test("bearish counterpart flags a downward Stoch RSI turn after an overbought re
   assert.equal(result.stage, "REVERSAL_WATCH");
   assert.equal(result.tradeEligible, false);
   assert.match(result.evidence[0], /turned downward/);
+});
+
+test("promotes a momentum turn to EARLY_BOUNCE only after a rising 4H EMA8 reclaim", () => {
+  const result = evaluateBullishReversalWatch(bounceInput());
+  assert.equal(result.stage, "EARLY_BOUNCE");
+  assert.equal(result.dailyBias, "BEARISH");
+  assert.equal(result.tradeEligible, false);
+  assert.ok(result.evidence.some(x => x.includes("reclaimed a rising EMA8")));
+});
+
+test("requires a confirmed higher low and swing-high break before structure confirmation", () => {
+  const result = evaluateBullishReversalWatch(bounceInput({ structure: true }));
+  assert.equal(result.stage, "STRUCTURE_CONFIRMATION");
+  assert.ok(result.evidence.some(x => x.includes("higher than the previous swing low")));
+  assert.ok(result.evidence.some(x => x.includes("broke above the latest confirmed swing high")));
+  assert.equal(result.tradeEligible, false);
+});
+
+test("does not call a structure reversal a daily trend confirmation until completed daily EMA8/21 agrees", () => {
+  const result = evaluateBullishReversalWatch(bounceInput({ structure: true, dailyBullish: true }));
+  assert.equal(result.stage, "DAILY_TREND_CONFIRMED");
+  assert.equal(result.dailyBias, "BULLISH");
+  assert.equal(result.tradeEligible, false);
 });
