@@ -25,7 +25,7 @@ require.extensions[".ts"] = (module, filename) => {
 const { evaluateDirectionalReversalWatch } = require("../lib/bullish-reversal-watch.ts");
 
 const SYMBOLS = ["BTCUSDT","ETHUSDT","SOLUSDT","HYPEUSDT","DOGEUSDT","LINKUSDT","ZECUSDT","VIRTUALUSDT","NEARUSDT","SUIUSDT"];
-const I4 = 4 * 60 * 60 * 1000, DAY = 24 * I4, HORIZON = 42;
+const I4 = 4 * 60 * 60 * 1000, DAY = 24 * 60 * 60 * 1000, HORIZON = 42;
 const FIRST_MONTH = "2025-01", LAST_MONTH = "2026-11";
 const STAGES = ["REVERSAL_WATCH","EARLY_BOUNCE","STRUCTURE_CONFIRMATION","DAILY_TREND_CONFIRMED"];
 const STAGE_RANK = Object.fromEntries(STAGES.map((s,i)=>[s,i+1]));
