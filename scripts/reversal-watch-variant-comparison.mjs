@@ -14,7 +14,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 
 const SYMBOLS=["BTCUSDT","ETHUSDT","SOLUSDT","HYPEUSDT","DOGEUSDT","LINKUSDT","ZECUSDT","VIRTUALUSDT","NEARUSDT","SUIUSDT"];
-const I4=4*60*60*1000,DAY=24*60*60*1000,HOLD=42;
+const I4=4*60*60*1000,DAY=24*60*60*1000,HOLD=42;\nconst TRAIN_END=Date.parse("2026-01-01T00:00:00Z"),RECENT=Date.parse("2026-11-01T00:00:00Z");
 const FIRST_MONTH="2025-01",LAST_MONTH="2026-11",OOS=Date.parse("2026-11-01T00:00:00Z");
 const COSTS=[20,40];
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
@@ -65,6 +65,12 @@ function featureArrays(bars){
  return{e5,e8,e13,k:st.k,d:st.d,dailyBias:daily.bias,dailyBars:daily.daily,breakUp,breakDown};
 }
 function signalAt(bars,f,i,direction,q,armed){
+ if(q.baseline){
+  if(q.entry==="DAILY_EMA_FLIP")return f.dailyBias[i]===direction&&f.dailyBias[i-1]!==direction;
+  if(q.entry==="EMA5_13_CROSS_ONLY")return direction==="LONG"?f.e5[i-1]<=f.e13[i-1]&&f.e5[i]>f.e13[i]:f.e5[i-1]>=f.e13[i-1]&&f.e5[i]<f.e13[i];
+  if(q.entry==="EMA8_CROSS_ONLY")return direction==="LONG"?bars[i-1].close<=f.e8[i-1]&&bars[i].close>f.e8[i]&&f.e8[i]>f.e8[i-1]:bars[i-1].close>=f.e8[i-1]&&bars[i].close<f.e8[i]&&f.e8[i]<f.e8[i-1];
+  return false;
+ }
  const k=f.k[i],pk=f.k[i-1],d=f.d[i],pd=f.d[i-1];
  if(!Number.isFinite(k)||!Number.isFinite(pk)||!Number.isFinite(d)||!Number.isFinite(pd))return false;
  // Reset must occur before the turn candle; do not count the current bar itself.
@@ -84,16 +90,17 @@ function signalAt(bars,f,i,direction,q,armed){
  return false;
 }
 function summarize(trades,costBps){
- const rs=trades.map(t=>t.netR-(costBps/100)/t.riskPct),wins=rs.filter(x=>x>0),losses=rs.filter(x=>x<0);
+ const ordered=[...trades].sort((a,b)=>a.entryTime-b.entryTime);
+ const rs=ordered.map(t=>t.netR-(costBps/100)/t.riskPct),wins=rs.filter(x=>x>0),losses=rs.filter(x=>x<0);
  const gw=wins.reduce((a,b)=>a+b,0),gl=-losses.reduce((a,b)=>a+b,0);let equity=0,peak=0,dd=0;
  for(const r of rs){equity+=r;peak=Math.max(peak,equity);dd=Math.max(dd,peak-equity);}
- return{trades:rs.length,winRatePct:rs.length?+(wins.length/rs.length*100).toFixed(1):null,expectancyR:rs.length?+mean(rs).toFixed(4):null,profitFactor:gl?+(gw/gl).toFixed(3):gw?"Infinity":null,netR:+rs.reduce((a,b)=>a+b,0).toFixed(2),maxDrawdownR:+dd.toFixed(2),avgHoldHours:trades.length?+mean(trades.map(t=>t.holdBars*4)).toFixed(1):null};
+ return{trades:rs.length,winRatePct:rs.length?+(wins.length/rs.length*100).toFixed(1):null,expectancyR:rs.length?+mean(rs).toFixed(4):null,profitFactor:gl?+(gw/gl).toFixed(3):gw?"Infinity":null,netR:+rs.reduce((a,b)=>a+b,0).toFixed(2),tradeSequenceDrawdownR:+dd.toFixed(2),avgHoldHours:ordered.length?+mean(ordered.map(t=>t.holdBars*4)).toFixed(1):null};
 }
 function replayVariant(pair,bars,f,direction,q){
  const trades=[];let armed=true,position=null;
  for(let i=40;i<bars.length-1;i++){
-  if(direction==="LONG"&&f.k[i]>=50)armed=true;
-  if(direction==="SHORT"&&f.k[i]<=50)armed=true;
+  if(!q.baseline&&direction==="LONG"&&f.k[i]>=50)armed=true;
+  if(!q.baseline&&direction==="SHORT"&&f.k[i]<=50)armed=true;
   let closedNow=false;
   if(position&&i>=position.entryIndex){
     const b=bars[i],sl=direction==="LONG"?b.low<=position.stop:b.high>=position.stop,tp=direction==="LONG"?b.high>=position.target:b.low<=position.target;
@@ -102,7 +109,7 @@ function replayVariant(pair,bars,f,direction,q){
     else if(i-position.entryIndex+1>=HOLD){reason="TIME";exit=b.close;}
     if(reason){const grossPct=(direction==="LONG"?exit-position.entry:position.entry-exit)/position.entry*100;trades.push({pair,direction,signalTime:position.signalTime,entryTime:bars[position.entryIndex].timestamp,entry:position.entry,exit,reason,netR:grossPct/position.riskPct,riskPct:position.riskPct,holdBars:i-position.entryIndex+1});position=null;closedNow=true;}
   }
-  if(position||closedNow||!armed)continue;
+  if(position||closedNow||(!q.baseline&&!armed))continue;
   if(!signalAt(bars,f,i,direction,q,armed))continue;
   const volatility=atrAt(bars,i);if(!(volatility>0))continue;
   const entry=bars[i+1].open,risk=1.5*volatility,riskPct=risk/entry*100;
@@ -116,13 +123,24 @@ function replayVariant(pair,bars,f,direction,q){
  return trades;
 }
 function trainTest(trades,cost){
- const train=trades.filter(t=>t.entryTime<OOS&&t.reason!=="END"),oos=trades.filter(t=>t.entryTime>=OOS&&t.reason!=="END");
- return{train:summarize(train,cost),holdout:summarize(oos,cost),all:summarize(trades.filter(t=>t.reason!=="END"),cost)};
+ const closed=trades.filter(t=>t.reason!=="END");
+ const train=closed.filter(t=>t.entryTime<TRAIN_END);
+ const holdout=closed.filter(t=>t.entryTime>=TRAIN_END);
+ const recent=holdout.filter(t=>t.entryTime>=RECENT);
+ const byQuarter={};
+ for(const q of ["2025Q1","2025Q2","2025Q3","2025Q4","2026Q1","2026Q2","2026Q3","2026Q4"]){
+  const [year,quarter]=[Number(q.slice(0,4)),Number(q.slice(5))];
+  const start=Date.UTC(year,(quarter-1)*3,1),end=Date.UTC(year,quarter*3,1);
+  byQuarter[q]=summarize(closed.filter(t=>t.entryTime>=start&&t.entryTime<end),cost);
+ }
+ return{train2025:summarize(train,cost),holdout2026:summarize(holdout,cost),recentNovDec2026:summarize(recent,cost),byQuarter,all:summarize(closed,cost)};
 }
 function makeConfigs(){
  const out=[];
  for(const reset of [20,25,30])for(const lookback of [3,6])for(const momentum of ["UP_AND_ABOVE_D","CROSS_D"])for(const entry of ["STOCH_ONLY","EMA8_ABOVE","EMA8_CROSS","EMA5_13_CROSS","BREAK6"])for(const countertrend of [false,true])
-  out.push({reset,lookback,momentum,entry,countertrend});
+  out.push({reset,lookback,momentum,entry,countertrend,baseline:false});
+ for(const entry of ["DAILY_EMA_FLIP","EMA5_13_CROSS_ONLY","EMA8_CROSS_ONLY"])
+  out.push({reset:null,lookback:null,momentum:"BASELINE",entry,countertrend:false,baseline:true});
  return out;
 }
 async function main(){
@@ -145,24 +163,25 @@ async function main(){
    const grouped=new Map();
    for(const row of ranked){const key=JSON.stringify(row.config);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(row);}
    const summary=[...grouped.entries()].map(([key,rows])=>{
-    const train=rows.flatMap(r=>r.train.trades?Array(r.train.trades).fill(null).map((_,i)=>({pair:r.pair,index:i})):[]);
-    const sum=(period)=>{const fake=rows.flatMap(r=>r.periodTrades?.[period]??[]);return fake;};
-    // Combine pair summaries by summing raw trades through retained per-pair statistics.
-    const merged=allResults.filter(x=>x.direction===direction&&JSON.stringify({reset:x.reset,lookback:x.lookback,momentum:x.momentum,entry:x.entry,countertrend:x.countertrend})===key).flatMap(x=>x.trades.filter(t=>t.reason!=="END"));
-    const tr=merged.filter(t=>t.entryTime<OOS),ho=merged.filter(t=>t.entryTime>=OOS);
-    return{config:JSON.parse(key),train:summarize(tr,cost),holdout:summarize(ho,cost),all:summarize(merged,cost),pairs:rows.length};
-   }).sort((a,b)=>(b.train.expectancyR??-999)-(a.train.expectancyR??-999));
-   results.push({direction,costBps:cost,rankedByTrain:summary.slice(0,15),bottomByTrain:summary.slice(-5)});
+    const qConfig=JSON.parse(key);
+    const merged=allResults.filter(x=>x.direction===direction&&JSON.stringify({reset:x.reset,lookback:x.lookback,momentum:x.momentum,entry:x.entry,countertrend:x.countertrend,baseline:x.baseline})===key).flatMap(x=>x.trades.filter(t=>t.reason!=="END"));
+    const stats=trainTest(merged,cost);
+    const perPair=allResults.filter(x=>x.direction===direction&&JSON.stringify({reset:x.reset,lookback:x.lookback,momentum:x.momentum,entry:x.entry,countertrend:x.countertrend,baseline:x.baseline})===key).map(x=>({pair:x.pair,...trainTest(x.trades,cost)}));
+    return{config:qConfig,...stats,perPair};
+   }).sort((a,b)=>(b.train2025.expectancyR??-999)-(a.train2025.expectancyR??-999));
+   results.push({direction,costBps:cost,rankedByTrain:summary.slice(0,15),bottomByTrain:summary.slice(-5),
+     currentPrototype:summary.find(x=>JSON.stringify(x.config)===JSON.stringify({reset:20,lookback:6,momentum:"UP_AND_ABOVE_D",entry:"EMA8_ABOVE",countertrend:false,baseline:false}))??null,
+     baselineComparisons:summary.filter(x=>x.config.baseline)});
   }
  }
  const report={generatedAt:new Date().toISOString(),source:"Binance Vision public Spot 4H monthly and daily kline archives",
  methodology:{coverage:"2025-01 to latest closed 4H candle, Dec 4 2026 where available; HYPE/VIRTUAL shorter native listing coverage",
-  train:"All trades with next-4H-open entry before 2026-11-01 UTC",holdout:"All trades with next-4H-open entry on/after 2026-11-01 UTC",
+  train:"2025 calendar-year trades only; all configuration ranking is based solely on 2025",holdout:"2026-01-01 through latest closed 4H candle; no parameter selection on this period; November/December shown separately",
   fills:"Next 4H open following signal close; fixed 1.5x ATR(14) stop; 2.25x ATR target (1.5R); 42-bar/7-day maximum; stop-first where stop and target touched in same candle",
   costs:"20 and 40 round-trip basis points deducted from realised percentage return, then converted to R",
   duplication:"One open paper position per pair and direction/variant at a time; rearm only after Stoch K returns through 50; no overlapping positions within a variant",
-  variants:"Reset levels 20/25/30; reset lookback 3/6 closed 4H bars; K rising and above D or fresh K/D cross; trigger STOCH_ONLY, EMA8_ABOVE, EMA8_CROSS, EMA5_13_CROSS, BREAK6; optional requirement that daily EMA8/21 is opposite the candidate direction",
-  limitation:"This is a signal-execution proxy, not an exchange fill simulation. Binance spot OHLC only; no funding, slippage beyond fixed costs, volume/liquidation/order-book confirmation or portfolio capital constraints."},
+  variants:"Reset levels 20/25/30; reset lookback 3/6 closed 4H bars; K rising and above D or fresh K/D cross; trigger STOCH_ONLY, EMA8_ABOVE, EMA8_CROSS, EMA5_13_CROSS, BREAK6; optional requirement that daily EMA8/21 is opposite the candidate direction. Baselines: completed daily EMA8/21 flip, 4H EMA5/13 cross, and price/EMA8 cross without Stoch reset.",
+  limitation:"This is a signal-execution proxy, not an exchange fill simulation. Binance spot OHLC only; no funding, slippage beyond fixed costs, volume/liquidation/order-book confirmation or portfolio capital constraints. Trade-sequence drawdown is not a concurrent portfolio drawdown."},
  coverage,results};
  fs.mkdirSync("artifacts",{recursive:true});fs.writeFileSync("artifacts/reversal-watch-variant-comparison.json",JSON.stringify(report,null,2));
  console.log("VARIANT_SUMMARY",JSON.stringify(results.map(r=>({direction:r.direction,costBps:r.costBps,top:r.rankedByTrain.slice(0,8).map(x=>({config:x.config,train:x.train,holdout:x.holdout}))})),null,2));
