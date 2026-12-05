@@ -439,7 +439,7 @@ async function main() {
       byPair:drawdownByPair(pairResults,bps),
       openAtEnd:allOpen,
     })),
-    2021Volatility:{
+    "2021Volatility":{
       atr14PctOfClose:quantiles(annualVolatility),
       validBars:annualVolatility.length,
       longTrades:year2021.length,
