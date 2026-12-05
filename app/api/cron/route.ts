@@ -320,9 +320,14 @@ export async function GET(request:Request){
  try{
    await runReadOnlyResearchObservers({
      candlesByPair:new Map([...candleByPair.entries()].map(([pair,value])=>[pair,value.c4])),
-     getNext4hOpen:async(pair:string)=>{
-       const candle=await getLive4HCandle(pair);
-       return{timestamp:candle.timestamp,open:candle.open};
+     getNext4hOpen:async(pair:string,signalCandleTimestamp:number)=>{
+       const nextTimestamp=signalCandleTimestamp+4*60*60*1000;
+       const bars=candleByPair.get(pair)?.c4??[];
+       const closedNext=bars.find((bar:any)=>Number(bar.timestamp)===nextTimestamp);
+       if(closedNext)return{timestamp:closedNext.timestamp,open:closedNext.open};
+       const live=await getLive4HCandle(pair);
+       if(Number(live.timestamp)!==nextTimestamp)return null;
+       return{timestamp:live.timestamp,open:live.open};
      },
      now:started
    });

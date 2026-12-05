@@ -104,12 +104,11 @@ test("MACD contraction requires three descending positive histogram bars", () =>
 
 test("CHoCH detector emits only a close break with a prior positive contracting MACD histogram", () => {
   const event = detectBearishChochMacd("BTC", sampleChochBars());
-  if (event) {
-    assert.ok(event.close < event.brokenLevel);
-    assert.ok(event.macdHistogramBeforeBreak[0] > event.macdHistogramBeforeBreak[1]);
-    assert.ok(event.macdHistogramBeforeBreak[1] > event.macdHistogramBeforeBreak[2]);
-    assert.ok(event.macdHistogramBeforeBreak[2] > 0);
-  } else {
-    assert.equal(event, null);
-  }
+  assert.ok(event, "synthetic bullish structure should produce one bearish CHoCH event");
+  assert.ok(event.close < event.brokenLevel);
+  assert.ok(event.macdHistogramBeforeBreak[0] > event.macdHistogramBeforeBreak[1]);
+  assert.ok(event.macdHistogramBeforeBreak[1] > event.macdHistogramBeforeBreak[2]);
+  assert.ok(event.macdHistogramBeforeBreak[2] > 0);
+  const events = detectBearishChochMacdEvents("BTC", sampleChochBars());
+  assert.equal(events.at(-1).signalTimestamp, event.signalTimestamp);
 });

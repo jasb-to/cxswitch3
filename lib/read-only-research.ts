@@ -123,54 +123,94 @@ function confirmedPivots(candles: Candle[], kind: "HIGH" | "LOW"): Pivot[] {
 }
 
 /**
- * Same tested bearish CHoCH + MACD contraction rules used in the historical
- * research: confirmed L1-H1-L2-H2 higher-low/higher-high structure, closed
- * break below L2, and three preceding MACD histogram bars descending above zero.
+ * Scan all closed candles for confirmed bearish CHoCH + pre-break MACD contraction.
+ * A caller may restrict the output to a recent signal window; all pivots and
+ * indicators still use only candles available at each signal candle.
  */
-export function detectBearishChochMacd(pair: string, input: Candle[]): BearishChochEvent | null {
-  if (!Array.isArray(input) || input.length < 40) return null;
+export function detectBearishChochMacdEvents(
+  pair: string,
+  input: Candle[],
+  sinceSignalTimestamp = Number.NEGATIVE_INFINITY,
+): BearishChochEvent[] {
+  if (!Array.isArray(input) || input.length < 40) return [];
   const candles = [...input].sort((a, b) => a.timestamp - b.timestamp);
-  if (candles.some(c => ![c.timestamp,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite) || c.high < c.low || c.close <= 0)) return null;
+  if (candles.some(c => ![c.timestamp,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite) ||
+    c.high < c.low || c.close <= 0)) return [];
 
-  const index = candles.length - 1;
-  const highs = confirmedPivots(candles, "HIGH"), lows = confirmedPivots(candles, "LOW");
-  if (highs.length < 2 || lows.length < 2 || index < 3) return null;
-  const h1 = highs[highs.length - 2], h2 = highs[highs.length - 1];
-  const l1 = lows[lows.length - 2], l2 = lows[lows.length - 1];
-  const priorUptrend = l1.index < h1.index && h1.index < l2.index && l2.index < h2.index &&
-    l2.price > l1.price && h2.price > h1.price;
-  if (!priorUptrend) return null;
+  const highsByConfirmation = new Map<number, Pivot[]>();
+  const lowsByConfirmation = new Map<number, Pivot[]>();
+  for (const pivot of confirmedPivots(candles, "HIGH")) {
+    const group = highsByConfirmation.get(pivot.confirmedIndex) ?? [];
+    group.push(pivot);
+    highsByConfirmation.set(pivot.confirmedIndex, group);
+  }
+  for (const pivot of confirmedPivots(candles, "LOW")) {
+    const group = lowsByConfirmation.get(pivot.confirmedIndex) ?? [];
+    group.push(pivot);
+    lowsByConfirmation.set(pivot.confirmedIndex, group);
+  }
 
-  const level = l2.price;
-  const crossedNow = candles[index - 1].close >= level && candles[index].close < level;
-  let crossedDuringPivotConfirmation = false;
-  if (h2.confirmedIndex === index && candles[index].close < level) {
-    for (let j = h2.index + 1; j <= index; j++) {
-      if (candles[j - 1].close >= level && candles[j].close < level) {
-        crossedDuringPivotConfirmation = true; break;
+  const closes = candles.map(c => c.close);
+  const histogram = macdHistogram(closes);
+  const confirmedHighs: Pivot[] = [];
+  const confirmedLows: Pivot[] = [];
+  const events: BearishChochEvent[] = [];
+
+  for (let index = 35; index < candles.length; index++) {
+    confirmedHighs.push(...(highsByConfirmation.get(index) ?? []));
+    confirmedLows.push(...(lowsByConfirmation.get(index) ?? []));
+    if (confirmedHighs.length < 2 || confirmedLows.length < 2) continue;
+
+    const h1 = confirmedHighs[confirmedHighs.length - 2];
+    const h2 = confirmedHighs[confirmedHighs.length - 1];
+    const l1 = confirmedLows[confirmedLows.length - 2];
+    const l2 = confirmedLows[confirmedLows.length - 1];
+    const priorUptrend =
+      l1.index < h1.index && h1.index < l2.index && l2.index < h2.index &&
+      l2.price > l1.price && h2.price > h1.price;
+    if (!priorUptrend) continue;
+
+    const level = l2.price;
+    const crossedNow = candles[index - 1].close >= level && candles[index].close < level;
+    let crossedDuringPivotConfirmation = false;
+    if (h2.confirmedIndex === index && candles[index].close < level) {
+      for (let j = h2.index + 1; j <= index; j++) {
+        if (candles[j - 1].close >= level && candles[j].close < level) {
+          crossedDuringPivotConfirmation = true;
+          break;
+        }
       }
     }
-  }
-  if (!crossedNow && !crossedDuringPivotConfirmation) return null;
+    if (!crossedNow && !crossedDuringPivotConfirmation) continue;
 
-  const histogram = macdHistogram(candles.map(c => c.close));
-  const contraction: [number, number, number] = [histogram[index - 3], histogram[index - 2], histogram[index - 1]];
-  if (!isMacdHistogramContracting(histogram, index)) return null;
+    if (!isMacdHistogramContracting(histogram, index)) continue;
+    const volatility = atr14(candles.slice(0, index + 1));
+    if (!(volatility > 0)) continue;
+    const current = candles[index];
+    const signalTimestamp = current.timestamp + FOUR_HOURS;
+    if (signalTimestamp < sinceSignalTimestamp) continue;
 
-  const volatility = atr14(candles);
-  if (!(volatility > 0)) return null;
-  const daily = completeDailyCandles(candles);
-  let regime: BearishChochEvent["regime"] = "UNAVAILABLE";
-  if (daily.length >= 25) {
-    const closes = daily.map(c => c.close);
-    regime = emaSeries(closes, 8).at(-1)! > emaSeries(closes, 21).at(-1)! ? "BULLISH" : "BEARISH";
+    const daily = completeDailyCandles(candles.slice(0, index + 1));
+    let regime: BearishChochEvent["regime"] = "UNAVAILABLE";
+    if (daily.length >= 25) {
+      const dailyCloses = daily.map(c => c.close);
+      regime = emaSeries(dailyCloses, 8).at(-1)! > emaSeries(dailyCloses, 21).at(-1)!
+        ? "BULLISH" : "BEARISH";
+    }
+    events.push({
+      pair, index, signalTimestamp, candleTimestamp: current.timestamp,
+      close: current.close, brokenLevel: level, priorLow: l1.price, latestHigh: h2.price,
+      atr: volatility,
+      macdHistogramBeforeBreak: [histogram[index - 3], histogram[index - 2], histogram[index - 1]],
+      regime,
+    });
   }
-  const latest = candles[index];
-  return {
-    pair, index, signalTimestamp: latest.timestamp + FOUR_HOURS, candleTimestamp: latest.timestamp,
-    close: latest.close, brokenLevel: level, priorLow: l1.price, latestHigh: h2.price,
-    atr: volatility, macdHistogramBeforeBreak: contraction, regime,
-  };
+  return events;
+}
+
+/** Convenience wrapper retained for unit tests: return the newest qualifying event. */
+export function detectBearishChochMacd(pair: string, input: Candle[]): BearishChochEvent | null {
+  return detectBearishChochMacdEvents(pair, input).at(-1) ?? null;
 }
 
 async function getServiceClient(): Promise<any> {
@@ -317,7 +357,7 @@ async function sendRegimeAlert(client: any, cross: DailyCross, key: string): Pro
 
 export interface ReadOnlyObserverInput {
   candlesByPair: Map<string, Candle[]>;
-  getNext4hOpen: (pair: string) => Promise<{ timestamp: number; open: number } | null>;
+  getNext4hOpen: (pair: string, signalCandleTimestamp: number) => Promise<{ timestamp: number; open: number } | null>;
   now?: number;
 }
 
@@ -336,23 +376,28 @@ export async function runReadOnlyResearchObservers(input: ReadOnlyObserverInput)
 
   if (client) {
     for (const [pair, candles] of input.candlesByPair.entries()) {
-      const event = detectBearishChochMacd(pair, candles);
-      if (!event) continue;
-      try {
-        const nextOpen = await input.getNext4hOpen(pair).catch(error => {
-          console.warn("[RESEARCH CHoCH] " + pair + " next 4H open unavailable; recording close reference: " + String(error));
-          return null;
-        });
-        const inserted = await writeChochResearchRow(client, event, nextOpen);
-        if (inserted) {
-          const entry = nextOpen?.open ?? event.close;
-          console.log("[RESEARCH CHoCH] logged source=" + SIGNAL_SOURCE + " pair=" + pair +
-            " direction=SHORT signal_close=" + event.close + " entry=" + entry +
-            " stop=" + (entry + event.atr) + " target=" + (entry - 2 * event.atr) +
-            " regime=" + event.regime + " id=CHOCH_BEARISH_MACD_" + pair + "_" + event.signalTimestamp);
+      // Catch up a full week in case a cron cycle was missed; deterministic row IDs suppress repeats.
+      const events = detectBearishChochMacdEvents(pair, candles, now - 7 * 24 * 60 * 60 * 1000);
+      for (const event of events) {
+        try {
+          const nextBar = candles.find(c => c.timestamp === event.candleTimestamp + FOUR_HOURS);
+          const nextOpen = nextBar
+            ? { timestamp: nextBar.timestamp, open: nextBar.open }
+            : await input.getNext4hOpen(pair, event.candleTimestamp).catch(error => {
+                console.warn("[RESEARCH CHoCH] " + pair + " next 4H open unavailable; recording close reference: " + String(error));
+                return null;
+              });
+          const inserted = await writeChochResearchRow(client, event, nextOpen);
+          if (inserted) {
+            const entry = nextOpen?.open ?? event.close;
+            console.log("[RESEARCH CHoCH] logged source=" + SIGNAL_SOURCE + " pair=" + pair +
+              " direction=SHORT signal_close=" + event.close + " entry=" + entry +
+              " stop=" + (entry + event.atr) + " target=" + (entry - 2 * event.atr) +
+              " regime=" + event.regime + " id=CHOCH_BEARISH_MACD_" + pair + "_" + event.signalTimestamp);
+          }
+        } catch (error) {
+          console.error("[RESEARCH CHoCH] " + pair + " persistence failed; V29 remains unaffected: " + String(error));
         }
-      } catch (error) {
-        console.error("[RESEARCH CHoCH] " + pair + " persistence failed; V29 remains unaffected: " + String(error));
       }
     }
   }
