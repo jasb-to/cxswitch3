@@ -14,7 +14,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 
 const SYMBOLS=["BTCUSDT","ETHUSDT","SOLUSDT","HYPEUSDT","DOGEUSDT","LINKUSDT","ZECUSDT","VIRTUALUSDT","NEARUSDT","SUIUSDT"];
-const I4=4*60*60*1000,DAY=24*60*60*1000,HOLD=42;\nconst TRAIN_END=Date.parse("2026-01-01T00:00:00Z"),RECENT=Date.parse("2026-11-01T00:00:00Z");
+const I4=4*60*60*1000,DAY=24*60*60*1000,HOLD=42;
+const TRAIN_END=Date.parse("2026-01-01T00:00:00Z"),RECENT=Date.parse("2026-11-01T00:00:00Z");
 const FIRST_MONTH="2025-01",LAST_MONTH="2026-11",OOS=Date.parse("2026-11-01T00:00:00Z");
 const COSTS=[20,40];
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
