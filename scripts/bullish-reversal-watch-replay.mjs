@@ -187,7 +187,8 @@ function evaluatePair(symbol,bars) {
       const closeTime=bars[i].timestamp+I4;
       const completedDaily=daily.filter(d=>d.timestamp+DAY<=closeTime);
       if(completedDaily.length<22){dailyBiasAt[i]=null;continue;}
-      const k=stoch.k.slice(0,i+1).filter(Number.isFinite),d=stoch.d.slice(0,i+1).filter(Number.isFinite);
+      const k=[],d=[];
+      for(let j=0;j<=i;j++)if(Number.isFinite(stoch.k[j])&&Number.isFinite(stoch.d[j])){k.push(stoch.k[j]);d.push(stoch.d[j]);}
       const input={fourHour:bars.slice(Math.max(0,i-300),i+1),daily:completedDaily,stochK:k.slice(-8),stochD:d.slice(-8)};
       const res=evaluateDirectionalReversalWatch(input,direction);
       dailyBiasAt[i]=res.dailyBias;
