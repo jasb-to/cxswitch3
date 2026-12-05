@@ -277,6 +277,13 @@ async function main(){
         const delays=results.flatMap(p=>{const q=p.perDirection[direction].turnaroundRecallWithin7d[stage].medianDelayHours;return q===null?[]:[q];});
         return [stage,{caught,ratePct:turns?+(caught/turns*100).toFixed(1):null,medianPairDelayHours:median(delays)}];
       })),
+      oneToOne:Object.fromEntries(STAGES.map(stage=>{
+        const alerts=results.reduce((s,p)=>s+p.perDirection[direction].oneToOneByStage[stage].alerts,0);
+        const matched=results.reduce((s,p)=>s+p.perDirection[direction].oneToOneByStage[stage].matchedTurnarounds,0);
+        const delays=results.flatMap(p=>{const q=p.perDirection[direction].oneToOneByStage[stage].medianDelayHours;return q===null?[]:[q];});
+        return [stage,{alerts,matchedTurnarounds:matched,recallPct:turns?+(matched/turns*100).toFixed(1):null,
+          alertPrecisionPct:alerts?+(matched/alerts*100).toFixed(1):null,medianPairDelayHours:median(delays)}];
+      })),
       baselineDailyEma:results.reduce((s,p)=>s+p.perDirection[direction].dailyEma8x21Baseline.caught,0)};
   }
   const report={generatedAt:new Date().toISOString(),dataSource:"Binance Vision public Spot 4H monthly/daily kline archives",
