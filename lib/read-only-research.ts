@@ -1,7 +1,7 @@
 import type { Candle } from "./kraken";
 
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
-const ONE_DAY = 24 * FOUR_HOURS;
+const ONE_DAY = 6 * FOUR_HOURS;
 const SIGNAL_SOURCE = "choch_bearish";
 const RESEARCH_TYPE = "RESEARCH_CHoCH_MACD";
 const MAX_HOLD_BARS = 42;

@@ -17,7 +17,7 @@ loaded.paths = Module._nodeModulePaths(path.dirname(filename));
 loaded._compile(output, filename);
 const { completeDailyCandles, findRecentDailyEmaCross, detectBearishChochMacd, detectBearishChochMacdEvents, emaSeries } = loaded.exports;
 
-const I4 = 4 * 60 * 60 * 1000, DAY = 24 * I4;
+const I4 = 4 * 60 * 60 * 1000, DAY = 6 * I4;
 function bar(timestamp, open, high, low, close) {
   return { timestamp, open, high, low, close, volume: 100 };
 }
