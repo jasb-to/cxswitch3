@@ -159,7 +159,7 @@ async function main(){
  for(const direction of ["LONG","SHORT"]){
   const dirResults=allResults.filter(x=>x.direction===direction);
   for(const cost of COSTS){
-   const ranked=dirResults.map(x=>({config:{reset:x.reset,lookback:x.lookback,momentum:x.momentum,entry:x.entry,countertrend:x.countertrend},pair:x.pair,...trainTest(x.trades,cost)}));
+   const ranked=dirResults.map(x=>({config:{reset:x.reset,lookback:x.lookback,momentum:x.momentum,entry:x.entry,countertrend:x.countertrend,baseline:x.baseline},pair:x.pair,...trainTest(x.trades,cost)}));
    const grouped=new Map();
    for(const row of ranked){const key=JSON.stringify(row.config);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(row);}
    const summary=[...grouped.entries()].map(([key,rows])=>{
