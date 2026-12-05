@@ -218,6 +218,34 @@ function stochKSeries(closes) {
   return k;
 }
 
+/**
+ * Match the live cron's default 90-day OHLC window. Each historical decision
+ * is calculated from only the preceding 90 days, rather than all earlier data.
+ */
+function rollingV29Features(candles, lookbackDays = 90) {
+  const directions=Array(candles.length).fill(null);
+  const stochK=Array(candles.length).fill(null);
+  const allDaily=dailyBars(candles);
+  let dailyStart=0,dailyEnd=-1,barStart=0;
+  for(let i=0;i<candles.length;i++){
+    const closeTimestamp=candles[i].timestamp+I4;
+    const cutoff=closeTimestamp-lookbackDays*DAY;
+    while(dailyEnd+1<allDaily.length && allDaily[dailyEnd+1].timestamp+DAY<=closeTimestamp) dailyEnd++;
+    while(dailyStart<=dailyEnd && allDaily[dailyStart].timestamp<cutoff) dailyStart++;
+    const dailyWindow=allDaily.slice(dailyStart,dailyEnd+1);
+    if(dailyWindow.length>=START_WARMUP_DAILY){
+      const dailyCloses=dailyWindow.map(c=>c.close);
+      const e8=ema(dailyCloses,8).at(-1),e21=ema(dailyCloses,21).at(-1);
+      directions[i]=e8>e21?"LONG":e8<e21?"SHORT":null;
+    }
+    while(barStart<i && candles[barStart].timestamp<cutoff)barStart++;
+    const rollingCloses=candles.slice(barStart,i+1).map(c=>c.close);
+    const latestK=stochKSeries(rollingCloses).at(-1);
+    stochK[i]=Number.isFinite(latestK)?latestK:null;
+  }
+  return{directions,stochK};
+}
+
 /** V29 simple ATR: mean of the last 14 True Ranges, including the current closed candle. */
 function atrAt(candles,index,period=14) {
   if(index<period)return null;
@@ -233,18 +261,6 @@ function atrAt(candles,index,period=14) {
  * Map the most recent fully closed daily candle to each closed 4H signal candle.
  * This reproduces aggregateTo1D(candles4h.slice(0, i+1)) at every historical step.
  */
-function dailyDirectionBy4hBar(candles,daily) {
-  const closes=daily.map(c=>c.close),e8=ema(closes,8),e21=ema(closes,21);
-  const result=Array(candles.length).fill(null);
-  let dailyIndex=-1;
-  for(let i=0;i<candles.length;i++){
-    const closeTimestamp=candles[i].timestamp+I4;
-    while(dailyIndex+1<daily.length && daily[dailyIndex+1].timestamp+DAY<=closeTimestamp) dailyIndex++;
-    if(dailyIndex>=24) result[i]=e8[dailyIndex]>e21[dailyIndex]?"LONG":e8[dailyIndex]<e21[dailyIndex]?"SHORT":null;
-  }
-  return result;
-}
-
 function quantiles(values) {
   return {
     median:round(percentile(values,0.5),4),
@@ -269,8 +285,7 @@ function closeTrade(position,candle,reason,exitPrice,exitTimestamp) {
 function replayPair(pair,candles) {
   if(candles.length<100)return{pair,bars:candles.length,dailyBars:0,trades:[],openAtEnd:[],skipped:"Insufficient historical candles"};
   const daily=dailyBars(candles);
-  const directions=dailyDirectionBy4hBar(candles,daily);
-  const stochK=stochKSeries(candles.map(c=>c.close));
+  const {directions,stochK}=rollingV29Features(candles,90);
   const atrPctByYear={};
   const trades=[],openAtEnd=[];
   let position=null;
@@ -448,9 +463,11 @@ async function main() {
       stopHitPct:year2021.length?round(year2021.filter(t=>t.reason==="SL_HIT").length/year2021.length*100,2):null,
       stopTradeMaeAtr:quantiles(stopMae),
       targetTradeMaeAtr:quantiles(targetMae),
-      assessment:year2021.length<30?"Too few 2021 LONG trades for a firm stop-survival conclusion":
-        year2021.filter(t=>t.reason==="SL_HIT").length/year2021.length>0.65?"2x ATR stop was frequently hit in 2021 sample":
-        "2x ATR stop was not frequently hit in 2021 sample; compare with 2022/2023 and per-asset results",
+      netExpectancyRAt40bps:stats(year2021,40).expectancyR,
+    assessment:year2021.length<30?"Too few 2021 LONG trades for a firm stop-survival conclusion":
+      stats(year2021,40).expectancyR>0
+        ? "The 2x ATR stop remained viable in the 2021 sample: expectancy stayed positive after 40bps costs, although the stop was hit on "+round(year2021.filter(t=>t.reason==="SL_HIT").length/year2021.length*100,2)+"% of closed trades."
+        : "The 2x ATR stop did not produce positive expectancy in the 2021 sample after 40bps costs.",
     },
     perPair:pairResults.map(x=>({
       pair:x.pair,bars:x.bars,dailyBars:x.dailyBars,from:x.from,to:x.to,
