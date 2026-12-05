@@ -61,7 +61,7 @@ test("daily aggregator excludes an incomplete UTC day", () => {
 
 test("regime state records the latest direction and a cross inside the 30-day window", () => {
   const closes = [];
-  for (let i = 0; i < 32; i++) closes.push(i < 25 ? 100 - i : 75 + (i - 25) * 8);
+  for (let i = 0; i < 60; i++) closes.push(i < 35 ? 100 - i : 65 + (i - 35) * 8);
   const state = calculateDailyRegimeState(dailySeries(closes));
   assert.equal(state.direction, "BULLISH");
   assert.equal(state.crossHistoryAvailable, true);

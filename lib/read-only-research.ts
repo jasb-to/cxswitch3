@@ -102,10 +102,11 @@ export function calculateDailyRegimeState(candles4h: Candle[]): DailyRegimeState
   }
 
   const firstDailyTimestamp = daily[0].timestamp;
+  // Include 21 daily bars to seed EMA21 before the 30-day cross window.
   const crossHistoryAvailable =
-    daily.length >= 31 &&
+    daily.length >= 51 &&
     latestDailyCloseTimestamp !== null &&
-    firstDailyTimestamp <= latestDailyCloseTimestamp - 30 * ONE_DAY;
+    firstDailyTimestamp <= latestDailyCloseTimestamp - 50 * ONE_DAY;
   const crossedLast30Days = crossHistoryAvailable
     ? mostRecentCrossTimestamp !== null &&
       latestDailyCloseTimestamp !== null &&
