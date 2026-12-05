@@ -26,7 +26,7 @@ const { evaluateDirectionalReversalWatch } = require("../lib/bullish-reversal-wa
 
 const SYMBOLS = ["BTCUSDT","ETHUSDT","SOLUSDT","HYPEUSDT","DOGEUSDT","LINKUSDT","ZECUSDT","VIRTUALUSDT","NEARUSDT","SUIUSDT"];
 const I4 = 4 * 60 * 60 * 1000, DAY = 24 * 60 * 60 * 1000, HORIZON = 42;
-const FIRST_MONTH = "2025-01", LAST_MONTH = "2026-11";
+const FIRST_MONTH = "2021-01", LAST_MONTH = "2026-11";
 const STAGES = ["REVERSAL_WATCH","EARLY_BOUNCE","STRUCTURE_CONFIRMATION","DAILY_TREND_CONFIRMED"];
 const STAGE_RANK = Object.fromEntries(STAGES.map((s,i)=>[s,i+1]));
 const mean = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
@@ -287,7 +287,7 @@ async function main(){
       baselineDailyEma:results.reduce((s,p)=>s+p.perDirection[direction].dailyEma8x21Baseline.caught,0)};
   }
   const report={generatedAt:new Date().toISOString(),dataSource:"Binance Vision public Spot 4H monthly/daily kline archives",
-    methodology:{universe:SYMBOLS,window:"2025-01 through latest archived completed 4H candle (Dec 4 2026 where available)",
+    methodology:{universe:SYMBOLS,window:"2021-01 through latest archived completed 4H candle (Dec 4 2026 where available; shorter samples for newer listings)",
       stageRules:"Fixed thresholds; recent K<=20/upturn for LONG, K>=80/downturn for SHORT; reclaim directional 4H EMA8; confirmed two-left/two-right pivots; daily EMA8/21 confirmation.",
       turnaroundLabel:"Confirmed 2+2 swing pivot followed within 7 days by a 2x pre-pivot 4H ATR favourable move before a 1x ATR adverse break of the pivot. Nearby pivots within 12 bars are deduplicated.",
       eventQuality:"For every first transition into a stage, measure next 7 days MFE and MAE from signal close; clean follow-through = MFE >= 2 ATR and MAE <= 1 ATR. Not a trade backtest.",
