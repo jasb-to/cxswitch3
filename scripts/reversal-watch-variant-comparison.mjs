@@ -137,7 +137,7 @@ function trainTest(trades,cost){
 }
 function makeConfigs(){
  const out=[];
- for(const reset of [20,25,30])for(const lookback of [3,6])for(const momentum of ["UP_AND_ABOVE_D","CROSS_D"])for(const entry of ["STOCH_ONLY","EMA8_ABOVE","EMA8_CROSS","EMA5_13_CROSS","BREAK6"])for(const countertrend of [false,true])
+ for(const reset of [20,25,30])for(const lookback of [3,5,6])for(const momentum of ["UP_AND_ABOVE_D","CROSS_D"])for(const entry of ["STOCH_ONLY","EMA8_ABOVE","EMA8_CROSS","EMA5_13_CROSS","BREAK6"])for(const countertrend of [false,true])
   out.push({reset,lookback,momentum,entry,countertrend,baseline:false});
  for(const entry of ["DAILY_EMA_FLIP","EMA5_13_CROSS_ONLY","EMA8_CROSS_ONLY"])
   out.push({reset:null,lookback:null,momentum:"BASELINE",entry,countertrend:false,baseline:true});
@@ -170,7 +170,7 @@ async function main(){
     return{config:qConfig,...stats,perPair};
    }).sort((a,b)=>(b.train2025.expectancyR??-999)-(a.train2025.expectancyR??-999));
    results.push({direction,costBps:cost,rankedByTrain:summary.slice(0,15),bottomByTrain:summary.slice(-5),
-     currentPrototype:summary.find(x=>JSON.stringify(x.config)===JSON.stringify({reset:20,lookback:6,momentum:"UP_AND_ABOVE_D",entry:"EMA8_ABOVE",countertrend:false,baseline:false}))??null,
+     currentPrototype:summary.find(x=>JSON.stringify(x.config)===JSON.stringify({reset:20,lookback:5,momentum:"UP_AND_ABOVE_D",entry:"EMA8_ABOVE",countertrend:false,baseline:false}))??null,
      baselineComparisons:summary.filter(x=>x.config.baseline)});
   }
  }
@@ -180,7 +180,7 @@ async function main(){
   fills:"Next 4H open following signal close; fixed 1.5x ATR(14) stop; 2.25x ATR target (1.5R); 42-bar/7-day maximum; stop-first where stop and target touched in same candle",
   costs:"20 and 40 round-trip basis points deducted from realised percentage return, then converted to R",
   duplication:"One open paper position per pair and direction/variant at a time; rearm only after Stoch K returns through 50; no overlapping positions within a variant",
-  variants:"Reset levels 20/25/30; reset lookback 3/6 closed 4H bars; K rising and above D or fresh K/D cross; trigger STOCH_ONLY, EMA8_ABOVE, EMA8_CROSS, EMA5_13_CROSS, BREAK6; optional requirement that daily EMA8/21 is opposite the candidate direction. Baselines: completed daily EMA8/21 flip, 4H EMA5/13 cross, and price/EMA8 cross without Stoch reset.",
+  variants:"Reset levels 20/25/30; reset lookback 3/5/6 closed 4H bars; K rising and above D or fresh K/D cross; trigger STOCH_ONLY, EMA8_ABOVE, EMA8_CROSS, EMA5_13_CROSS, BREAK6; optional requirement that daily EMA8/21 is opposite the candidate direction. Baselines: completed daily EMA8/21 flip, 4H EMA5/13 cross, and price/EMA8 cross without Stoch reset.",
   limitation:"This is a signal-execution proxy, not an exchange fill simulation. Binance spot OHLC only; no funding, slippage beyond fixed costs, volume/liquidation/order-book confirmation or portfolio capital constraints. Trade-sequence drawdown is not a concurrent portfolio drawdown."},
  coverage,results};
  fs.mkdirSync("artifacts",{recursive:true});fs.writeFileSync("artifacts/reversal-watch-variant-comparison.json",JSON.stringify(report,null,2));
