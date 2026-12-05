@@ -7,13 +7,16 @@ const RESEARCH_TYPE = "RESEARCH_CHoCH_MACD";
 const MAX_HOLD_BARS = 42;
 let serviceClient: any = null;
 
-export interface DailyCross {
-  direction: "BULLISH" | "BEARISH";
-  crossTimestamp: number;
-  currentEma8: number;
-  currentEma21: number;
-  close: number;
-  ageDays: number;
+export interface DailyRegimeState {
+  direction: "BULLISH" | "BEARISH" | "UNAVAILABLE";
+  currentEma8: number | null;
+  currentEma21: number | null;
+  latestDailyCloseTimestamp: number | null;
+  crossedLast30Days: boolean | null;
+  crossHistoryAvailable: boolean;
+  mostRecentCrossTimestamp: number | null;
+  mostRecentCrossDirection: "BULLISH" | "BEARISH" | null;
+  dailyBars: number;
 }
 export interface BearishChochEvent {
   pair: string;
@@ -59,28 +62,69 @@ export function completeDailyCandles(candles: Candle[]): Candle[] {
     .sort((a, b) => a.timestamp - b.timestamp);
 }
 
-/** Returns a cross on one of the last three fully closed UTC daily candles only. */
-export function findRecentDailyEmaCross(candles4h: Candle[], maxAgeDays = 3): DailyCross | null {
+/**
+ * Calculate the latest completed-daily EMA8/21 regime and cross history.
+ * A 30-day cross result is NULL unless the candle window covers the full
+ * observation period; the latest cross date is retained even when older.
+ */
+export function calculateDailyRegimeState(candles4h: Candle[]): DailyRegimeState {
   const daily = completeDailyCandles(candles4h);
-  if (daily.length < 25) return null;
+  const latest = daily.at(-1) ?? null;
+  const latestDailyCloseTimestamp = latest ? latest.timestamp + ONE_DAY : null;
+  const insufficient = daily.length < 25;
+
+  if (insufficient) {
+    return {
+      direction: "UNAVAILABLE",
+      currentEma8: null,
+      currentEma21: null,
+      latestDailyCloseTimestamp,
+      crossedLast30Days: null,
+      crossHistoryAvailable: false,
+      mostRecentCrossTimestamp: null,
+      mostRecentCrossDirection: null,
+      dailyBars: daily.length,
+    };
+  }
+
   const closes = daily.map(c => c.close);
-  const ema8 = emaSeries(closes, 8), ema21 = emaSeries(closes, 21);
-  const first = Math.max(1, daily.length - maxAgeDays);
-  let latest: DailyCross | null = null;
-  for (let i = first; i < daily.length; i++) {
+  const ema8 = emaSeries(closes, 8);
+  const ema21 = emaSeries(closes, 21);
+  let mostRecentCrossTimestamp: number | null = null;
+  let mostRecentCrossDirection: "BULLISH" | "BEARISH" | null = null;
+
+  for (let i = 1; i < daily.length; i++) {
     const bullish = ema8[i - 1] <= ema21[i - 1] && ema8[i] > ema21[i];
     const bearish = ema8[i - 1] >= ema21[i - 1] && ema8[i] < ema21[i];
     if (!bullish && !bearish) continue;
-    latest = {
-      direction: bullish ? "BULLISH" : "BEARISH",
-      crossTimestamp: daily[i].timestamp + ONE_DAY,
-      currentEma8: ema8[i],
-      currentEma21: ema21[i],
-      close: daily[i].close,
-      ageDays: daily.length - 1 - i,
-    };
+    mostRecentCrossTimestamp = daily[i].timestamp + ONE_DAY;
+    mostRecentCrossDirection = bullish ? "BULLISH" : "BEARISH";
   }
-  return latest;
+
+  const firstDailyTimestamp = daily[0].timestamp;
+  const crossHistoryAvailable =
+    daily.length >= 31 &&
+    latestDailyCloseTimestamp !== null &&
+    firstDailyTimestamp <= latestDailyCloseTimestamp - 30 * ONE_DAY;
+  const crossedLast30Days = crossHistoryAvailable
+    ? mostRecentCrossTimestamp !== null &&
+      latestDailyCloseTimestamp !== null &&
+      mostRecentCrossTimestamp >= latestDailyCloseTimestamp - 30 * ONE_DAY
+    : null;
+
+  const currentEma8 = ema8.at(-1)!;
+  const currentEma21 = ema21.at(-1)!;
+  return {
+    direction: currentEma8 > currentEma21 ? "BULLISH" : currentEma8 < currentEma21 ? "BEARISH" : "UNAVAILABLE",
+    currentEma8,
+    currentEma21,
+    latestDailyCloseTimestamp,
+    crossedLast30Days,
+    crossHistoryAvailable,
+    mostRecentCrossTimestamp,
+    mostRecentCrossDirection,
+    dailyBars: daily.length,
+  };
 }
 
 function macdHistogram(closes: number[]): number[] {
@@ -309,50 +353,27 @@ async function writeChochResearchRow(
   return Array.isArray(data) && data.length > 0;
 }
 
-async function claimRegimeCross(client: any, key: string, value: unknown): Promise<boolean> {
-  const { data, error } = await client.rpc("cxswitch_kv_claim", {
-    p_key: key, p_value: value, p_expires_at: null,
-  });
-  if (error) throw new Error("Persistent regime alert dedupe claim failed: " + error.message);
-  return data === true;
-}
-
-async function sendRegimeAlert(client: any, cross: DailyCross, key: string): Promise<void> {
-  const token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chatId) throw new Error("Telegram bot credentials are not configured");
-  const response = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      chat_id: chatId,
-      text: [
-        cross.direction === "BULLISH" ? "🟢" : "🔴",
-        "CX SWITCH — BTC DAILY REGIME CROSS",
-        "Daily EMA8 crossed " + (cross.direction === "BULLISH" ? "ABOVE" : "BELOW") + " EMA21.",
-        "Close: " + cross.close.toFixed(2),
-        "EMA8: " + cross.currentEma8.toFixed(2) + " · EMA21: " + cross.currentEma21.toFixed(2),
-        "Completed UTC day: " + new Date(cross.crossTimestamp).toISOString().slice(0, 10),
-        "Regime heads-up only. This does not create or gate a V29 trade.",
-      ].join("\n"),
-    }),
-    signal: AbortSignal.timeout(6000),
-  });
-  const body = await response.text().catch(() => "");
-  let payload: any = null;
-  try { payload = JSON.parse(body); } catch { /* invalid body handled below */ }
-  if (!response.ok || payload?.ok !== true) {
-    if (response.status >= 400 && response.status < 500) {
-      await client.from("cxswitch_kv").delete().eq("key", key);
-    }
-    throw new Error("Regime Telegram send failed (" + response.status + "): " + body.slice(0, 240));
-  }
-  const { error } = await client.from("cxswitch_kv")
-    .update({
-      value: { kind: "regime_cross", state: "sent", direction: cross.direction, crossTimestamp: cross.crossTimestamp },
-      updated_at: new Date().toISOString(),
-    }).eq("key", key);
-  if (error) console.warn("[REGIME WATCH] Telegram accepted but dedupe status update failed: " + error.message);
-  console.log("[REGIME WATCH] Telegram accepted cross=" + cross.direction + " message_id=" + String(payload.result?.message_id ?? "unknown"));
+async function writeRegimeStateLog(client: any, now: number, state: DailyRegimeState): Promise<void> {
+  const row = {
+    run_id: "BTC:" + Math.trunc(now),
+    symbol: "BTC",
+    cron_started_at: new Date(now).toISOString(),
+    latest_daily_close_at: state.latestDailyCloseTimestamp === null
+      ? null : new Date(state.latestDailyCloseTimestamp).toISOString(),
+    daily_ema8: state.currentEma8,
+    daily_ema21: state.currentEma21,
+    daily_direction: state.direction,
+    crossed_last_30_days: state.crossedLast30Days,
+    cross_history_available: state.crossHistoryAvailable,
+    most_recent_cross_date: state.mostRecentCrossTimestamp === null
+      ? null : new Date(state.mostRecentCrossTimestamp).toISOString().slice(0, 10),
+    most_recent_cross_direction: state.mostRecentCrossDirection,
+    daily_bars: state.dailyBars,
+    lookback_days: 90,
+  };
+  const { error } = await client.from("regime_log")
+    .upsert(row, { onConflict: "run_id", ignoreDuplicates: true });
+  if (error) throw new Error("Regime state log write failed: " + error.message);
 }
 
 export interface ReadOnlyObserverInput {
@@ -365,13 +386,11 @@ export interface ReadOnlyObserverInput {
 export async function runReadOnlyResearchObservers(input: ReadOnlyObserverInput): Promise<void> {
   const now = input.now ?? Date.now();
   let client: any = null;
-  let persistenceError: string | null = null;
   try {
     client = await getServiceClient();
     await updateOpenResearchRows(client, input.candlesByPair);
   } catch (error) {
-    persistenceError = String(error);
-    console.error("[RESEARCH CHoCH] Existing research outcomes could not be updated: " + persistenceError);
+    console.error("[RESEARCH CHoCH] Existing research outcomes could not be updated: " + String(error));
   }
 
   if (client) {
@@ -403,51 +422,28 @@ export async function runReadOnlyResearchObservers(input: ReadOnlyObserverInput)
   }
 
   const btcCandles = input.candlesByPair.get("BTC") ?? [];
-  const btcDaily = completeDailyCandles(btcCandles);
-  const cross = findRecentDailyEmaCross(btcCandles, 3);
-  let line = "[REGIME WATCH] BTC daily EMA8/21 cross=UNAVAILABLE";
-  if (btcDaily.length >= 25) {
-    const closes = btcDaily.map(c => c.close);
-    const e8 = emaSeries(closes, 8).at(-1)!;
-    const e21 = emaSeries(closes, 21).at(-1)!;
-    const bias = e8 > e21 ? "BULLISH" : "BEARISH";
-    line = "[REGIME WATCH] BTC daily EMA8/21 bias=" + bias +
-      " ema8=" + e8.toFixed(2) + " ema21=" + e21.toFixed(2) +
-      " cross_3d=" + (cross ? cross.direction + "@" + new Date(cross.crossTimestamp).toISOString() : "NONE") +
-      " dailyBars=" + btcDaily.length;
-  } else if (persistenceError) {
-    line += " reason=" + persistenceError.slice(0, 100);
+  const regime = calculateDailyRegimeState(btcCandles);
+  let regimePersisted = false;
+  try {
+    client ??= await getServiceClient();
+    await writeRegimeStateLog(client, now, regime);
+    regimePersisted = true;
+  } catch (error) {
+    console.error("[REGIME STATE] Persistence failed; V29 and CHoCH remain unaffected: " + String(error));
   }
 
-  if (cross) {
-    try {
-      client ??= await getServiceClient();
-      const tokenReady = Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
-      if (!tokenReady) {
-        line += " alert=TELEGRAM_NOT_CONFIGURED";
-      } else {
-        const key = "cxswitch:regime-cross:BTC:" + cross.direction + ":" + cross.crossTimestamp;
-        const claimed = await claimRegimeCross(client, key, {
-          kind: "regime_cross", state: "claimed", direction: cross.direction,
-          crossTimestamp: cross.crossTimestamp, createdAt: now,
-        });
-        if (!claimed) line += " alert=DUPLICATE_SUPPRESSED";
-        else {
-          try {
-            await sendRegimeAlert(client, cross, key);
-            line += " alert=SENT";
-          } catch (error) {
-            line += " alert=SEND_FAILED";
-            console.error("[REGIME WATCH] Cross alert send failed: " + String(error));
-          }
-        }
-      }
-    } catch (error) {
-      line += " alert=CLAIM_FAILED";
-      console.error("[REGIME WATCH] Cross alert claim failed: " + String(error));
-    }
-  } else {
-    line += " alert=NONE";
-  }
-  console.log(line);
+  const fmt = (value: number | null) => value === null ? "NA" : value.toFixed(2);
+  const cross30 = regime.crossedLast30Days === null ? "UNKNOWN" :
+    regime.crossedLast30Days ? "YES" : "NO";
+  const lastCross = regime.mostRecentCrossTimestamp === null ? "NONE" :
+    new Date(regime.mostRecentCrossTimestamp).toISOString().slice(0, 10) +
+      "/" + (regime.mostRecentCrossDirection ?? "UNKNOWN");
+  console.log("[REGIME STATE] BTC direction=" + regime.direction +
+    " ema8=" + fmt(regime.currentEma8) +
+    " ema21=" + fmt(regime.currentEma21) +
+    " crossed_30d=" + cross30 +
+    " last_cross=" + lastCross +
+    " dailyBars=" + regime.dailyBars +
+    " history30d=" + (regime.crossHistoryAvailable ? "AVAILABLE" : "INSUFFICIENT") +
+    " persisted=" + regimePersisted);
 }

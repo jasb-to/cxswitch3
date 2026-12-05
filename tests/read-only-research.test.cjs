@@ -15,7 +15,7 @@ const loaded = new Module(filename, module);
 loaded.filename = filename;
 loaded.paths = Module._nodeModulePaths(path.dirname(filename));
 loaded._compile(output, filename);
-const { completeDailyCandles, findRecentDailyEmaCross, detectBearishChochMacd, detectBearishChochMacdEvents, emaSeries } = loaded.exports;
+const { completeDailyCandles, calculateDailyRegimeState, detectBearishChochMacd, detectBearishChochMacdEvents, emaSeries } = loaded.exports;
 
 const I4 = 4 * 60 * 60 * 1000, DAY = 6 * I4;
 function bar(timestamp, open, high, low, close) {
@@ -59,20 +59,39 @@ test("daily aggregator excludes an incomplete UTC day", () => {
   assert.equal(completeDailyCandles(full.slice(0, -1)).length, 29);
 });
 
-test("bullish daily EMA cross is detected only within the last three completed days", () => {
+test("regime state records the latest direction and a cross inside the 30-day window", () => {
   const closes = [];
   for (let i = 0; i < 32; i++) closes.push(i < 25 ? 100 - i : 75 + (i - 25) * 8);
-  const bars = dailySeries(closes);
-  const cross = findRecentDailyEmaCross(bars, 3);
-  assert.ok(cross);
-  assert.equal(cross.direction, "BULLISH");
-  assert.ok(cross.ageDays >= 0 && cross.ageDays <= 2);
+  const state = calculateDailyRegimeState(dailySeries(closes));
+  assert.equal(state.direction, "BULLISH");
+  assert.equal(state.crossHistoryAvailable, true);
+  assert.equal(state.crossedLast30Days, true);
+  assert.equal(state.mostRecentCrossDirection, "BULLISH");
+  assert.ok(state.mostRecentCrossTimestamp);
+  assert.ok(state.currentEma8 > state.currentEma21);
 });
 
-test("crosses older than the three-day notification window are ignored", () => {
+test("regime state retains an older cross date but marks the last-30-day flag false", () => {
   const closes = [];
-  for (let i = 0; i < 55; i++) closes.push(i < 25 ? 100 - i : 75 + (i - 25) * 2);
-  assert.equal(findRecentDailyEmaCross(dailySeries(closes), 3), null);
+  for (let i = 0; i < 70; i++) closes.push(i < 25 ? 100 - i : 75 + (i - 25) * 2);
+  const state = calculateDailyRegimeState(dailySeries(closes));
+  assert.equal(state.crossHistoryAvailable, true);
+  assert.equal(state.crossedLast30Days, false);
+  assert.equal(state.mostRecentCrossDirection, "BULLISH");
+  assert.ok(state.mostRecentCrossTimestamp);
+});
+
+test("regime cross status is unknown when the candle window cannot cover 30 days", () => {
+  const closes = Array.from({ length: 25 }, (_, i) => 100 - i);
+  const state = calculateDailyRegimeState(dailySeries(closes));
+  assert.equal(state.direction, "BEARISH");
+  assert.equal(state.crossHistoryAvailable, false);
+  assert.equal(state.crossedLast30Days, null);
+});
+
+test("regime state logging has no Telegram alert or trade-gating path", () => {
+  assert.ok(source.includes('from("regime_log")'));
+  assert.doesNotMatch(source, /sendRegimeAlert|claimRegimeCross|TELEGRAM_BOT_TOKEN/);
 });
 
 test("insufficient CHoCH candle history fails closed", () => {
