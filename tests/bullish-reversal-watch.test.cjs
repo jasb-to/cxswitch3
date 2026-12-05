@@ -10,7 +10,7 @@ require.extensions[".ts"] = (module, filename) => {
   }).outputText;
   module._compile(output, filename);
 };
-const { evaluateBullishReversalWatch } = require("../lib/bullish-reversal-watch.ts");
+const { evaluateBullishReversalWatch, evaluateBearishReversalWatch } = require("../lib/bullish-reversal-watch.ts");
 
 function candles(closes, step = 4 * 60 * 60 * 1000) {
   return closes.map((close, i) => ({
@@ -66,4 +66,16 @@ test("invalid indicator values fail closed", () => {
   const result = evaluateBullishReversalWatch(input);
   assert.equal(result.stage, "NO_SETUP");
   assert.match(result.warnings[0], /Invalid/);
+});
+
+test("bearish counterpart flags a downward Stoch RSI turn after an overbought reset", () => {
+  const input = baseInput();
+  input.fourHour = candles(Array.from({ length: 40 }, (_, i) => 80 + i * 0.4));
+  input.stochK = [92, 88, 82, 76];
+  input.stochD = [90, 89, 86, 80];
+  const result = evaluateBearishReversalWatch(input);
+  assert.equal(result.direction, "SHORT");
+  assert.equal(result.stage, "REVERSAL_WATCH");
+  assert.equal(result.tradeEligible, false);
+  assert.match(result.evidence[0], /turned downward/);
 });
