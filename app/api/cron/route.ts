@@ -7,6 +7,7 @@ import { CXSWITCH_VERSION } from "@/lib/version";
 import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
 import { sendAlert, sendManagementAlert } from "@/lib/telegram";
 import { narratePairState, runJarvis, reviewFiredSignal } from "@/lib/jarvis";
+import { runReadOnlyResearchObservers } from "@/lib/read-only-research";
 
 export const dynamic="force-dynamic";
 export const revalidate=0;
@@ -313,6 +314,26 @@ export async function GET(request:Request){
    if(!candles?.c1.length||!candles.c4.length||!candles.c15.length)return [];
    return [{pair,currentPrice:Number(candles.livePrice),momentumCandles4h:candles.c4.slice(-220)}];
  }).filter((market:any)=>Number.isFinite(market.currentPrice)&&market.currentPrice>0);
+
+ // Independent observation-only research: never feeds V29 active signals, alerts, or dashboard state.
+ // Failure is isolated so this hook cannot gate or interrupt production strategy evaluation.
+ try{
+   await runReadOnlyResearchObservers({
+     candlesByPair:new Map([...candleByPair.entries()].map(([pair,value])=>[pair,value.c4])),
+     getNext4hOpen:async(pair:string,signalCandleTimestamp:number)=>{
+       const nextTimestamp=signalCandleTimestamp+4*60*60*1000;
+       const bars=candleByPair.get(pair)?.c4??[];
+       const closedNext=bars.find((bar:any)=>Number(bar.timestamp)===nextTimestamp);
+       if(closedNext)return{timestamp:closedNext.timestamp,open:closedNext.open};
+       const live=await getLive4HCandle(pair);
+       if(Number(live.timestamp)!==nextTimestamp)return null;
+       return{timestamp:live.timestamp,open:live.open};
+     },
+     now:started
+   });
+ }catch(error){
+   console.error("[RESEARCH] Read-only observers failed; V29 continues unchanged",error);
+ }
 
  // Do not manage positions, evaluate entries, or write active_signals without
  // any complete market snapshot. In particular, preserve existing positions
