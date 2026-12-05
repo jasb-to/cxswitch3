@@ -29,6 +29,14 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Replay both reversal directions
         run: node scripts/bullish-reversal-watch-replay.mjs
+      - name: Compare reversal-watch variants with next-open paper trades
+        run: node scripts/reversal-watch-variant-comparison.mjs
+      - name: Upload variant comparison report
+        uses: actions/upload-artifact@v4
+        with:
+          name: reversal-watch-variant-comparison-report
+          path: artifacts/reversal-watch-variant-comparison.json
+          if-no-files-found: error
       - name: Upload detection report
         uses: actions/upload-artifact@v4
         with:
