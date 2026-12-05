@@ -37,8 +37,8 @@ function sampleChochBars() {
   const closes = Array(48).fill(100);
   closes.push(
     99, 96, 94, 96, 98,       // confirmed L1 at index 50
-    103, 106, 110, 107, 105,  // confirmed H1 at index 55
-    108, 111, 105, 112, 115,  // confirmed L2 at index 60
+    103, 106, 110, 109, 108,  // confirmed H1 at index 55; no intervening lower pivot
+    107, 106, 105, 112, 115,  // confirmed L2 at index 60
     117, 119, 120, 118, 117,  // confirmed H2 at index 65
     98                         // closed candle breaks below L2 at index 68
   );
