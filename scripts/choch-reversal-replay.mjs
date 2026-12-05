@@ -239,6 +239,9 @@ function forwardOutcome(bars, index, direction, atr, tf, horizonBars) {
   return {
     exitReason,
     netBeforeCostsPct: signedReturn,
+    netRBeforeCosts: signedReturn * entry / (100 * atr),
+    entry,
+    atr,
     targetBeforeStop: exitReason === 'TARGET',
     mfeAtr: mfe,
     maeAtr: mae,
@@ -262,6 +265,21 @@ function matchOneToOne(events, pivots, horizonBars) {
   return matches;
 }
 
+function tradeStats(outcomes, costBps = 0) {
+  const returns = outcomes.map(o =>
+    o.netRBeforeCosts - costBps * o.entry / (10000 * o.atr)
+  );
+  const gains = returns.filter(x => x > 0);
+  const losses = returns.filter(x => x < 0);
+  const grossProfit = gains.reduce((s, x) => s + x, 0);
+  const grossLoss = -losses.reduce((s, x) => s + x, 0);
+  return {
+    winRatePct: returns.length ? pct(gains.length / returns.length * 100) : null,
+    expectancyR: pct(mean(returns)),
+    profitFactor: grossLoss > 0 ? pct(grossProfit / grossLoss) : null,
+  };
+}
+
 function quarterBreakdown(events, bars, direction, tf, horizonBars) {
   const groups = new Map();
   for (const event of events) {
@@ -277,6 +295,9 @@ function quarterBreakdown(events, bars, direction, tf, horizonBars) {
       alerts: rows.length,
       target2AtrBeforeStop1AtrPct: outcomes.length ? pct(targetFirst / outcomes.length * 100) : null,
       meanDirectionalClose3dPct: pct(mean(outcomes.map(o=>o.close3dPct).filter(Number.isFinite))),
+      tradeStatsGross: tradeStats(outcomes),
+      tradeStats20bps: tradeStats(outcomes, 20),
+      tradeStats40bps: tradeStats(outcomes, 40),
     }];
   }));
 }
@@ -286,6 +307,7 @@ function summarizeVariant(events, pivots, bars, direction, tf, horizonBars) {
   const matches = matchOneToOne(matureEvents, pivots, horizonBars);
   const outcomes = matureEvents.map(e => ({ event: e, outcome: forwardOutcome(bars, e.index, direction, e.atr, tf, horizonBars) })).filter(x => x.outcome);
   const clean = outcomes.filter(x => x.outcome.targetBeforeStop).length;
+  const rawTradeOutcomes = outcomes.map(x => x.outcome);
   const close1d = outcomes.map(x => x.outcome.close1dPct).filter(Number.isFinite);
   const close3d = outcomes.map(x => x.outcome.close3dPct).filter(Number.isFinite);
   const mfe = outcomes.map(x => x.outcome.mfeAtr);
@@ -295,7 +317,7 @@ function summarizeVariant(events, pivots, bars, direction, tf, horizonBars) {
     alerts: matureEvents.length,
     matchedTurnarounds: matches.length,
     recallPct: pivots.length ? pct(matches.length / pivots.length * 100) : null,
-    alertPrecisionPct: matureEvents.length ? pct(matches.length / matureEvents.length * 100) : null,
+    alertToLocalLabelMatchPct: matureEvents.length ? pct(matches.length / matureEvents.length * 100) : null,
     medianDelayHours: median(delays),
     target2AtrBeforeStop1AtrPct: matureEvents.length ? pct(clean / matureEvents.length * 100) : null,
     meanDirectionalClose1dPct: pct(mean(close1d)),
@@ -303,6 +325,9 @@ function summarizeVariant(events, pivots, bars, direction, tf, horizonBars) {
     close3dSampleSize: close3d.length,
     medianMfeAtr: pct(median(mfe)),
     medianMaeAtr: pct(median(mae)),
+    tradeStatsGross: tradeStats(rawTradeOutcomes),
+    tradeStats20bps: tradeStats(rawTradeOutcomes, 20),
+    tradeStats40bps: tradeStats(rawTradeOutcomes, 40),
     byQuarter: quarterBreakdown(matureEvents, bars, direction, tf, horizonBars),
   };
 }
@@ -344,7 +369,7 @@ function aggregatePairs(results, timeframe) {
         alerts,
         matchedTurnarounds: matched,
         recallPct: totalPivots ? pct(matched / totalPivots * 100) : null,
-        alertPrecisionPct: alerts ? pct(matched / alerts * 100) : null,
+        alertToLocalLabelMatchPct: alerts ? pct(matched / alerts * 100) : null,
         medianPairDelayHours: median(delays),
         target2AtrBeforeStop1AtrPct: alerts ? pct(totalQuality / alerts) : null,
         meanDirectionalClose3dPct: close3SampleSize ? pct(close3Weighted / close3SampleSize) : null,
@@ -392,7 +417,7 @@ export async function main() {
       label: 'A confirmed 2+2 swing pivot is locally actionable when price reaches +2 pre-pivot ATR before -1 ATR within seven days after pivot confirmation. Labels are only for scoring and never enter the detector.',
       signalQuality: 'Each signal is evaluated at the next candle open. Target is +2 ATR and stop -1 ATR; if both touch in one candle, stop is counted first. This is a forward-quality diagnostic, not a full portfolio or production execution backtest.',
       matching: 'Greedy one-to-one matching: each alert and each actionable local pivot can be matched once, with alerts required between pivot confirmation and seven days later.',
-      limitations: 'Spot OHLC only; no fees, funding, spread, order book, liquidation data, portfolio limits, or live execution. Local swing labels do not equal major cycle bottoms/tops. The 1H and 4H samples have different start dates and are not directly pooled.',
+      limitations: 'Spot OHLC only; no funding, spread, order book, liquidation data, portfolio limits, or live execution. Fee-adjusted R is a per-alert diagnostic with 20/40 bps assumed round-trip cost, not a portfolio backtest. Local swing labels share confirmed pivot structure with the detector, so alertToLocalLabelMatchPct is not independent predictive precision. The 1H and 4H samples have different start dates and are not directly pooled.',
     },
     parameters: { left: PIVOT_LEFT, right: PIVOT_RIGHT, breakBufferAtr: BREAK_BUFFER_ATR, signalTargetAtr: SIGNAL_TARGET_ATR, signalStopAtr: SIGNAL_STOP_ATR },
     timeframes: Object.fromEntries(Object.entries(runs).map(([key, value]) => [key, {
