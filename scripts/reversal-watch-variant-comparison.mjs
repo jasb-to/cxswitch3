@@ -15,8 +15,8 @@ import { execFileSync } from "node:child_process";
 
 const SYMBOLS=["BTCUSDT","ETHUSDT","SOLUSDT","HYPEUSDT","DOGEUSDT","LINKUSDT","ZECUSDT","VIRTUALUSDT","NEARUSDT","SUIUSDT"];
 const I4=4*60*60*1000,DAY=24*60*60*1000,HOLD=42;
-const TRAIN_END=Date.parse("2026-01-01T00:00:00Z"),RECENT=Date.parse("2026-11-01T00:00:00Z");
-const FIRST_MONTH="2025-01",LAST_MONTH="2026-11",OOS=Date.parse("2026-11-01T00:00:00Z");
+const TRAIN_END=Date.parse("2025-01-01T00:00:00Z"),RECENT=Date.parse("2026-11-01T00:00:00Z");
+const FIRST_MONTH="2021-01",LAST_MONTH="2026-11";
 const COSTS=[20,40];
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 const dataRows=[];
@@ -129,9 +129,8 @@ function trainTest(trades,cost){
  const holdout=closed.filter(t=>t.entryTime>=TRAIN_END);
  const recent=holdout.filter(t=>t.entryTime>=RECENT);
  const byQuarter={};
- for(const q of ["2025Q1","2025Q2","2025Q3","2025Q4","2026Q1","2026Q2","2026Q3","2026Q4"]){
-  const [year,quarter]=[Number(q.slice(0,4)),Number(q.slice(5))];
-  const start=Date.UTC(year,(quarter-1)*3,1),end=Date.UTC(year,quarter*3,1);
+ for(let year=2021;year<=2026;year++)for(let quarter=1;quarter<=4;quarter++){
+  const q=`${year}Q${quarter}`,start=Date.UTC(year,(quarter-1)*3,1),end=Date.UTC(year,quarter*3,1);
   byQuarter[q]=summarize(closed.filter(t=>t.entryTime>=start&&t.entryTime<end),cost);
  }
  return{train2025:summarize(train,cost),holdout2026:summarize(holdout,cost),recentNovDec2026:summarize(recent,cost),byQuarter,all:summarize(closed,cost)};
@@ -176,8 +175,8 @@ async function main(){
   }
  }
  const report={generatedAt:new Date().toISOString(),source:"Binance Vision public Spot 4H monthly and daily kline archives",
- methodology:{coverage:"2025-01 to latest closed 4H candle, Dec 4 2026 where available; HYPE/VIRTUAL shorter native listing coverage",
-  train:"2025 calendar-year trades only; all configuration ranking is based solely on 2025",holdout:"2026-01-01 through latest closed 4H candle; no parameter selection on this period; November/December shown separately",
+ methodology:{coverage:"2021-01 to latest closed 4H candle, Dec 4 2026 where available; newer listings have shorter native coverage",
+  train:"2021-01-01 through 2024-12-31 UTC; all configuration ranking is based solely on this period",holdout:"2025-01-01 through latest closed 4H candle in December 2026; November/December 2026 shown separately",
   fills:"Next 4H open following signal close; fixed 1.5x ATR(14) stop; 2.25x ATR target (1.5R); 42-bar/7-day maximum; stop-first where stop and target touched in same candle",
   costs:"20 and 40 round-trip basis points deducted from realised percentage return, then converted to R",
   duplication:"One open paper position per pair and direction/variant at a time; rearm only after Stoch K returns through 50; no overlapping positions within a variant",
