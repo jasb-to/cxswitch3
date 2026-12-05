@@ -84,13 +84,13 @@ function signalAt(bars,f,i,direction,q,armed){
  return false;
 }
 function summarize(trades,costBps){
- const rs=trades.map(t=>t.netR-(costBps/100)/t.riskPct*100),wins=rs.filter(x=>x>0),losses=rs.filter(x=>x<0);
+ const rs=trades.map(t=>t.netR-(costBps/100)/t.riskPct),wins=rs.filter(x=>x>0),losses=rs.filter(x=>x<0);
  const gw=wins.reduce((a,b)=>a+b,0),gl=-losses.reduce((a,b)=>a+b,0);let equity=0,peak=0,dd=0;
  for(const r of rs){equity+=r;peak=Math.max(peak,equity);dd=Math.max(dd,peak-equity);}
  return{trades:rs.length,winRatePct:rs.length?+(wins.length/rs.length*100).toFixed(1):null,expectancyR:rs.length?+mean(rs).toFixed(4):null,profitFactor:gl?+(gw/gl).toFixed(3):gw?"Infinity":null,netR:+rs.reduce((a,b)=>a+b,0).toFixed(2),maxDrawdownR:+dd.toFixed(2),avgHoldHours:trades.length?+mean(trades.map(t=>t.holdBars*4)).toFixed(1):null};
 }
 function replayVariant(pair,bars,f,direction,q){
- const trades=[];let armed=true,position=null,cooldownUntil=-1;
+ const trades=[];let armed=true,position=null;
  for(let i=40;i<bars.length-1;i++){
   if(direction==="LONG"&&f.k[i]>=50)armed=true;
   if(direction==="SHORT"&&f.k[i]<=50)armed=true;
@@ -102,7 +102,7 @@ function replayVariant(pair,bars,f,direction,q){
     else if(i-position.entryIndex+1>=HOLD){reason="TIME";exit=b.close;}
     if(reason){const grossPct=(direction==="LONG"?exit-position.entry:position.entry-exit)/position.entry*100;trades.push({pair,direction,signalTime:position.signalTime,entryTime:bars[position.entryIndex].timestamp,entry:position.entry,exit,reason,netR:grossPct/position.riskPct,riskPct:position.riskPct,holdBars:i-position.entryIndex+1});position=null;closedNow=true;}
   }
-  if(position||closedNow||!armed||i>=cooldownUntil)continue;
+  if(position||closedNow||!armed)continue;
   if(!signalAt(bars,f,i,direction,q,armed))continue;
   const volatility=atrAt(bars,i);if(!(volatility>0))continue;
   const entry=bars[i+1].open,risk=1.5*volatility,riskPct=risk/entry*100;
@@ -110,7 +110,7 @@ function replayVariant(pair,bars,f,direction,q){
   position={signalTime:bars[i].timestamp+I4,entryIndex:i+1,entry,riskPct,
     stop:direction==="LONG"?entry-risk:entry+risk,
     target:direction==="LONG"?entry+2.25*volatility:entry-2.25*volatility};
-  armed=false;cooldownUntil=i+1;
+  armed=false;
  }
  if(position){const b=bars.at(-1),exit=b.close,grossPct=(direction==="LONG"?exit-position.entry:position.entry-exit)/position.entry*100;trades.push({pair,direction,signalTime:position.signalTime,entryTime:bars[position.entryIndex].timestamp,entry:position.entry,exit,reason:"END",netR:grossPct/position.riskPct,riskPct:position.riskPct,holdBars:bars.length-1-position.entryIndex+1});}
  return trades;
