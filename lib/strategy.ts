@@ -501,7 +501,7 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  // candles4h is the caller-provided closed-candle series; K, D and prevK are
  // calculated together from its closes. Never use a forming candle for this guard.
  if(EXHAUSTION_VETO_ENABLED){
-  const previousCandleIsAdjacent=bars.length>=2&&bars[bars.length-1].timestamp-bars[bars.length-2].timestamp===4*60*60*1000;
+  const previousCandleIsAdjacent=bars.length>=2&&bars.every((bar,index)=>index===0||bar.timestamp-bars[index-1].timestamp===4*60*60*1000);
   const veto=getStochTurnVetoReason(direction,st.k,st.d,st.prevK,true,previousCandleIsAdjacent);
   if(veto){
    const missingIndex=bars.length-1,missingTimestamp=bars[missingIndex]?.timestamp??candleTimestamp;
