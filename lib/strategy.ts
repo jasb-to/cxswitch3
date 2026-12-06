@@ -247,10 +247,10 @@ function rsiSeries(closes: number[], period: number = 14): number[] {
 }
 
 // --- STOCHRSI (TradingView exact) ---
-function stochRsi(closes: number[], rsiPeriod: number = 14, stochPeriod: number = 14, kSmooth: number = 3, dSmooth: number = 3): { k: number; d: number; prevK: number | null } {
+export function stochRsi(closes: number[], rsiPeriod: number = 14, stochPeriod: number = 14, kSmooth: number = 3, dSmooth: number = 3): { k: number; d: number; prevK: number | null; kSeries: number[] } {
   const rsiValues = rsiSeries(closes, rsiPeriod);
   
-  if (rsiValues.length < stochPeriod + kSmooth - 1) return { k: 50, d: 50, prevK: null };
+  if (rsiValues.length < stochPeriod + kSmooth - 1) return { k: 50, d: 50, prevK: null, kSeries: [] };
   
   const rawK: number[] = [];
   for (let i = stochPeriod - 1; i < rsiValues.length; i++) {
@@ -274,7 +274,7 @@ function stochRsi(closes: number[], rsiPeriod: number = 14, stochPeriod: number 
   const currentK = kValues[kValues.length - 1];
   const currentD = avg(kValues.slice(-dSmooth));
   
-  return { k: Math.round(currentK * 10) / 10, d: Math.round(currentD * 10) / 10, prevK: kValues.length >= 2 ? Math.round(kValues[kValues.length - 2] * 10) / 10 : null };
+  return { k: Math.round(currentK * 10) / 10, d: Math.round(currentD * 10) / 10, prevK: kValues.length >= 2 ? Math.round(kValues[kValues.length - 2] * 10) / 10 : null, kSeries: kValues.map(value => Math.round(value * 10) / 10) };
 }
 
 /** Returns the fail-safe veto reason for the optional V29 Stoch turn guard. */
