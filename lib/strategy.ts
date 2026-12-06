@@ -269,7 +269,7 @@ export function stochRsi(closes: number[], rsiPeriod: number = 14, stochPeriod: 
     kValues.push(avg(rawK.slice(i - kSmooth + 1, i + 1)));
   }
   
-  if (kValues.length < dSmooth) return { k: 50, d: 50, prevK: null };
+  if (kValues.length < dSmooth) return { k: 50, d: 50, prevK: null, kSeries: kValues.map(value => Math.round(value * 10) / 10) };
   
   const currentK = kValues[kValues.length - 1];
   const currentD = avg(kValues.slice(-dSmooth));
