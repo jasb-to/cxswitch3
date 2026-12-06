@@ -80,6 +80,7 @@ test("flag-off path wraps the optional guard and leaves stops/targets untouched"
   const generateEnd = source.indexOf("\nexport function ", generateStart + 20);
   const generate = source.slice(generateStart, generateEnd);
   assert.match(generate, /if\(EXHAUSTION_VETO_ENABLED\)\{/);
+  assert.match(generate, /bars\.every\(\(bar,index\)=>index===0\|\|bar\.timestamp-bars\[index-1\]\.timestamp===4\*60\*60\*1000\)/);
   assert.match(generate, /const stop=direction==="LONG"\?price-2\*volatility:price\+2\*volatility/);
   assert.match(generate, /const target=direction==="LONG"\?price\+TARGET_ATR_MULTIPLIER\*volatility:price-TARGET_ATR_MULTIPLIER\*volatility/);
   assert.match(generate, /debug\.push\("\[CONFIG\] exhaustion_veto_enabled="\+EXHAUSTION_VETO_ENABLED\)/);
