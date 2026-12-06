@@ -505,7 +505,9 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
   const veto=getStochTurnVetoReason(direction,st.k,st.d,st.prevK,true,previousCandleIsAdjacent);
   if(veto){
    const missingIndex=bars.length-1,missingTimestamp=bars[missingIndex]?.timestamp??candleTimestamp;
-   debug.push("[VETO] "+veto+" | pair="+pair+" | direction="+direction+" | index="+missingIndex+" | candleTimestamp="+missingTimestamp+" | prevK="+(st.prevK===null?"missing":st.prevK));
+   const vetoContext="pair="+pair+" | direction="+direction+" | index="+missingIndex+" | candleTimestamp="+missingTimestamp+" | K="+st.k+" | D="+st.d+" | prevK="+(st.prevK===null?"missing":st.prevK);
+   debug.push("[WOULD_HAVE_FIRED] "+vetoContext);
+   debug.push("[VETO] "+veto+" | "+vetoContext);
    return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};
   }
  }
