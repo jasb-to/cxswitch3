@@ -67,12 +67,17 @@ test("K, D and prevK are returned from one smoothed series with no candle offset
   assert.equal(st.kSeries.length, closes.length - 29);
 });
 
-test("the entry trigger remains strictly K>80 for SHORT and K<20 for LONG", () => {
+test("the entry trigger remains strict at K=80 and K=20 boundaries", () => {
   const generateStart = source.indexOf("export function generateSignal(");
   const generateEnd = source.indexOf("\nexport function ", generateStart + 20);
   const generate = source.slice(generateStart, generateEnd);
-  assert.match(generate, /direction==="LONG"\?st\.k<20:direction==="SHORT"\?st\.k>80:false/);
-  assert.doesNotMatch(generate, /st\.k>=80|st\.k<=20/);
+  const match = generate.match(/const extreme=(direction==="LONG"\?st\.k<20:direction==="SHORT"\?st\.k>80:false);/);
+  assert.ok(match, "production strict trigger expression must remain unchanged");
+  const isExtreme = new Function("direction", "st", "return " + match[1].slice("const extreme=".length, -1) + ";");
+  assert.equal(isExtreme("SHORT", { k: 80 }), false);
+  assert.equal(isExtreme("SHORT", { k: 80.1 }), true);
+  assert.equal(isExtreme("LONG", { k: 20 }), false);
+  assert.equal(isExtreme("LONG", { k: 19.9 }), true);
 });
 
 test("flag-off path wraps the optional guard and leaves stops/targets untouched", () => {
