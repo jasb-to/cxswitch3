@@ -244,6 +244,11 @@ function rsiSeries(closes: number[], period: number = 14): number[] {
   return series;
 }
 
+// ENTRY_1 reversal confirmation: use closed-candle Stoch RSI %K slope, not a %K/%D crossover.
+export function isStochSlopeAligned(direction:"LONG"|"SHORT",currentK:number,previousK:number):boolean {
+  return direction==="LONG"?currentK>previousK:currentK<previousK;
+}
+
 // --- STOCHRSI (TradingView exact) ---
 function stochRsi(closes: number[], rsiPeriod: number = 14, stochPeriod: number = 14, kSmooth: number = 3, dSmooth: number = 3): { k: number; d: number } {
   const rsiValues = rsiSeries(closes, rsiPeriod);
@@ -450,18 +455,21 @@ export function evaluateGates(pair:string,candles4h:Candle[],currentPrice:number
  const bars=[...candles4h],price=currentPrice??bars.at(-1)?.close??0;
  const daily=aggregateTo1D(bars),macro=trend1DMacro(daily),closes=bars.map(x=>x.close),st=stochRsi(closes);
  const direction=macro.direction,extreme=direction==="LONG"?st.k<20:direction==="SHORT"?st.k>80:false;
+ const previousSt=closes.length>1?stochRsi(closes.slice(0,-1)):null;
+ const stochTurning=!!direction&&!!previousSt&&isStochSlopeAligned(direction,st.k,previousSt.k);
  const active=activeSignals.some(x=>x.pair===pair);
- const ready=!!direction&&extreme&&!active&&bars.length>=30;
+ const ready=!!direction&&extreme&&stochTurning&&!active&&bars.length>=30;
  const missing:string[]=[];
  if(!direction)missing.push("completed daily EMA8/21 direction unavailable");
  if(!extreme)missing.push("4H Stoch RSI not at directional extreme");
+ if(direction&&!stochTurning)missing.push("4H Stoch RSI %K slope has not turned in the trade direction");
  if(active)missing.push("active position already exists for pair");
  return {
   direction:ready?direction:null,
   trendline:null,trendlines:{macro:null},
   alignment:{daily:direction,entry1Daily:direction,fourH:null,regime:"NOT_USED",sizeMultiplier:1,momentumAligned:null,exhaustion:null},
   momentumAligned:null,exhaustion:null,filtersPass:true,
-  trigger:{entry1:ready,entry2:false,signalType:ready?"ENTRY_1":null,nearTrendline:null,stochExtreme:extreme,stochTurning:false,beyondTrendline:false,confirming:false,emaAligned:null,entry1Reason:ready?"Completed daily EMA8/21 + closed 4H Stoch RSI extreme":"not_ready",entry2Reason:"disabled"},
+  trigger:{entry1:ready,entry2:false,signalType:ready?"ENTRY_1":null,nearTrendline:null,stochExtreme:extreme,stochTurning,beyondTrendline:false,confirming:false,emaAligned:null,entry1Reason:ready?"Completed daily EMA8/21 + closed 4H Stoch RSI extreme":"not_ready",entry2Reason:"disabled"},
   stopCalc:null,missing,allPassed:ready,price
  };
 }
@@ -473,12 +481,15 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  const price=currentPrice??bars.at(-1)!.close,closes=bars.map(x=>x.close),st=stochRsi(closes),rv=rsi(closes),av=adx(bars);
  const candleTimestamp=bars.at(-1)!.timestamp;
  const extreme=direction==="LONG"?st.k<20:direction==="SHORT"?st.k>80:false;
+ const previousSt=closes.length>1?stochRsi(closes.slice(0,-1)):null;
+ const stochTurning=!!direction&&!!previousSt&&isStochSlopeAligned(direction,st.k,previousSt.k);
  const activePairPosition=_activeSignals.some(x=>x.pair===pair);
- debug.push("[MINIMAL STRATEGY] "+pair+" | completed daily EMA8/21="+(direction??"NONE")+" | closed 4H Stoch K="+st.k+" | directionalExtreme="+extreme);
+ debug.push("[MINIMAL STRATEGY] "+pair+" | completed daily EMA8/21="+(direction??"NONE")+" | closed 4H Stoch K="+st.k+" previousK="+(previousSt?.k??"N/A")+" | directionalExtreme="+extreme+" | slopeAligned="+stochTurning);
  if(!direction)debug.push("[WAIT] Need 25 completed UTC daily candles and a daily EMA8/21 direction");
  if(!extreme)debug.push("[WAIT] 4H Stoch RSI has not reached the directional extreme (LONG <20 / SHORT >80)");
+ if(direction&&!stochTurning)debug.push("[WAIT] 4H Stoch RSI %K has not turned in the trade direction on the latest closed candle");
  if(activePairPosition)debug.push("[SUPPRESSED] active_position_exists");
- if(!direction||!extreme||activePairPosition)
+ if(!direction||!extreme||!stochTurning||activePairPosition)
   return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};
  const volatility=atr(bars,14);
  if(!Number.isFinite(volatility)||volatility<=0){debug.push("[SIGNAL BLOCKED] invalid 4H ATR(14)");return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};}
@@ -489,7 +500,7 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
   entry:price,stop,tp1:target,tp2:target,rr:2.5,
   adx:Math.round(av*10)/10,rsi:Math.round(rv*10)/10,stochK:st.k,stochD:st.d,
   expectedMove:Math.round(Math.abs(target-price)/price*1000)/10,
-  reason:direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme | 2x ATR stop / 5x ATR target",
+  reason:direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme + %K slope confirmation | 2x ATR stop / 5x ATR target",
   timestamp:now,version:CURRENT_SIGNAL_VERSION,entryCandleTimestamp:candleTimestamp,
   context:{dailyDirection:direction,entry1Direction:direction,closed4hTimestamp:candleTimestamp}
  };
@@ -544,15 +555,17 @@ export function getMarketSnapshot(pair:string,_candles1h:Candle[],candles4h:Cand
  const trendlinePrice=trendline?.price??null;
  const trendlineDistancePct=trendlinePrice!==null&&trendlinePrice>0?Math.abs((bars.at(-1)?.close??0)-trendlinePrice)/trendlinePrice*100:null;
  const extreme=direction==="LONG"?st.k<20:direction==="SHORT"?st.k>80:false;
+ const previousSt=q.length>1?stochRsi(q.slice(0,-1)):null;
+ const stochTurning=!!direction&&!!previousSt&&isStochSlopeAligned(direction,st.k,previousSt.k);
  return{
   pair,price:bars.at(-1)?.close??0,timestamp:Date.now(),
   trend:direction==="LONG"?"BULL":direction==="SHORT"?"BEAR":"NEUTRAL",regime:"NOT_USED",
   dailyDirection:direction,entry1Direction:direction,alignedDirection:direction,dailyStrength:macro.strength,
   dailyClose:dq.at(-1)??0,dailyE8:e8,dailyE21:e21,ema8_1d:e8,ema21_1d:e21,
-  stochK:st.k,stochD:st.d,stochK4h:st.k,stochD4h:st.d,stochK1d:st1.k,stochD1d:st1.d,
+  stochK:st.k,stochD:st.d,stochK4h:st.k,stochD4h:st.d,stochK4hPrevious:previousSt?.k??null,stochSlopeAligned:stochTurning,stochK1d:st1.k,stochD1d:st1.d,
   adx:av,rsi:rv,atr4h:volatility,trendlinePrice,trendlineDistancePct,distToTrendline:trendlineDistancePct,
   sizeMultiplier:1,momentumAligned:null,exhaustion:null,
-  strategyStatus:!direction?"WAIT — completed daily EMA8/21 unavailable":extreme?"READY — daily EMA8/21 + 4H Stoch RSI extreme":"WAIT — waiting for 4H Stoch RSI K "+(direction==="LONG"?"below 20":"above 80")
+  strategyStatus:!direction?"WAIT — completed daily EMA8/21 unavailable":!extreme?"WAIT — waiting for 4H Stoch RSI K "+(direction==="LONG"?"below 20":"above 80"):stochTurning?"READY — daily EMA8/21 + 4H Stoch RSI extreme + K slope":"WAIT — 4H Stoch RSI %K has not turned in trade direction"
  };
 }
 
