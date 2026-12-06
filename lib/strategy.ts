@@ -37,6 +37,8 @@ export function priceRound(price:number):number {
 }
 
 export const CURRENT_SIGNAL_VERSION = 29;
+// Preview-only feature flag. Unset/false preserves the V29 entry path.
+export const EXHAUSTION_VETO_ENABLED = process.env.EXHAUSTION_VETO_ENABLED === "true";
 const MIN_RR = 1.5;
 const TARGET_ATR_MULTIPLIER = 5;
 const MAX_LEVERAGE = 15;
@@ -245,10 +247,10 @@ function rsiSeries(closes: number[], period: number = 14): number[] {
 }
 
 // --- STOCHRSI (TradingView exact) ---
-function stochRsi(closes: number[], rsiPeriod: number = 14, stochPeriod: number = 14, kSmooth: number = 3, dSmooth: number = 3): { k: number; d: number } {
+function stochRsi(closes: number[], rsiPeriod: number = 14, stochPeriod: number = 14, kSmooth: number = 3, dSmooth: number = 3): { k: number; d: number; prevK: number | null } {
   const rsiValues = rsiSeries(closes, rsiPeriod);
   
-  if (rsiValues.length < stochPeriod + kSmooth - 1) return { k: 50, d: 50 };
+  if (rsiValues.length < stochPeriod + kSmooth - 1) return { k: 50, d: 50, prevK: null };
   
   const rawK: number[] = [];
   for (let i = stochPeriod - 1; i < rsiValues.length; i++) {
@@ -267,12 +269,27 @@ function stochRsi(closes: number[], rsiPeriod: number = 14, stochPeriod: number 
     kValues.push(avg(rawK.slice(i - kSmooth + 1, i + 1)));
   }
   
-  if (kValues.length < dSmooth) return { k: 50, d: 50 };
+  if (kValues.length < dSmooth) return { k: 50, d: 50, prevK: null };
   
   const currentK = kValues[kValues.length - 1];
   const currentD = avg(kValues.slice(-dSmooth));
   
-  return { k: Math.round(currentK * 10) / 10, d: Math.round(currentD * 10) / 10 };
+  return { k: Math.round(currentK * 10) / 10, d: Math.round(currentD * 10) / 10, prevK: kValues.length >= 2 ? Math.round(kValues[kValues.length - 2] * 10) / 10 : null };
+}
+
+/** Returns the fail-safe veto reason for the optional V29 Stoch turn guard. */
+export function getStochTurnVetoReason(
+  direction: Direction,
+  k: number,
+  d: number,
+  prevK: number | null,
+  enabled: boolean = EXHAUSTION_VETO_ENABLED,
+  previousCandleIsAdjacent: boolean = true
+): "turn_data_missing" | "no_bearish_turn" | "no_bullish_turn" | null {
+  if (!enabled) return null;
+  if (prevK === null || !previousCandleIsAdjacent) return "turn_data_missing";
+  if (direction === "SHORT") return k < d && k < prevK ? null : "no_bearish_turn";
+  return k > d && k > prevK ? null : "no_bullish_turn";
 }
 
 // --- WILDER SMOOTHING ---
@@ -468,6 +485,7 @@ export function evaluateGates(pair:string,candles4h:Candle[],currentPrice:number
 
 export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[],candles15m:Candle[],currentPrice?:number,nowOverride?:number,_lastBreakout?:any,_entry1State?:any,_entry2AlreadyFired=false,_activeSignals:Array<{pair:string;direction:"LONG"|"SHORT";type?:string;tp1?:number;tp2?:number;target?:number}> =[]):SignalResult {
  const debug:string[]=[],bars=[...candles4h],now=nowOverride??Date.now();
+ debug.push("[CONFIG] exhaustion_veto_enabled="+EXHAUSTION_VETO_ENABLED);
  if(bars.length<30){debug.push("[WAIT] Insufficient 4H candle data");return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};}
  const daily=aggregateTo1D(bars),macro=trend1DMacro(daily),direction=macro.direction;
  const price=currentPrice??bars.at(-1)!.close,closes=bars.map(x=>x.close),st=stochRsi(closes),rv=rsi(closes),av=adx(bars);
@@ -480,6 +498,17 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  if(activePairPosition)debug.push("[SUPPRESSED] active_position_exists");
  if(!direction||!extreme||activePairPosition)
   return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};
+ // candles4h is the caller-provided closed-candle series; K, D and prevK are
+ // calculated together from its closes. Never use a forming candle for this guard.
+ if(EXHAUSTION_VETO_ENABLED){
+  const previousCandleIsAdjacent=bars.length>=2&&bars[bars.length-1].timestamp-bars[bars.length-2].timestamp===4*60*60*1000;
+  const veto=getStochTurnVetoReason(direction,st.k,st.d,st.prevK,true,previousCandleIsAdjacent);
+  if(veto){
+   const missingIndex=bars.length-1,missingTimestamp=bars[missingIndex]?.timestamp??candleTimestamp;
+   debug.push("[VETO] "+veto+" | pair="+pair+" | direction="+direction+" | index="+missingIndex+" | candleTimestamp="+missingTimestamp+" | prevK="+(st.prevK===null?"missing":st.prevK));
+   return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};
+  }
+ }
  const volatility=atr(bars,14);
  if(!Number.isFinite(volatility)||volatility<=0){debug.push("[SIGNAL BLOCKED] invalid 4H ATR(14)");return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};}
  const stop=direction==="LONG"?price-2*volatility:price+2*volatility;
