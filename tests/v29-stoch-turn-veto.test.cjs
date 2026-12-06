@@ -73,7 +73,7 @@ test("the entry trigger remains strict at K=80 and K=20 boundaries", () => {
   const generate = source.slice(generateStart, generateEnd);
   const match = generate.match(/const extreme=(direction==="LONG"\?st\.k<20:direction==="SHORT"\?st\.k>80:false);/);
   assert.ok(match, "production strict trigger expression must remain unchanged");
-  const isExtreme = new Function("direction", "st", "return " + match[1].slice("const extreme=".length, -1) + ";");
+  const isExtreme = new Function("direction", "st", "return " + match[1] + ";");
   assert.equal(isExtreme("SHORT", { k: 80 }), false);
   assert.equal(isExtreme("SHORT", { k: 80.1 }), true);
   assert.equal(isExtreme("LONG", { k: 20 }), false);
