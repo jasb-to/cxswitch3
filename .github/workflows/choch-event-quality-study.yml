@@ -1,0 +1,31 @@
+name: CHoCH Event Quality Study
+
+on:
+  push:
+    branches:
+      - research/choch-event-quality-20261206
+
+permissions:
+  contents: read
+
+jobs:
+  event-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Run event-level classifier and forward-return study
+        run: node scripts/choch-event-quality-study.mjs
+      - name: Upload event census, feature tables and forward returns
+        uses: actions/upload-artifact@v4
+        with:
+          name: choch-event-quality-study
+          path: artifacts/choch-event-quality.json
+          if-no-files-found: error
