@@ -469,7 +469,7 @@ export function evaluateGates(pair:string,candles4h:Candle[],currentPrice:number
   trendline:null,trendlines:{macro:null},
   alignment:{daily:direction,entry1Daily:direction,fourH:null,regime:"NOT_USED",sizeMultiplier:1,momentumAligned:null,exhaustion:null},
   momentumAligned:null,exhaustion:null,filtersPass:true,
-  trigger:{entry1:ready,entry2:false,signalType:ready?"ENTRY_1":null,nearTrendline:null,stochExtreme:extreme,stochTurning,beyondTrendline:false,confirming:false,emaAligned:null,entry1Reason:ready?"Completed daily EMA8/21 + closed 4H Stoch RSI extreme":"not_ready",entry2Reason:"disabled"},
+  trigger:{entry1:ready,entry2:false,signalType:ready?"ENTRY_1":null,nearTrendline:null,stochExtreme:extreme,stochTurning,beyondTrendline:false,confirming:false,emaAligned:null,entry1Reason:ready?"Completed daily EMA8/21 + closed 4H Stoch RSI extreme + %K slope confirmation":"not_ready",entry2Reason:"disabled"},
   stopCalc:null,missing,allPassed:ready,price
  };
 }
