@@ -14,7 +14,6 @@ const SYMBOLS=["BTCUSDT","ETHUSDT","SOLUSDT","DOGEUSDT","LINKUSDT","ZECUSDT","NE
 const I4=14400000, DAY=86400000, HOLD=42, TRAIN_END=Date.parse("2025-01-01T00:00:00Z"), Q4=Date.parse("2026-10-01T00:00:00Z");
 const COSTS=[20,40], WINDOWS=[0,1,2,3], EXIT_MODES=[{name:"1.5ATR_2.25ATR",stop:1.5,target:2.25},{name:"1ATR_2ATR",stop:1,target:2}];
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
-const median=a=>{if(!a.length)return null;const x=[...a].sort((a,b)=>a-b);return x[Math.floor(x.length/2)];};
 const months=(a,b)=>{const o=[];let[y,m]=a.split("-").map(Number);const[ey,em]=b.split("-").map(Number);while(y<ey||(y===ey&&m<=em)){o.push(y+"-"+String(m).padStart(2,"0"));m++;if(m===13){m=1;y++;}}return o;};
 async function pool(xs,n,fn){let next=0;await Promise.all(Array.from({length:Math.min(n,xs.length)},async()=>{while(true){const i=next++;if(i>=xs.length)return;await fn(xs[i]);}}));}
 async function load(symbol){
@@ -52,6 +51,7 @@ function makeCandidates(bars){
   cross.SHORT[i]=e5[i-1]!=null&&e13[i-1]!=null&&e5[i]!=null&&e13[i]!=null&&e5[i-1]>=e13[i-1]&&e5[i]<e13[i];
   aligned.LONG[i]=e5[i]!=null&&e13[i]!=null&&e5[i]>e13[i];
   aligned.SHORT[i]=e5[i]!=null&&e13[i]!=null&&e5[i]<e13[i];
+  if(i>40){const sn=aligned.SHORT[i]&&e5[i]<e5[i-1]&&e13[i]<e13[i-1],sp=aligned.SHORT[i-1]&&e5[i-1]<e5[i-2]&&e13[i-1]<e13[i-2];const ln=aligned.LONG[i]&&e5[i]>e5[i-1]&&e13[i]>e13[i-1],lp=aligned.LONG[i-1]&&e5[i-1]>e5[i-2]&&e13[i-1]>e13[i-2];if(sn&&!sp)add("EMA5_13_SLOPE_ALIGNMENT","SHORT",i);if(ln&&!lp)add("EMA5_13_SLOPE_ALIGNMENT","LONG",i);}
   const vm=median(vol.slice(i-20,i));volumeOK[i]=vm>0&&vol[i]>=1.5*vm;
   const ranges=bars.slice(i-20,i).map(x=>x.high-x.low),rm=median(ranges);atrExpansion[i]=rm>0&&(bars[i].high-bars[i].low)>=1.5*rm;
  }
