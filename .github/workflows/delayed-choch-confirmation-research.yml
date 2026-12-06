@@ -1,0 +1,31 @@
+name: Delayed CHoCH Confirmation Research
+
+on:
+  push:
+    branches:
+      - research/delayed-choch-confirmation-20261206
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Run delayed confirmation matrix
+        run: node scripts/delayed-choch-confirmation-research.mjs
+      - name: Upload report and full trade ledger
+        uses: actions/upload-artifact@v4
+        with:
+          name: delayed-choch-confirmation-report
+          path: artifacts/delayed-choch-confirmation.json
+          if-no-files-found: error
