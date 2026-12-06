@@ -31,7 +31,7 @@ function atr(b,i,p=14){const x=[];for(let j=Math.max(1,i-p+1);j<=i;j++){const c=
 function median(a){if(!a.length)return null;const x=[...a].sort((a,b)=>a-b);return x[Math.floor(x.length/2)];}
 function dailyBars(bars){const m=new Map();for(const b of bars){const t=Math.floor(b.timestamp/DAY)*DAY;let d=m.get(t);if(!d){d={timestamp:t,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume};m.set(t,d);}else{d.high=Math.max(d.high,b.high);d.low=Math.min(d.low,b.low);d.close=b.close;d.volume+=b.volume;}}return [...m.values()].sort((a,b)=>a.timestamp-b.timestamp);}
 function dailyLabels(bars){
- const d=dailyBars(bars),c=d.map(x=>x.close),e8=ema(c,8),e21=ema(c,21),cross={LONG:[],SHORT:[]},swing={LONG:[],SHORT:[]};
+ const d=dailyBars(bars);while(d.length&&d.at(-1).timestamp+DAY>bars.at(-1).timestamp+I4)d.pop();const c=d.map(x=>x.close),e8=ema(c,8),e21=ema(c,21),cross={LONG:[],SHORT:[]},swing={LONG:[],SHORT:[]};
  for(let i=1;i<d.length;i++){if(e8[i-1]!=null&&e21[i-1]!=null&&e8[i]!=null&&e21[i]!=null){if(e8[i-1]<=e21[i-1]&&e8[i]>e21[i])cross.LONG.push(d[i].timestamp+DAY);if(e8[i-1]>=e21[i-1]&&e8[i]<e21[i])cross.SHORT.push(d[i].timestamp+DAY);}}
  // Independent daily swing label: 3L/3R pivot, then close through the prior 10-day opposite range.
  for(let i=13;i<d.length-3;i++){
@@ -51,11 +51,11 @@ function makeCandidates(bars){
   cross.SHORT[i]=e5[i-1]!=null&&e13[i-1]!=null&&e5[i]!=null&&e13[i]!=null&&e5[i-1]>=e13[i-1]&&e5[i]<e13[i];
   aligned.LONG[i]=e5[i]!=null&&e13[i]!=null&&e5[i]>e13[i];
   aligned.SHORT[i]=e5[i]!=null&&e13[i]!=null&&e5[i]<e13[i];
-  if(i>40){const sn=aligned.SHORT[i]&&e5[i]<e5[i-1]&&e13[i]<e13[i-1],sp=aligned.SHORT[i-1]&&e5[i-1]<e5[i-2]&&e13[i-1]<e13[i-2];const ln=aligned.LONG[i]&&e5[i]>e5[i-1]&&e13[i]>e13[i-1],lp=aligned.LONG[i-1]&&e5[i-1]>e5[i-2]&&e13[i-1]>e13[i-2];if(sn&&!sp)add("EMA5_13_SLOPE_ALIGNMENT","SHORT",i);if(ln&&!lp)add("EMA5_13_SLOPE_ALIGNMENT","LONG",i);}
   const vm=median(vol.slice(i-20,i));volumeOK[i]=vm>0&&vol[i]>=1.5*vm;
   const ranges=bars.slice(i-20,i).map(x=>x.high-x.low),rm=median(ranges);atrExpansion[i]=rm>0&&(bars[i].high-bars[i].low)>=1.5*rm;
  }
  const out={};const add=(name,dir,idx,meta={})=>{if(idx>=40&&idx<n-1){(out[name]??=[]).push({pair:null,direction:dir,index:idx,signalTime:bars[idx].timestamp+I4,...meta});}};
+ for(let i=41;i<n-1;i++){const sn=aligned.SHORT[i]&&e5[i]<e5[i-1]&&e13[i]<e13[i-1],sp=aligned.SHORT[i-1]&&e5[i-1]<e5[i-2]&&e13[i-1]<e13[i-2];const ln=aligned.LONG[i]&&e5[i]>e5[i-1]&&e13[i]>e13[i-1],lp=aligned.LONG[i-1]&&e5[i-1]>e5[i-2]&&e13[i-1]>e13[i-2];if(sn&&!sp)add("EMA5_13_SLOPE_ALIGNMENT","SHORT",i);if(ln&&!lp)add("EMA5_13_SLOPE_ALIGNMENT","LONG",i);}
  for(const w of WINDOWS){for(const dir of ["SHORT","LONG"]){const name="CHOCH_MACD_EMA_CROSS_W"+w;for(const e of events){if(e.direction!==dir||!e.macdContraction)continue;let ix=null;for(let j=e.index;j<=Math.min(n-2,e.index+w);j++)if(cross[dir][j]){ix=j;break;}if(ix!==null)add(name,dir,ix,{chochIndex:e.index,structureKey:e.structureKey,confirmLag:ix-e.index});}}
  }
  for(const dir of ["SHORT","LONG"]){
