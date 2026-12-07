@@ -90,8 +90,9 @@ test("ENTRY_1 structural gate is an OR and retains the existing Stoch slope in b
   assert.match(source, /const shortReady = shortPivotLevel !== null \|\| shortMacdExhaustion/);
   assert.match(source, /const longReady = longPivotLevel !== null \|\| longMacdExhaustion/);
   assert.match(evaluate, /extreme&&stochTurning&&structuralReady/);
-  assert.match(generate, /extreme&&stochTurning&&structuralReady/);
   assert.match(generate, /!direction\|\|!extreme\|\|!stochTurning\|\|!structuralReady\|\|activePairPosition/);
   assert.match(generate, /isStochSlopeAligned\(direction,st\.k,previousSt\.k\)/);
   assert.match(generate, /structuralTrigger/);
+  const fill = source.slice(source.indexOf("/** Reprice a candidate"), source.indexOf("// Display-only trendline"));
+  assert.match(fill, /signal\.entry1Trigger/);
 });
