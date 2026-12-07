@@ -37,10 +37,11 @@ test("ENTRY_1 retains the existing directional extremes and adds slope confirmat
     strategySource.indexOf("/** Reprice a candidate"),
   );
   assert.match(evaluate, /stochTurning=!!direction&&!!previousSt&&isStochSlopeAligned\(direction,st\.k,previousSt\.k\)/);
-  assert.match(evaluate, /ready=!!direction&&extreme&&stochTurning&&!active/);
-  assert.match(generate, /ready|if\(!direction\|\|!extreme\|\|!stochTurning\|\|activePairPosition\)/);
+  assert.match(evaluate, /ready=!!direction&&extreme&&stochTurning&&structuralReady&&!active/);
+  assert.match(generate, /!direction\|\|!extreme\|\|!stochTurning\|\|!structuralReady\|\|activePairPosition/);
   assert.match(generate, /4H Stoch RSI %K has not turned in the trade direction/);
   assert.match(generate, /previousK=/);
+  assert.match(generate, /structuralTrigger/);
 });
 
 test("market snapshot exposes the prior K and slope state for dashboard diagnostics", () => {
