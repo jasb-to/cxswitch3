@@ -19,7 +19,7 @@ export interface Signal {
  signalClass:"TREND"|"REVERSAL"; sizeMultiplier:0.25|0.5|1;
  entry:number; stop:number; tp1:number; tp2:number; rr:number;
  adx:number; rsi:number; stochK:number; stochD:number; expectedMove:number;
- reason:string; timestamp:number; version:number; entryCandleTimestamp?:number; context?:{regime?:RegimeState;trendlinePrice?:number;momentumAligned?:boolean|null;fourHDirection?:Direction|null;dailyDirection?:Direction|null;entry1Direction?:Direction|null;closed4hTimestamp?:number};
+ reason:string; timestamp:number; version:number; entryCandleTimestamp?:number; entry1Trigger?:"PIVOT_REJECTION"|"MACD_EXHAUSTION"|"BOTH"; pivotLevel?:number; macdHistogram?:number; previousMacdHistogram?:number; context?:{regime?:RegimeState;trendlinePrice?:number;momentumAligned?:boolean|null;fourHDirection?:Direction|null;dailyDirection?:Direction|null;entry1Direction?:Direction|null;closed4hTimestamp?:number;entry1Trigger?:"PIVOT_REJECTION"|"MACD_EXHAUSTION"|"BOTH";pivotLevel?:number;macdHistogram?:number;previousMacdHistogram?:number;dailyPivotTimestamp?:number};
 }
 
 export interface Entry1State { pair:string; direction:"LONG"|"SHORT"; entry:number; timestamp:number; context?:any; }
@@ -244,6 +244,11 @@ function rsiSeries(closes: number[], period: number = 14): number[] {
   return series;
 }
 
+// ENTRY_1 reversal confirmation: use closed-candle Stoch RSI %K slope, not a %K/%D crossover.
+export function isStochSlopeAligned(direction:"LONG"|"SHORT",currentK:number,previousK:number):boolean {
+  return direction==="LONG"?currentK>previousK:currentK<previousK;
+}
+
 // --- STOCHRSI (TradingView exact) ---
 function stochRsi(closes: number[], rsiPeriod: number = 14, stochPeriod: number = 14, kSmooth: number = 3, dSmooth: number = 3): { k: number; d: number } {
   const rsiValues = rsiSeries(closes, rsiPeriod);
@@ -433,6 +438,147 @@ function ema(closes: number[], period: number): number[] {
   return ema;
 }
 
+
+// --- ENTRY_1 STRUCTURAL EXHAUSTION (PIVOT OR MACD) ---
+export interface DailyPivotLevels {
+  P: number;
+  R1: number;
+  R2: number;
+  S1: number;
+  S2: number;
+}
+
+export type Entry1StructuralTrigger = "PIVOT_REJECTION" | "MACD_EXHAUSTION" | "BOTH";
+
+export interface Entry1StructuralState {
+  pivots: DailyPivotLevels | null;
+  shortPivotLevel: number | null;
+  longPivotLevel: number | null;
+  macdHistogram: number | null;
+  previousMacdHistogram: number | null;
+  shortMacdExhaustion: boolean;
+  longMacdExhaustion: boolean;
+  shortReady: boolean;
+  longReady: boolean;
+  shortTrigger: Entry1StructuralTrigger | null;
+  longTrigger: Entry1StructuralTrigger | null;
+}
+
+export const PIVOT_PROXIMITY_PCT = 0.0025;
+export const PIVOT_REJECTION_WICK_RATIO = 0.35;
+
+// Classic floor pivots from the last fully completed UTC daily candle.
+export function calculateDailyPivots(previousCompletedDailyCandle: Candle): DailyPivotLevels {
+  const { high, low, close } = previousCompletedDailyCandle;
+  const range = high - low;
+  const P = (high + low + close) / 3;
+  return {
+    P,
+    R1: 2 * P - low,
+    R2: P + range,
+    S1: 2 * P - high,
+    S2: P - range,
+  };
+}
+
+export function findShortPivotRejectionLevel(candle: Candle, pivots: DailyPivotLevels): number | null {
+  const range = candle.high - candle.low;
+  if (range <= 0) return null;
+  const upperWick = candle.high - Math.max(candle.open, candle.close);
+  const rejectionCandle = candle.close < candle.open || upperWick / range >= PIVOT_REJECTION_WICK_RATIO;
+  if (!rejectionCandle) return null;
+
+  for (const level of [pivots.P, pivots.R1, pivots.R2]) {
+    const wickTouchedLevel =
+      Math.abs(candle.high - level) / level <= PIVOT_PROXIMITY_PCT;
+    if (wickTouchedLevel && candle.close < level) return level;
+  }
+  return null;
+}
+
+export function findLongPivotRejectionLevel(candle: Candle, pivots: DailyPivotLevels): number | null {
+  const range = candle.high - candle.low;
+  if (range <= 0) return null;
+  const lowerWick = Math.min(candle.open, candle.close) - candle.low;
+  const rejectionCandle = candle.close > candle.open || lowerWick / range >= PIVOT_REJECTION_WICK_RATIO;
+  if (!rejectionCandle) return null;
+
+  for (const level of [pivots.P, pivots.S1, pivots.S2]) {
+    const wickTouchedLevel =
+      Math.abs(candle.low - level) / level <= PIVOT_PROXIMITY_PCT;
+    if (wickTouchedLevel && candle.close > level) return level;
+  }
+  return null;
+}
+
+// TradingView-style MACD(12, 26, 9) histogram over closed 4H closes.
+export function calculateMacdHistogram(closes: number[]): { current: number; previous: number } | null {
+  if (closes.length < 35 || closes.some(value => !Number.isFinite(value))) return null;
+  const fast = ema(closes, 12);
+  const slow = ema(closes, 26);
+  const macdLine = fast.map((value, index) => value - slow[index]);
+  const signalLine = ema(macdLine, 9);
+  const histogram = macdLine.map((value, index) => value - signalLine[index]);
+  if (histogram.length < 2) return null;
+  const current = histogram.at(-1)!;
+  const previous = histogram.at(-2)!;
+  return Number.isFinite(current) && Number.isFinite(previous) ? { current, previous } : null;
+}
+
+// SHORT: positive bars contract toward zero, or the histogram crosses below zero.
+export function hasShortMacdExhaustion(current: number, previous: number): boolean {
+  return (previous > 0 && current > 0 && current < previous) ||
+    (previous >= 0 && current < 0);
+}
+
+// LONG: negative bars contract toward zero, or the histogram crosses above zero.
+export function hasLongMacdExhaustion(current: number, previous: number): boolean {
+  return (previous < 0 && current < 0 && current > previous) ||
+    (previous <= 0 && current > 0);
+}
+
+export function evaluateEntry1StructuralState(
+  candles4h: Candle[],
+  completedDailyCandles: Candle[],
+): Entry1StructuralState {
+  const candle = candles4h.at(-1);
+  const previousCompletedDay = completedDailyCandles.at(-1);
+  const pivots = previousCompletedDay ? calculateDailyPivots(previousCompletedDay) : null;
+  const shortPivotLevel = candle && pivots ? findShortPivotRejectionLevel(candle, pivots) : null;
+  const longPivotLevel = candle && pivots ? findLongPivotRejectionLevel(candle, pivots) : null;
+  const histogram = calculateMacdHistogram(candles4h.map(bar => bar.close));
+  const shortMacdExhaustion = histogram
+    ? hasShortMacdExhaustion(histogram.current, histogram.previous)
+    : false;
+  const longMacdExhaustion = histogram
+    ? hasLongMacdExhaustion(histogram.current, histogram.previous)
+    : false;
+  const shortReady = shortPivotLevel !== null || shortMacdExhaustion;
+  const longReady = longPivotLevel !== null || longMacdExhaustion;
+  const shortTrigger: Entry1StructuralTrigger | null =
+    shortPivotLevel !== null && shortMacdExhaustion ? "BOTH" :
+    shortPivotLevel !== null ? "PIVOT_REJECTION" :
+    shortMacdExhaustion ? "MACD_EXHAUSTION" : null;
+  const longTrigger: Entry1StructuralTrigger | null =
+    longPivotLevel !== null && longMacdExhaustion ? "BOTH" :
+    longPivotLevel !== null ? "PIVOT_REJECTION" :
+    longMacdExhaustion ? "MACD_EXHAUSTION" : null;
+
+  return {
+    pivots,
+    shortPivotLevel,
+    longPivotLevel,
+    macdHistogram: histogram?.current ?? null,
+    previousMacdHistogram: histogram?.previous ?? null,
+    shortMacdExhaustion,
+    longMacdExhaustion,
+    shortReady,
+    longReady,
+    shortTrigger,
+    longTrigger,
+  };
+}
+
 // --- ATR ---
 function atr(candles: Candle[], period: number = 14): number {
   const start = Math.max(1, candles.length - period);
@@ -450,18 +596,25 @@ export function evaluateGates(pair:string,candles4h:Candle[],currentPrice:number
  const bars=[...candles4h],price=currentPrice??bars.at(-1)?.close??0;
  const daily=aggregateTo1D(bars),macro=trend1DMacro(daily),closes=bars.map(x=>x.close),st=stochRsi(closes);
  const direction=macro.direction,extreme=direction==="LONG"?st.k<20:direction==="SHORT"?st.k>80:false;
+ const previousSt=closes.length>1?stochRsi(closes.slice(0,-1)):null;
+ const stochTurning=!!direction&&!!previousSt&&isStochSlopeAligned(direction,st.k,previousSt.k);
+ const structural=evaluateEntry1StructuralState(bars,daily);
+ const structuralReady=direction==="SHORT"?structural.shortReady:direction==="LONG"?structural.longReady:false;
+ const structuralTrigger=direction==="SHORT"?structural.shortTrigger:direction==="LONG"?structural.longTrigger:null;
  const active=activeSignals.some(x=>x.pair===pair);
- const ready=!!direction&&extreme&&!active&&bars.length>=30;
+ const ready=!!direction&&extreme&&stochTurning&&structuralReady&&!active&&bars.length>=30;
  const missing:string[]=[];
  if(!direction)missing.push("completed daily EMA8/21 direction unavailable");
  if(!extreme)missing.push("4H Stoch RSI not at directional extreme");
+ if(direction&&!stochTurning)missing.push("4H Stoch RSI %K slope has not turned in the trade direction");
+ if(direction&&!structuralReady)missing.push("neither daily pivot rejection nor MACD exhaustion is present");
  if(active)missing.push("active position already exists for pair");
  return {
   direction:ready?direction:null,
   trendline:null,trendlines:{macro:null},
   alignment:{daily:direction,entry1Daily:direction,fourH:null,regime:"NOT_USED",sizeMultiplier:1,momentumAligned:null,exhaustion:null},
   momentumAligned:null,exhaustion:null,filtersPass:true,
-  trigger:{entry1:ready,entry2:false,signalType:ready?"ENTRY_1":null,nearTrendline:null,stochExtreme:extreme,stochTurning:false,beyondTrendline:false,confirming:false,emaAligned:null,entry1Reason:ready?"Completed daily EMA8/21 + closed 4H Stoch RSI extreme":"not_ready",entry2Reason:"disabled"},
+  trigger:{entry1:ready,entry2:false,signalType:ready?"ENTRY_1":null,nearTrendline:null,stochExtreme:extreme,stochTurning,pivotRejection:direction==="SHORT"?structural.shortPivotLevel!==null:structural.longPivotLevel!==null,macdExhaustion:direction==="SHORT"?structural.shortMacdExhaustion:structural.longMacdExhaustion,structuralTrigger, dailyPivots:structural.pivots, beyondTrendline:false,confirming:false,emaAligned:null,entry1Reason:ready?"V29 base + %K slope + "+structuralTrigger:"not_ready",entry2Reason:"disabled"},
   stopCalc:null,missing,allPassed:ready,price
  };
 }
@@ -473,12 +626,22 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  const price=currentPrice??bars.at(-1)!.close,closes=bars.map(x=>x.close),st=stochRsi(closes),rv=rsi(closes),av=adx(bars);
  const candleTimestamp=bars.at(-1)!.timestamp;
  const extreme=direction==="LONG"?st.k<20:direction==="SHORT"?st.k>80:false;
+ const previousSt=closes.length>1?stochRsi(closes.slice(0,-1)):null;
+ const stochTurning=!!direction&&!!previousSt&&isStochSlopeAligned(direction,st.k,previousSt.k);
+ const structural=evaluateEntry1StructuralState(bars,daily);
+ const structuralReady=direction==="SHORT"?structural.shortReady:direction==="LONG"?structural.longReady:false;
+ const structuralTrigger=direction==="SHORT"?structural.shortTrigger:direction==="LONG"?structural.longTrigger:null;
+ const pivotLevel=direction==="SHORT"?structural.shortPivotLevel:direction==="LONG"?structural.longPivotLevel:null;
+ const macdExhaustion=direction==="SHORT"?structural.shortMacdExhaustion:direction==="LONG"?structural.longMacdExhaustion:false;
  const activePairPosition=_activeSignals.some(x=>x.pair===pair);
- debug.push("[MINIMAL STRATEGY] "+pair+" | completed daily EMA8/21="+(direction??"NONE")+" | closed 4H Stoch K="+st.k+" | directionalExtreme="+extreme);
+ debug.push("[MINIMAL STRATEGY] "+pair+" | completed daily EMA8/21="+(direction??"NONE")+" | closed 4H Stoch K="+st.k+" previousK="+(previousSt?.k??"N/A")+" | directionalExtreme="+extreme+" | slopeAligned="+stochTurning);
+ debug.push("[STRUCTURE] pivotRejection="+(pivotLevel!==null)+" | macdExhaustion="+macdExhaustion+" | trigger="+(structuralTrigger??"NONE")+" | MACD histogram="+(structural.macdHistogram??"N/A")+" previous="+(structural.previousMacdHistogram??"N/A"));
  if(!direction)debug.push("[WAIT] Need 25 completed UTC daily candles and a daily EMA8/21 direction");
  if(!extreme)debug.push("[WAIT] 4H Stoch RSI has not reached the directional extreme (LONG <20 / SHORT >80)");
+ if(direction&&!stochTurning)debug.push("[WAIT] 4H Stoch RSI %K has not turned in the trade direction on the latest closed candle");
+ if(direction&&!structuralReady)debug.push("[WAIT] Neither daily pivot rejection nor MACD exhaustion is present");
  if(activePairPosition)debug.push("[SUPPRESSED] active_position_exists");
- if(!direction||!extreme||activePairPosition)
+ if(!direction||!extreme||!stochTurning||!structuralReady||activePairPosition)
   return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};
  const volatility=atr(bars,14);
  if(!Number.isFinite(volatility)||volatility<=0){debug.push("[SIGNAL BLOCKED] invalid 4H ATR(14)");return{market:getMarketSnapshot(pair,candles1h,candles4h,candles15m),debug};}
@@ -489,11 +652,12 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
   entry:price,stop,tp1:target,tp2:target,rr:2.5,
   adx:Math.round(av*10)/10,rsi:Math.round(rv*10)/10,stochK:st.k,stochD:st.d,
   expectedMove:Math.round(Math.abs(target-price)/price*1000)/10,
-  reason:direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme | 2x ATR stop / 5x ATR target",
+  reason:direction+" | completed daily EMA8/21 + closed 4H Stoch RSI extreme + %K slope confirmation + "+structuralTrigger+" | 2x ATR stop / 5x ATR target",
   timestamp:now,version:CURRENT_SIGNAL_VERSION,entryCandleTimestamp:candleTimestamp,
-  context:{dailyDirection:direction,entry1Direction:direction,closed4hTimestamp:candleTimestamp}
+  entry1Trigger:structuralTrigger??undefined,pivotLevel:pivotLevel??undefined,macdHistogram:structural.macdHistogram??undefined,previousMacdHistogram:structural.previousMacdHistogram??undefined,
+  context:{dailyDirection:direction,entry1Direction:direction,closed4hTimestamp:candleTimestamp,entry1Trigger:structuralTrigger??undefined,pivotLevel:pivotLevel??undefined,macdHistogram:structural.macdHistogram??undefined,previousMacdHistogram:structural.previousMacdHistogram??undefined,dailyPivotTimestamp:daily.at(-1)?.timestamp}
  };
- debug.push("[TRIGGER] ENTRY_1 "+direction);
+ debug.push("[TRIGGER] ENTRY_1 "+direction+" via "+structuralTrigger);
  debug.push("[STOP] "+priceRound(signal.stop)+" | 2x 4H ATR(14)");
  debug.push("[TARGET] "+priceRound(signal.tp2)+" | 5x 4H ATR(14), single full target");
  debug.push("[SIGNAL] "+signal.direction+" entry="+priceRound(signal.entry)+" SL="+priceRound(signal.stop)+" TP="+priceRound(signal.tp2));
@@ -509,7 +673,7 @@ export function applyNext4HOpenFill(signal:Signal,candles4h:Candle[],nextOpen:nu
  const target=signal.direction==="LONG"?nextOpen+TARGET_ATR_MULTIPLIER*volatility:nextOpen-TARGET_ATR_MULTIPLIER*volatility;
  signal.tp1=target;signal.tp2=target;signal.rr=2.5;
  signal.expectedMove=Math.round(Math.abs(target-nextOpen)/nextOpen*1000)/10;
- signal.reason=signal.direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme | filled at next 4H open; 2x ATR stop / 5x ATR target";
+ signal.reason=signal.direction+" | completed daily EMA8/21 + closed 4H Stoch RSI extreme + %K slope confirmation"+(signal.entry1Trigger?" + "+signal.entry1Trigger:"")+" | filled at next 4H open; 2x ATR stop / 5x ATR target";
  return signal;
 }
 
@@ -544,15 +708,23 @@ export function getMarketSnapshot(pair:string,_candles1h:Candle[],candles4h:Cand
  const trendlinePrice=trendline?.price??null;
  const trendlineDistancePct=trendlinePrice!==null&&trendlinePrice>0?Math.abs((bars.at(-1)?.close??0)-trendlinePrice)/trendlinePrice*100:null;
  const extreme=direction==="LONG"?st.k<20:direction==="SHORT"?st.k>80:false;
+ const previousSt=q.length>1?stochRsi(q.slice(0,-1)):null;
+ const stochTurning=!!direction&&!!previousSt&&isStochSlopeAligned(direction,st.k,previousSt.k);
+ const structural=evaluateEntry1StructuralState(bars,dailyCandles);
+ const structuralReady=direction==="SHORT"?structural.shortReady:direction==="LONG"?structural.longReady:false;
  return{
   pair,price:bars.at(-1)?.close??0,timestamp:Date.now(),
   trend:direction==="LONG"?"BULL":direction==="SHORT"?"BEAR":"NEUTRAL",regime:"NOT_USED",
   dailyDirection:direction,entry1Direction:direction,alignedDirection:direction,dailyStrength:macro.strength,
   dailyClose:dq.at(-1)??0,dailyE8:e8,dailyE21:e21,ema8_1d:e8,ema21_1d:e21,
-  stochK:st.k,stochD:st.d,stochK4h:st.k,stochD4h:st.d,stochK1d:st1.k,stochD1d:st1.d,
+  stochK:st.k,stochD:st.d,stochK4h:st.k,stochD4h:st.d,stochK4hPrevious:previousSt?.k??null,stochSlopeAligned:stochTurning,stochK1d:st1.k,stochD1d:st1.d,
   adx:av,rsi:rv,atr4h:volatility,trendlinePrice,trendlineDistancePct,distToTrendline:trendlineDistancePct,
   sizeMultiplier:1,momentumAligned:null,exhaustion:null,
-  strategyStatus:!direction?"WAIT — completed daily EMA8/21 unavailable":extreme?"READY — daily EMA8/21 + 4H Stoch RSI extreme":"WAIT — waiting for 4H Stoch RSI K "+(direction==="LONG"?"below 20":"above 80")
+  pivotRejection:direction==="SHORT"?structural.shortPivotLevel!==null:direction==="LONG"?structural.longPivotLevel!==null:false,
+  macdExhaustion:direction==="SHORT"?structural.shortMacdExhaustion:direction==="LONG"?structural.longMacdExhaustion:false,
+  structuralTrigger:direction==="SHORT"?structural.shortTrigger:direction==="LONG"?structural.longTrigger:null,
+  dailyPivots:structural.pivots,macdHistogram:structural.macdHistogram,previousMacdHistogram:structural.previousMacdHistogram,
+  strategyStatus:!direction?"WAIT — completed daily EMA8/21 unavailable":!extreme?"WAIT — waiting for 4H Stoch RSI K "+(direction==="LONG"?"below 20":"above 80"):!stochTurning?"WAIT — 4H Stoch RSI %K has not turned in trade direction":!structuralReady?"WAIT — neither daily pivot rejection nor MACD exhaustion":"READY — V29 base + %K slope + "+(direction==="SHORT"?structural.shortTrigger:structural.longTrigger)
  };
 }
 
