@@ -30,7 +30,7 @@ test("daily floor pivots use the previous completed daily candle", () => {
 
 test("SHORT pivot trigger accepts a red rejection close below a touched resistance", () => {
   const pivots = strategy.calculateDailyPivots(previousDay);
-  const candle = { ...previousDay, open: 100.4, high: 100.1, low: 98.8, close: 99.5 };
+  const candle = { ...previousDay, open: 99.9, high: 100.1, low: 98.8, close: 99.5 };
   assert.equal(strategy.findShortPivotRejectionLevel(candle, pivots), 100);
 });
 
@@ -50,7 +50,7 @@ test("SHORT pivot trigger rejects candles without a close below resistance or ou
 
 test("LONG pivot trigger accepts a green support bounce close above support", () => {
   const pivots = strategy.calculateDailyPivots(previousDay);
-  const candle = { ...previousDay, open: 89.5, high: 91.2, low: 89.9, close: 90.5 };
+  const candle = { ...previousDay, open: 90.1, high: 91.2, low: 89.9, close: 90.5 };
   assert.equal(strategy.findLongPivotRejectionLevel(candle, pivots), 90);
 });
 
