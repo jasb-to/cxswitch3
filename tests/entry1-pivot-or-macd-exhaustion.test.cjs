@@ -43,7 +43,7 @@ test("SHORT pivot trigger accepts a green candle only when its upper wick is at 
 test("SHORT pivot trigger rejects candles without a close below resistance or outside 0.25% wick proximity", () => {
   const pivots = strategy.calculateDailyPivots(previousDay);
   const closesAbove = { ...previousDay, open: 99.5, high: 100.1, low: 98.8, close: 100.05 };
-  const wickTooFar = { ...previousDay, open: 101.0, high: 100.5, low: 99.0, close: 99.5 };
+  const wickTooFar = { ...previousDay, open: 100.3, high: 100.5, low: 99.0, close: 99.5 };
   assert.equal(strategy.findShortPivotRejectionLevel(closesAbove, pivots), null);
   assert.equal(strategy.findShortPivotRejectionLevel(wickTooFar, pivots), null);
 });
