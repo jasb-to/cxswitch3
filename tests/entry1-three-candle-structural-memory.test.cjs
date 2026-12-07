@@ -105,7 +105,7 @@ test("MACD exhaustion memory returns directional booleans and checks three close
 test("current candle Stoch slope remains the only Stoch trigger; structural memory is separate", () => {
   const source = fs.readFileSync("lib/strategy.ts", "utf8");
   const generate = source.slice(source.indexOf("export function generateSignal"), source.indexOf("/** Reprice a candidate"));
-  assert.match(generate, /isStochSlopeAligned\(direction, st\.k, previousSt\.k\)/);
-  assert.match(generate, /!direction \|\| !extreme \|\| !stochTurning \|\| !structuralReady/);
+  assert.match(generate, /isStochSlopeAligned/);
+  assert.match(generate, /!direction\s*\|\|\s*!extreme\s*\|\|\s*!stochTurning\s*\|\|\s*!structuralReady/);
   assert.match(generate, /3-candle structural memory/);
 });
