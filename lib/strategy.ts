@@ -489,10 +489,9 @@ export function findShortPivotRejectionLevel(candle: Candle, pivots: DailyPivotL
   if (!rejectionCandle) return null;
 
   for (const level of [pivots.P, pivots.R1, pivots.R2]) {
-    const wickTouchedZone =
-      candle.high >= level * (1 - PIVOT_PROXIMITY_PCT) &&
-      candle.low <= level * (1 + PIVOT_PROXIMITY_PCT);
-    if (wickTouchedZone && candle.close < level) return level;
+    const wickTouchedLevel =
+      Math.abs(candle.high - level) / level <= PIVOT_PROXIMITY_PCT;
+    if (wickTouchedLevel && candle.close < level) return level;
   }
   return null;
 }
@@ -505,10 +504,9 @@ export function findLongPivotRejectionLevel(candle: Candle, pivots: DailyPivotLe
   if (!rejectionCandle) return null;
 
   for (const level of [pivots.P, pivots.S1, pivots.S2]) {
-    const wickTouchedZone =
-      candle.low <= level * (1 + PIVOT_PROXIMITY_PCT) &&
-      candle.high >= level * (1 - PIVOT_PROXIMITY_PCT);
-    if (wickTouchedZone && candle.close > level) return level;
+    const wickTouchedLevel =
+      Math.abs(candle.low - level) / level <= PIVOT_PROXIMITY_PCT;
+    if (wickTouchedLevel && candle.close > level) return level;
   }
   return null;
 }
@@ -659,7 +657,7 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
   entry1Trigger:structuralTrigger??undefined,pivotLevel:pivotLevel??undefined,macdHistogram:structural.macdHistogram??undefined,previousMacdHistogram:structural.previousMacdHistogram??undefined,
   context:{dailyDirection:direction,entry1Direction:direction,closed4hTimestamp:candleTimestamp,entry1Trigger:structuralTrigger??undefined,pivotLevel:pivotLevel??undefined,macdHistogram:structural.macdHistogram??undefined,previousMacdHistogram:structural.previousMacdHistogram??undefined,dailyPivotTimestamp:daily.at(-1)?.timestamp}
  };
- debug.push("[TRIGGER] ENTRY_1 "+direction);
+ debug.push("[TRIGGER] ENTRY_1 "+direction+" via "+structuralTrigger);
  debug.push("[STOP] "+priceRound(signal.stop)+" | 2x 4H ATR(14)");
  debug.push("[TARGET] "+priceRound(signal.tp2)+" | 5x 4H ATR(14), single full target");
  debug.push("[SIGNAL] "+signal.direction+" entry="+priceRound(signal.entry)+" SL="+priceRound(signal.stop)+" TP="+priceRound(signal.tp2));
