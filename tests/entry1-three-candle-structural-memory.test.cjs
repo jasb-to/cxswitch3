@@ -44,13 +44,13 @@ test("SHORT rejection two candles ago remains valid when later closes stay below
 
 test("SHORT rejection two candles ago is invalidated by the t-1 close above its level", () => {
   const pivots = strategy.calculateDailyPivots(previousDay);
-  const candles = [shortReject, { ...previousDay, close: 100.2 }, { ...previousDay, close: 99.4 }];
+  const candles = [shortReject, { ...previousDay, open: 99.8, high: 101, low: 99, close: 100.2 }, { ...previousDay, open: 99.8, high: 101, low: 99, close: 99.4 }];
   assert.equal(strategy.evaluateRecentPivotRejection(candles, pivots, "SHORT"), false);
 });
 
 test("SHORT rejection two candles ago is invalidated by the current t close above its level", () => {
   const pivots = strategy.calculateDailyPivots(previousDay);
-  const candles = [shortReject, { ...previousDay, close: 99.2 }, { ...previousDay, close: 100.2 }];
+  const candles = [shortReject, { ...previousDay, open: 99.8, high: 101, low: 99, close: 99.2 }, { ...previousDay, open: 99.8, high: 101, low: 99, close: 100.2 }];
   assert.equal(strategy.evaluateRecentPivotRejection(candles, pivots, "SHORT"), false);
 });
 
