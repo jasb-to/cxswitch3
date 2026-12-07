@@ -673,7 +673,7 @@ export function applyNext4HOpenFill(signal:Signal,candles4h:Candle[],nextOpen:nu
  const target=signal.direction==="LONG"?nextOpen+TARGET_ATR_MULTIPLIER*volatility:nextOpen-TARGET_ATR_MULTIPLIER*volatility;
  signal.tp1=target;signal.tp2=target;signal.rr=2.5;
  signal.expectedMove=Math.round(Math.abs(target-nextOpen)/nextOpen*1000)/10;
- signal.reason=signal.direction+" | completed daily EMA8/21 direction + closed 4H Stoch RSI extreme | filled at next 4H open; 2x ATR stop / 5x ATR target";
+ signal.reason=signal.direction+" | completed daily EMA8/21 + closed 4H Stoch RSI extreme + %K slope confirmation"+(signal.entry1Trigger?" + "+signal.entry1Trigger:"")+" | filled at next 4H open; 2x ATR stop / 5x ATR target";
  return signal;
 }
 
