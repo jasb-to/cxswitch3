@@ -1,12 +1,24 @@
 interface Props { state:string; activePositions:number; lastCron:string; }
 export default function JarvisSphere({state,activePositions,lastCron}:Props) {
+ const particles=Array.from({length:42},(_,i)=>({
+  angle:(i*137.508)%360,
+  radius: i%3===0 ? 91+(i%5)*3 : 67+(i%7)*3,
+  duration: 7+(i%11)*1.7,
+  delay: -((i*1.73)%19),
+  size: i%9===0?4:i%4===0?3:2,
+  opacity: .32+((i*7)%65)/100
+ }));
  return <div className="jarvis-sphere-wrap" aria-label={`Jarvis core status ${state}, ${activePositions} active positions`}>
   <div className="jarvis-sphere-halo"/>
-  <div className="jarvis-dot-orbit jarvis-dot-orbit-outer" aria-hidden="true">
-   {Array.from({length:36},(_,i)=><i key={i} style={{transform:`rotate(${i*10}deg) translateY(-112px)`,opacity:.35+(i%5)*.13}}/>)}
-  </div>
-  <div className="jarvis-dot-orbit jarvis-dot-orbit-inner" aria-hidden="true">
-   {Array.from({length:24},(_,i)=><i key={i} style={{transform:`rotate(${i*15}deg) translateY(-83px)`,opacity:.28+(i%4)*.16}}/>)}
+  <div className="jarvis-particle-field" aria-hidden="true">
+   {particles.map((p,i)=><i key={i} style={{
+    ["--angle" as any]:`${p.angle}deg`,
+    ["--radius" as any]:`${p.radius}px`,
+    ["--duration" as any]:`${p.duration}s`,
+    ["--delay" as any]:`${p.delay}s`,
+    ["--dot-size" as any]:`${p.size}px`,
+    ["--dot-opacity" as any]:p.opacity
+   }}/>)}
   </div>
   <div className="jarvis-sphere">
    <div className="jarvis-sphere-core"><span/><span/><span/></div>
