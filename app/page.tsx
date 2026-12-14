@@ -119,7 +119,7 @@ export default function Dashboard(){
         <div className="mt-3 border-t border-white/[0.07] pt-3"><div className="text-[8px] font-bold tracking-wider text-orange-300">JARVIS · {j?.verdict??"NO VERDICT"}</div><div className="mt-1 text-[9px] leading-5 text-white/65">{j?.reason??"No JARVIS analysis recorded for this token."}</div>{j?.currentAnalysis&&<div className="mt-2 text-[9px] leading-5 text-white/45">{j.currentAnalysis}</div>}{j?.skepticWarning&&<div className="mt-2 rounded border border-orange-500/25 bg-orange-500/[0.06] p-2 text-[9px] text-orange-200">{j.skepticWarning}</div>}</div>
        </div>
       </div>
-     </>}
+     </>;})()}
     </div>
    </div>
   </section>
