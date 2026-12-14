@@ -13,7 +13,7 @@ export default function JarvisSphere({state,activePositions,lastCron}:Props) {
   <div className="jarvis-particle-field" aria-hidden="true">
    {particles.map((p,i)=><i key={i} style={{
     ["--angle" as any]:`${p.angle}deg`,
-    ["--radius" as any]:`${p.radius}px`,
+    ["--radius" as any]:`-${p.radius}px`,
     ["--duration" as any]:`${p.duration}s`,
     ["--delay" as any]:`${p.delay}s`,
     ["--dot-size" as any]:`${p.size}px`,
