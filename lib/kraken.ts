@@ -163,6 +163,7 @@ export function krakenPairFormat(pair: string): string {
     "HYPE/USD": "HYPEUSD",
     "DOGE/USD": "DOGEUSD",
     "LINK/USD": "LINKUSD",
+    "LIGHTER/USD": "LIGHTERUSD",
     "VIRTUAL/USD": "VIRTUALUSD",
     "ZEC/USD": "ZECUSD",
   };
