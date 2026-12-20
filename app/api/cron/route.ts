@@ -14,7 +14,7 @@ export const revalidate=0;
 // Give transient market-data/API latency room without relying on the platform default.
 // Kraken OHLC can require a retry across two bounded batches; allow transient upstream latency.
 export const maxDuration = 60;
-const PAIRS=["BTC","ETH","SOL","HYPE","DOGE","LINK","VIRTUAL","ZEC","SUI","NEAR"] as const;
+const PAIRS=["BTC","ETH","SOL","HYPE","DOGE","LINK","LIT","VIRTUAL","ZEC","SUI","NEAR"] as const;
 // All Kraken-backed pairs are live. JARVIS observes and interprets; it never gates alerts.
 const PAUSED_ALERT_PAIRS=new Set<string>();
 const MIN_CRON_INTERVAL_MS=2*60*1000;
