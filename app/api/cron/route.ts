@@ -47,6 +47,22 @@ function marketStructureLog(pair:string,candles:any[],price:number):string {
   const nearestFib=fibs.slice(0,2).map(x=>`${x.label}%=${round(x.price)} (${round(x.distance)}%)`).join(", ");
   return `[STRUCTURE] ${pair} @ ${round(price)} | Pivot S ${fmt(supports[0]?.price)} / R ${fmt(resistances[0]?.price)} | Fib50-bar range ${round(lo)}–${round(hi)} nearest ${nearestFib}`;
 }
+// Display-only nearest confirmed 4H swing levels. This is not read by V29 entry or exit logic.
+function marketStructureSnapshot(candles:any[],price:number){
+ const bars=candles.filter(x=>Number.isFinite(x.high)&&Number.isFinite(x.low));
+ if(bars.length<10||!Number.isFinite(price)||price<=0)return{support:null,resistance:null,supportDistancePct:null,resistanceDistancePct:null,positionPct:null};
+ const swings:{price:number;kind:"H"|"L"}[]=[];
+ for(let i=2;i<bars.length-2;i++){
+  if(bars[i].high>bars[i-1].high&&bars[i].high>bars[i-2].high&&bars[i].high>bars[i+1].high&&bars[i].high>bars[i+2].high)swings.push({price:bars[i].high,kind:"H"});
+  if(bars[i].low<bars[i-1].low&&bars[i].low<bars[i-2].low&&bars[i].low<bars[i+1].low&&bars[i].low<bars[i+2].low)swings.push({price:bars[i].low,kind:"L"});
+ }
+ const support=swings.filter(x=>x.kind==="L"&&x.price<price).sort((a,b)=>b.price-a.price)[0]?.price??null;
+ const resistance=swings.filter(x=>x.kind==="H"&&x.price>price).sort((a,b)=>a.price-b.price)[0]?.price??null;
+ const supportDistancePct=support!==null?(price-support)/price*100:null;
+ const resistanceDistancePct=resistance!==null?(resistance-price)/price*100:null;
+ const positionPct=support!==null&&resistance!==null&&resistance>support?(price-support)/(resistance-support)*100:null;
+ return{support,resistance,supportDistancePct,resistanceDistancePct,positionPct};
+}
 function sameRecentSignal(history:any[],s:Signal,now:number){return history.some(h=>h.pair===s.pair&&h.direction===s.direction&&h.type===s.type&&h.exitReason!=="manual_symbol_reset"&&now-h.timestamp<SIGNAL_DEDUP_MS&&Math.abs((h.entry-s.entry)/s.entry)<SIGNAL_DEDUP_ENTRY_PCT);}
 function telegramAlertKey(signal:Signal,resetAt?:number):string{
   const resetSuffix=resetAt?`:reset:${resetAt}`:"";
@@ -383,6 +399,8 @@ export async function GET(request:Request){
   // and signal lifecycle. Prefer strategy.ts canonical market data when available.
   const snapshot:any=result.market||getMarketSnapshot(pair,c1,c4,c15);
   snapshot.currentPrice=price;
+   // UI-only context; deliberately excluded from all V29 decision paths.
+   snapshot.marketStructure=marketStructureSnapshot(c4,price);
   const trendlinePrice=Number(snapshot.trendlinePrice);
   const liveTrendlineDistancePct=Number.isFinite(trendlinePrice)&&trendlinePrice>0?Math.abs(price-trendlinePrice)/trendlinePrice*100:null;
   snapshot.trendlineDistancePct=liveTrendlineDistancePct;
