@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // Keep this allowlist aligned with the symbol cards rendered by app/page.tsx.
-const PAIRS = new Set(["BTC", "ETH", "SOL", "HYPE", "LINK", "VIRTUAL", "DOGE", "ZEC", "SUI", "NEAR"]);
+const PAIRS = new Set(["BTC", "ETH", "SOL", "HYPE", "LIGHTER", "LINK", "VIRTUAL", "DOGE", "ZEC", "SUI", "NEAR"]);
 
 export async function POST(request: Request) {
   const token = `symbol-reset:${Date.now()}:${Math.random().toString(36).slice(2)}`;

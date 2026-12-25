@@ -1,0 +1,39 @@
+name: Chronos-3 Free Inference Smoke Test
+
+on:
+  push:
+    branches:
+      - feat/huggingface-intelligence-ui
+    paths:
+      - "scripts/chronos-smoke-test.py"
+      - ".github/workflows/chronos-smoke-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chronos-cpu-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU inference dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install "chronos-forecasting>=3.0" pandas requests
+
+      - name: Run Chronos-3-mini against public Kraken 4H candles
+        env:
+          HF_HUB_DISABLE_TELEMETRY: "1"
+        run: python scripts/chronos-smoke-test.py
