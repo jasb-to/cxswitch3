@@ -1,6 +1,12 @@
 name: Hugging Face Chronos Intelligence
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/chronos-intelligence.yml"
+      - "scripts/chronos-intelligence-worker.py"
   schedule:
     - cron: "17 */4 * * *"
   workflow_dispatch:
