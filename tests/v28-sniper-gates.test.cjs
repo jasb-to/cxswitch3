@@ -82,7 +82,7 @@ test("V29 cron has no live momentum veto, hysteresis commit or recent-exit coold
 test("dashboard shows trendline distance but hides risk-model banner and legacy TP1/TP2 labels", () => {
   assert.match(dashboard, /Strategy & indicators/);
   assert.match(dashboard, /4H Stoch RSI K/);
-  assert.match(dashboard, /TP \{money\(a\.tp2\?\?a\.target\)\}/);
+  assert.match(dashboard, /\["Target",money\(a\.tp2\?\?a\.target\)\]/);
   assert.match(dashboard, /TRENDLINE DISTANCE/);
   assert.doesNotMatch(dashboard, /RISK MODEL|2× ATR STOP|5× ATR SINGLE TARGET/);
   assert.doesNotMatch(dashboard, /TP1 \\{money|"TP1 "\+money|· TP2 "\+money/);
