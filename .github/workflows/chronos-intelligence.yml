@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feat/huggingface-intelligence-ui
     paths:
       - ".github/workflows/chronos-intelligence.yml"
       - "scripts/chronos-intelligence-worker.py"
