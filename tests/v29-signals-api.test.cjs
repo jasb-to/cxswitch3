@@ -19,7 +19,7 @@ test("V29 alerts have no 24-hour TTL or 6% drift expiry; legacy V28 alerts are s
   assert.match(validity, /Number\(h\.version\?\?0\)<29/);
   assert.match(validity, /Legacy V28 alert superseded by V29/);
   assert.doesNotMatch(validity, /24\*60\*60|drift|limit=0\.06/);
-  assert.match(validity, /V29 alert remains active until fixed stop or target/);
+  assert.match(validity, /V29 SIMPLE alert remains active until fixed stop or target/);
 });
 
 test("V29 management advice uses only fixed stop and single full target", () => {
