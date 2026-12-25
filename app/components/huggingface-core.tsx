@@ -11,9 +11,9 @@ export default function HuggingFaceCore({ activePositions, lastCron }: Props) {
   }));
 
   return (
-    <div className="jarvis-sphere-wrap" aria-label={`Hugging Face intelligence validation mode, ${activePositions} active positions`}>
-      <div className="jarvis-sphere-halo" />
-      <div className="jarvis-particle-field" aria-hidden="true">
+    <div className="hf-sphere-wrap" aria-label={`Hugging Face intelligence validation mode, ${activePositions} active positions`}>
+      <div className="hf-sphere-halo" />
+      <div className="hf-particle-field" aria-hidden="true">
         {particles.map((p, i) => (
           <i key={i} style={{
             ["--angle" as any]: `${p.angle}deg`,
@@ -25,10 +25,10 @@ export default function HuggingFaceCore({ activePositions, lastCron }: Props) {
           }} />
         ))}
       </div>
-      <div className="jarvis-sphere">
-        <div className="jarvis-sphere-core"><span /><span /><span /></div>
+      <div className="hf-sphere">
+        <div className="hf-sphere-core"><span /><span /><span /></div>
       </div>
-      <div className="jarvis-sphere-caption">HF CHRONOS-3 · VALIDATION MODE · CRON {lastCron}</div>
+      <div className="hf-sphere-caption">HF CHRONOS-3 · VALIDATION MODE · CRON {lastCron}</div>
     </div>
   );
 }
