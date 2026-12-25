@@ -1,4 +1,3 @@
-import json
 import sys
 
 import pandas as pd
@@ -25,16 +24,19 @@ def main() -> None:
     if not candle_key:
         raise RuntimeError("Kraken returned no OHLC candle series.")
 
-    candles = result[candle_key][-180:]
+    # Kraken's final row is the currently-forming candle; exclude it.
+    candles = result[candle_key][:-1][-180:]
     if len(candles) < 80:
         raise RuntimeError(f"Not enough completed 4H candles: {len(candles)}")
 
+    # Chronos normalizes timestamps through a NumPy int64 view. Use
+    # timezone-naive UTC timestamps to avoid object-array conversion.
     context = pd.DataFrame(
         {
             "item_id": ["BTCUSD"] * len(candles),
             "timestamp": pd.to_datetime(
                 [int(row[0]) for row in candles], unit="s", utc=True
-            ),
+            ).tz_localize(None),
             "target": [float(row[4]) for row in candles],
         }
     )
@@ -53,8 +55,8 @@ def main() -> None:
 
     print("MODEL_INFERENCE_SUCCESS")
     print(f"Model: {MODEL_ID}")
-    print(f"Input: {len(context)} Kraken 4H candles")
-    print(f"Latest close: {latest_close}")
+    print(f"Input: {len(context)} completed Kraken 4H candles")
+    print(f"Latest completed close: {latest_close}")
     print("Six-step (24-hour) probabilistic forecast:")
     print(forecast.tail(6).to_json(orient="records", date_format="iso"))
     print(
