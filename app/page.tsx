@@ -80,17 +80,18 @@ export default function Dashboard(){
         <div className="jarvis-eyebrow"><span className="jarvis-live-dot" /> HUGGING FACE AI · CHRONOS-3 INTELLIGENCE</div>
         <div className="jarvis-number">{Object.keys(active).length.toString().padStart(2,"0")}</div>
         <div className="jarvis-label">ACTIVE POSITIONS</div>
-        <div className="jarvis-summary">{"Free-model validation is being prepared. No AI forecast is active yet."}</div>
+        <div className="jarvis-summary">{"Chronos CPU inference verified. Live market assessments are waiting for worker credentials."}</div>
         <div className="jarvis-pills"><span>{PAIRS.length} MARKETS</span><span>30s DATA REFRESH</span><span>V29 SIMPLE · SIGNAL LOGIC UNCHANGED</span></div>
       </div>
       <HuggingFaceCore activePositions={Object.keys(active).length} lastCron={system?.lastCronRun ? ago(system.lastCronRun) : "—"} />
       <div className="jarvis-sidepanel">
-        <div className="jarvis-panel-title">HF MODEL STATUS <span>TESTING</span></div>
+        <div className="jarvis-panel-title">HF MODEL STATUS <span>VALIDATED</span></div>
         <div className="jarvis-status-row"><span>MODEL</span><strong>CHRONOS-3-MINI</strong></div>
-        <div className="jarvis-status-row"><span>INFERENCE</span><strong>NOT CONNECTED</strong></div>
+        <div className="jarvis-status-row"><span>CPU INFERENCE</span><strong>TEST PASSED</strong></div>
+        <div className="jarvis-status-row"><span>LIVE WORKER</span><strong>AWAITING SECRETS</strong></div>
         <div className="jarvis-status-row"><span>CRON LAST RUN</span><strong>{system?.lastCronRun ? ago(system.lastCronRun) : "—"}</strong></div>
         <div className="jarvis-status-row"><span>ACTIVE POSITIONS</span><strong>{Object.keys(active).length}</strong></div>
-        <div className="jarvis-panel-note">Free inference validation pending. No AI assessment is being generated. V29 rules and trade behaviour remain unchanged.</div>
+        <div className="jarvis-panel-note">Chronos-3 CPU inference is verified. The scheduled market worker needs Supabase Actions secrets before it can publish live assessments. V29 remains unchanged.</div>
       </div>
     </div>
   </section>
