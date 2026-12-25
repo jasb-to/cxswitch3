@@ -80,7 +80,9 @@ def assess(symbol, market, active, latest_close, forecast_rows, close_series, co
     move_pct = (median / latest_close - 1.0) * 100.0
     model_bias = "LONG" if move_pct >= 0.25 else "SHORT" if move_pct <= -0.25 else "NEUTRAL"
 
-    signal_direction = get_direction(active.get("direction")) or get_direction(market.get("entry1Direction"))
+    signal_direction = get_direction(active.get("direction"))
+    if not signal_direction and str(market.get("strategyStatus") or "").upper().startswith("FIRED"):
+        signal_direction = get_direction(market.get("entry1Direction"))
     daily_direction = get_direction(market.get("dailyDirection"))
     k = market.get("stochK4h", market.get("stochK"))
     previous_k = market.get("stochK4hPrev")
@@ -100,6 +102,7 @@ def assess(symbol, market, active, latest_close, forecast_rows, close_series, co
         or isinstance(k, (int, float)) and (float(k) >= 95 or float(k) <= 5)
     )
     aligned = signal_direction is not None and model_bias == signal_direction
+    trend_outlook = "CONTINUATION" if daily_direction and model_bias == daily_direction else "REVERSAL_RISK" if daily_direction and model_bias not in ("NEUTRAL", daily_direction) else "NEUTRAL_OR_UNCLEAR"
     correlated = correlations.get(symbol, [])
     summary = (
         f"Chronos median forecast is {move_pct:+.2f}% over 24h ({model_bias}). "
@@ -113,6 +116,7 @@ def assess(symbol, market, active, latest_close, forecast_rows, close_series, co
         "forecast_range_pct": round((p90 - p10) / latest_close * 100.0, 4),
         "signal_direction": signal_direction,
         "daily_direction": daily_direction,
+        "trend_outlook": trend_outlook,
         "forecast_signal_alignment": "ALIGNED" if aligned else "DISAGREES" if signal_direction else "NO_ACTIVE_SIGNAL",
         "momentum_agreement": momentum,
         "atr_pct": round(atr_pct, 4) if atr_pct is not None else None,
