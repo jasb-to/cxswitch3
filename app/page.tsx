@@ -64,7 +64,7 @@ export default function Dashboard(){
         <div className="hf-eyebrow"><span className="hf-live-dot" /> HUGGING FACE AI · CHRONOS-3 INTELLIGENCE</div>
         <div className="hf-number">{Object.keys(active).length.toString().padStart(2,"0")}</div>
         <div className="hf-label">ACTIVE POSITIONS</div>
-        <div className="hf-summary">{"Chronos CPU inference verified. Live market assessments are waiting for worker credentials."}</div>
+        <div className="hf-summary">{"Chronos CPU inference verified. Independent market assessments will appear here after the scheduled worker publishes its first run."}</div>
         <div className="hf-pills"><span>{PAIRS.length} MARKETS</span><span>30s DATA REFRESH</span><span>V29 SIMPLE · SIGNAL LOGIC UNCHANGED</span></div>
       </div>
       <HuggingFaceCore activePositions={Object.keys(active).length} lastCron={system?.lastCronRun ? ago(system.lastCronRun) : "—"} />
@@ -72,10 +72,10 @@ export default function Dashboard(){
         <div className="hf-panel-title">HF MODEL STATUS <span>VALIDATED</span></div>
         <div className="hf-status-row"><span>MODEL</span><strong>CHRONOS-3-MINI</strong></div>
         <div className="hf-status-row"><span>CPU INFERENCE</span><strong>TEST PASSED</strong></div>
-        <div className="hf-status-row"><span>LIVE WORKER</span><strong>AWAITING SECRETS</strong></div>
+        <div className="hf-status-row"><span>LIVE WORKER</span><strong>SCHEDULED ON MAIN</strong></div>
         <div className="hf-status-row"><span>CRON LAST RUN</span><strong>{system?.lastCronRun ? ago(system.lastCronRun) : "—"}</strong></div>
         <div className="hf-status-row"><span>ACTIVE POSITIONS</span><strong>{Object.keys(active).length}</strong></div>
-        <div className="hf-panel-note">Chronos-3 CPU inference is verified. The scheduled market worker needs Supabase Actions secrets before it can publish live assessments. V29 remains unchanged.</div>
+        <div className="hf-panel-note">Chronos-3 CPU inference is verified. The independent CPU worker publishes assessments every four hours. V29 remains unchanged and authoritative.</div>
       </div>
     </div>
   </section>
