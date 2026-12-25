@@ -125,6 +125,73 @@ def assess(symbol, market, active, latest_close, forecast_rows, close_series, co
     }
 
 
+def evaluate_matured_forecasts(candle_data):
+    cutoff = datetime.now(timezone.utc).timestamp() - 24 * 60 * 60
+    response = HTTP.get(
+        f"{SUPABASE_URL}/rest/v1/hf_intelligence_history",
+        params={
+            "select": "id,symbol,observed_at,forecast_quantiles,forecast_median",
+            "evaluated_at": "is.null",
+            "observed_at": f"lt.{datetime.fromtimestamp(cutoff, timezone.utc).isoformat()}",
+            "limit": "500",
+        },
+        headers=HEADERS, timeout=20,
+    )
+    response.raise_for_status()
+    pending = response.json()
+    evaluated = 0
+    for row in pending:
+        symbol = row["symbol"]
+        if symbol not in candle_data:
+            continue
+        steps = (row.get("forecast_quantiles") or {}).get("steps") or []
+        if not steps:
+            continue
+        target_time = pd.Timestamp(steps[-1]["timestamp"]).timestamp()
+        timestamps, closes = candle_data[symbol]
+        candidates = [(ts, close) for ts, close in zip(timestamps, closes) if ts >= target_time]
+        if not candidates:
+            continue
+        actual_timestamp, actual_close = candidates[0]
+        initial_close = float((row.get("forecast_quantiles") or {}).get("latest_completed_close") or 0)
+        forecast_median = float(row.get("forecast_median") or steps[-1]["p50"])
+        if initial_close <= 0 or actual_close <= 0:
+            continue
+        predicted_delta = forecast_median / initial_close - 1.0
+        actual_delta = actual_close / initial_close - 1.0
+        predicted_direction = "LONG" if predicted_delta > 0 else "SHORT" if predicted_delta < 0 else "FLAT"
+        actual_direction = "LONG" if actual_delta > 0 else "SHORT" if actual_delta < 0 else "FLAT"
+        error_pct = (forecast_median / actual_close - 1.0) * 100.0
+        evaluation = {
+            "target_timestamp": steps[-1]["timestamp"],
+            "actual_timestamp": datetime.fromtimestamp(actual_timestamp, timezone.utc).isoformat(),
+            "initial_close": initial_close,
+            "forecast_median": forecast_median,
+            "actual_close": actual_close,
+            "predicted_direction": predicted_direction,
+            "actual_direction": actual_direction,
+            "absolute_error_pct": round(abs(error_pct), 5),
+            "direction_hit": predicted_direction == actual_direction,
+        }
+        update = HTTP.patch(
+            f"{SUPABASE_URL}/rest/v1/hf_intelligence_history",
+            params={"id": f"eq.{row['id']}"},
+            headers={**HEADERS, "Prefer": "return=minimal"},
+            json={
+                "evaluated_at": datetime.now(timezone.utc).isoformat(),
+                "actual_close": actual_close,
+                "forecast_error_pct": round(error_pct, 6),
+                "direction_hit": predicted_direction == actual_direction,
+                "evaluation": evaluation,
+            },
+            timeout=20,
+        )
+        update.raise_for_status()
+        evaluated += 1
+    print(f"FORECAST_FEEDBACK_EVALUATED count={evaluated}")
+
+
+
 def main():
     market_row = supabase_get("cxswitch:market")
     if not market_row or not isinstance(market_row.get("value"), list):
@@ -146,6 +213,7 @@ def main():
 
     if not candle_data:
         raise RuntimeError(f"No supported markets returned completed candles: {failures}")
+    evaluate_matured_forecasts(candle_data)
 
     returns = {}
     for symbol, (_, closes) in candle_data.items():
