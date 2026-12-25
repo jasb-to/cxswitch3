@@ -13,6 +13,7 @@ type AssessmentRecord = {
     forecast_move_pct?: number;
     forecast_range_pct?: number;
     forecast_signal_alignment?: string;
+    trend_outlook?: string;
     momentum_agreement?: string;
     volatility?: string;
     atr_pct?: number | null;
