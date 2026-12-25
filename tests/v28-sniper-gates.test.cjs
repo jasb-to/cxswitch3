@@ -80,8 +80,8 @@ test("V29 cron has no live momentum veto, hysteresis commit or recent-exit coold
 });
 
 test("dashboard shows trendline distance but hides risk-model banner and legacy TP1/TP2 labels", () => {
-  assert.match(dashboard, /ENTRY TRIGGER/);
-  assert.match(dashboard, /4H Stoch RSI K threshold/);
+  assert.match(dashboard, /Strategy & indicators/);
+  assert.match(dashboard, /4H Stoch RSI K/);
   assert.match(dashboard, /TP \{money\(a\.tp2\?\?a\.target\)\}/);
   assert.match(dashboard, /TRENDLINE DISTANCE/);
   assert.doesNotMatch(dashboard, /RISK MODEL|2× ATR STOP|5× ATR SINGLE TARGET/);
@@ -92,7 +92,7 @@ test("dashboard shows trendline distance but hides risk-model banner and legacy 
 });
 
 test("Jarvis is advisory and its narrative is based on daily EMA8/21 plus 4H Stoch K", () => {
-  assert.match(jarvis, /V29 management is price-only/);
+  assert.match(jarvis, /V29 SIMPLE management is price-only/);
   assert.match(jarvis, /Stoch K/);
   assert.doesNotMatch(jarvis, /liveTrendlineDistancePct|trendline proximity|V28 trendline/);
 });
