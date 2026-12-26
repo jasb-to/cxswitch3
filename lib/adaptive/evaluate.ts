@@ -147,6 +147,7 @@ function candidate(
   const risk = Math.abs(entry - stop);
   if (!(risk > 0) || !finite(risk) || stop <= 0) return null;
   const target = direction === "LONG" ? entry + risk * MIN_RR : entry - risk * MIN_RR;
+  if (target <= 0 || !finite(target)) return null;
   return {
     id: [strategyId, input.symbol, input.timeframe, direction, last.timestamp].join(":"),
     strategyId,
