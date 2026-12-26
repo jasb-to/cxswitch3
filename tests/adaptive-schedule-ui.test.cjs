@@ -15,7 +15,7 @@ test("adaptive schedule is independent, authenticated, and paper-scan-only", () 
 test("adaptive dashboard reads only its own status endpoint and preserves research-only messaging", () => {
   const page = fs.readFileSync("app/adaptive/page.tsx", "utf8");
   const route = fs.readFileSync("app/api/adaptive/status/route.ts", "utf8");
-  const launcher = fs.readFileSync("app/components/adaptive-launcher.tsx", "utf8");
+  const main = fs.readFileSync("app/page.tsx", "utf8");
   assert.match(page, /api\/adaptive\/status/);
   assert.match(page, /PAPER RESEARCH ONLY/);
   assert.match(page, /STRATEGY_REGISTRY/);
