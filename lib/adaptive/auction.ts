@@ -172,7 +172,8 @@ export function assessAuctionContext(input: {
     `Auction state: ${marketState}; POC ${profile.poc.toFixed(4)}, VAH ${profile.vah.toFixed(4)}, VAL ${profile.val.toFixed(4)}.`,
     `1H signed-volume pressure (${flow.pressureSource}): ${(flow.pressure * 100).toFixed(1)}%; classified ${pressureLabel.toLowerCase()}.`,
     `1H volume ${flow.volumeRatio.toFixed(2)}x baseline; absorption proxy ${flow.bullishAbsorptionProxy ? "bullish" : flow.bearishAbsorptionProxy ? "bearish" : "not detected"}.`,
-    "Volume profile is estimated from OHLCV typical-price allocation; not true trade-at-price footprint.",\n    flow.pressureSource === "TAKER_BUY_VOLUME" ? "Delta uses Binance candle taker-buy volume; it is hourly aggregated aggressor-side volume, not a trade-by-trade footprint." : "Delta falls back to a close-location volume proxy because taker-side volume was unavailable.",
+    "Volume profile is estimated from OHLCV typical-price allocation; not true trade-at-price footprint.",
+    flow.pressureSource === "TAKER_BUY_VOLUME" ? "Delta uses Binance candle taker-buy volume; it is hourly aggregated aggressor-side volume, not a trade-by-trade footprint." : "Delta falls back to a close-location volume proxy because taker-side volume was unavailable.",
   ];
   return {
     marketState, dailyBias: direction, poc: profile.poc, vah: profile.vah, val: profile.val,
