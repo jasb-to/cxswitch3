@@ -13,6 +13,9 @@ jobs:
   comparison:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    concurrency:
+      group: v28-auction-side-by-side
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
