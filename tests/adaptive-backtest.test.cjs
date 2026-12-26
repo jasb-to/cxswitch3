@@ -47,4 +47,21 @@ test("chronological validator rejects insufficient or malformed data", () => {
   const malformed = Array.from({ length: 200 }, (_, i) => candle(i + 1));
   malformed[90].timestamp = malformed[89].timestamp;
   assert.throws(() => runAdaptiveWalkForward({ symbol: "BTC", timeframe: "4H", candles: malformed }), /Invalid or non-chronological/);
+  const outOfOrder = Array.from({ length: 200 }, (_, i) => candle(i + 1));
+  [outOfOrder[80], outOfOrder[81]] = [outOfOrder[81], outOfOrder[80]];
+  assert.throws(() => runAdaptiveWalkForward({ symbol: "BTC", timeframe: "4H", candles: outOfOrder }), /Invalid or non-chronological/);
+});
+
+test("walk-forward report uses chronological 60/20/20 partitions and never promotes without samples", () => {
+  const { runAdaptiveWalkForward } = loadModule();
+  const candles = Array.from({ length: 200 }, (_, i) => candle(1_700_000_000_000 + i * 14_400_000));
+  const report = runAdaptiveWalkForward({ symbol: "BTC", timeframe: "4H", candles, generatedAt: 123 });
+  assert.equal(report.generatedAt, 123);
+  assert.equal(report.split.developmentEndIndex, 120);
+  assert.equal(report.split.walkForwardStartIndex, 120);
+  assert.equal(report.split.holdoutStartIndex, 160);
+  assert.equal(report.split.foldCount, 4);
+  assert.equal(report.strategies.length, 10);
+  assert.ok(report.strategies.every(row => row.validationStatus === "INSUFFICIENT_DATA"));
+  assert.ok(report.strategies.every(row => row.walkForwardFolds.length === 4));
 });
