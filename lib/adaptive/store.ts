@@ -203,13 +203,9 @@ export class AdaptiveStore {
       this.getPerformanceRows(),
     ]);
     const outcomes = Object.values(history);
-    const wins = outcomes.filter(item => item.outcomeR > 0).length;
-    const losses = outcomes.filter(item => item.outcomeR < 0).length;
-    const expiredIds = new Set<string>();
-    // Expiry outcomes are also retained on their candidate record. The history
-    // entry stays intentionally compact; expired count is supplied by a small
-    // status counter maintained below.
-    const counts = (await this.redis.get<{ expired: number }>(`${PREFIX}:paper-counts`)) ?? { expired: 0 };
+    const wins = outcomes.filter(item => item.status === "PAPER_WIN").length;
+    const losses = outcomes.filter(item => item.status === "PAPER_LOSS").length;
+    const expired = outcomes.filter(item => item.status === "PAPER_EXPIRED").length;
     const values = outcomes.map(item => item.outcomeR);
     const positive = values.filter(value => value > 0).reduce((sum, value) => sum + value, 0);
     const negative = Math.abs(values.filter(value => value < 0).reduce((sum, value) => sum + value, 0));
