@@ -162,19 +162,31 @@ export function runAdaptiveComparisonBacktest(input: {
         candles1h: hourly, signalIndex: index,
       });
       for (const candidate of evaluation.candidates) {
-        const baseTrade = simulateAdaptiveCandidate(candidate, fourHour, index, endExclusive - 1, costs);
-        if (baseTrade) addTrade(baseline, phase, candidate.strategyId, baseTrade);
-        if (auctionConfirmsDirection(context, candidate.direction)) {
+        const strategyId = candidate.strategyId as (typeof STRATEGY_IDS)[number];
+        if (index >= baselineNextSignal[strategyId]) {
+          const baseTrade = simulateAdaptiveCandidate(candidate, fourHour, index, endExclusive - 1, costs);
+          if (baseTrade) {
+            addTrade(baseline, phase, strategyId, baseTrade);
+            baselineNextSignal[strategyId] = index + baseTrade.barsHeld + 1;
+          }
+        }
+        if (auctionConfirmsDirection(context, candidate.direction) && index >= filteredNextSignal[strategyId]) {
           const filteredTrade = simulateAdaptiveCandidate(candidate, fourHour, index, endExclusive - 1, costs);
-          if (filteredTrade) addTrade(filtered, phase, candidate.strategyId, filteredTrade);
+          if (filteredTrade) {
+            addTrade(filtered, phase, strategyId, filteredTrade);
+            filteredNextSignal[strategyId] = index + filteredTrade.barsHeld + 1;
+          }
         }
       }
       const auctionCandidate = createAuctionCandidate({
         symbol: market.symbol, candles4h: fourHour, signalIndex: index, context,
       });
-      if (auctionCandidate) {
+      if (auctionCandidate && index >= auctionNextSignal) {
         const trade = simulateAdaptiveCandidate(auctionCandidate, fourHour, index, endExclusive - 1, costs);
-        if (trade) auctionBuckets[phase]["auction-intelligence"].push(trade);
+        if (trade) {
+          auctionBuckets[phase]["auction-intelligence"].push(trade);
+          auctionNextSignal = index + trade.barsHeld + 1;
+        }
       }
     }
     marketReports.push({ symbol: market.symbol, baseline, filtered, auction: auctionBuckets });
@@ -189,7 +201,7 @@ export function runAdaptiveComparisonBacktest(input: {
       symbol: market.symbol, dailyBars: market.candles1d.length, fourHourBars: market.candles4h.length,
       hourlyBars: market.candles1h.length, first4hAt: market.candles4h[0]?.timestamp ?? 0,
       last4hAt: market.candles4h.at(-1)?.timestamp ?? 0,
-      status: m.candles4h.length >= 200 && m.candles1d.length >= 50 && m.candles1h.length >= 200 ? "SKIPPED_NONCONTIGUOUS_HISTORY" : "SKIPPED_INSUFFICIENT_HISTORY",
+      status: market.candles4h.length >= 200 && market.candles1d.length >= 50 && market.candles1h.length >= 200 ? "SKIPPED_NONCONTIGUOUS_HISTORY" : "SKIPPED_INSUFFICIENT_HISTORY",
     });
   }
 
@@ -197,6 +209,11 @@ export function runAdaptiveComparisonBacktest(input: {
     strategyId,
     baseline: aggregateMetrics(marketReports.map(m => m.baseline), strategyId),
     auctionConfirmed: aggregateMetrics(marketReports.map(m => m.filtered), strategyId),
+    marketResults: marketReports.map(m => ({
+      symbol: m.symbol,
+      baseline: aggregateMetrics([m.baseline], strategyId),
+      auctionConfirmed: aggregateMetrics([m.filtered], strategyId),
+    })),
   }));
   const allTenBaselineReports = marketReports.map(m => {
     const phases = phaseBuckets();
