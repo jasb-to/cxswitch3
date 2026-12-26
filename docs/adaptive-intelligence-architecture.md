@@ -43,7 +43,10 @@ Some selected strategies are related. Market Structure and BoS/CoC describe conn
 - Typed contracts, the exact ten-strategy registry, deterministic regime classifier and independent candidate assessor.
 - Initial deterministic OHLCV evaluators for all ten strategy families. They use confirmed pivots, closed-candle break conditions, ATR-based risk geometry and explicit evidence strings.
 - Read-only Kraken public OHLCV adapter for 15M, 1H, 4H and 1D. It requests no ticker, private account or order endpoints, checks candle close boundaries again and isolates per-symbol fetch failures.
-- Scan orchestrator that runs market data → regime → all independent evaluators → assessment. The isolated `cxswitch:adaptive:v1` KV namespace stores scan snapshots and idempotent `PAPER_OPEN` candidate records; it does not touch V29 keys. An authenticated `POST /api/adaptive/scan` endpoint can trigger and persist a scan. No schedule, outcome-maturity process or notification lifecycle exists yet.
+- Scan orchestrator that runs market data → regime → all independent evaluators → assessment. The isolated `cxswitch:adaptive:v1` KV namespace stores scan snapshots, idempotent paper candidates, lifecycle state and performance aggregates. An authenticated `POST /api/adaptive/scan` endpoint triggers the scan.
+- Independent GitHub Actions schedule at minute 47 every four hours (`47 */4 * * *`) calls only the adaptive endpoint. It has its own concurrency group and does not invoke the V29 or Chronos workers. It requires the GitHub Actions `CRON_SECRET` to match the Vercel environment secret.
+- Paper lifecycle evaluates only closed candles after the candidate's entry candle. It resolves stop, target or 30-bar time expiry; when stop and target are both inside one OHLC candle, it conservatively records the stop first. Outcomes are stored separately and aggregated by strategy and regime, with an `ALL` fallback. These descriptive statistics feed the next scan but always retain `UNVALIDATED` status.
+- A separate `/adaptive` graphical workspace shows scanner health, ten-strategy coverage, paper candidates, matured outcomes and regime performance. The main dashboard is retained; a small launcher links to the research workspace.
 - With no matured performance rows, every candidate remains `PAPER_ONLY`. Advisory eligibility additionally requires an explicit `WALK_FORWARD_VALIDATED` performance record, chronological walk-forward evaluation and an untouched holdout; the 30-outcome threshold, positive average R and profit factor above 1 are only minimum floors, not proof of statistical significance.
 - Regression tests execute the TypeScript evaluator against synthetic OHLCV and check malformed data, risk geometry and V29/Chronos/execution boundaries.
 
@@ -67,10 +70,11 @@ Some selected strategies are related. Market Structure and BoS/CoC describe conn
 
 Chronos is not a dependency of this subsystem. Store forecasts as optional, timestamped context from a provider interface. Run ablation tests with and without forecasts. Keep Chronos only if it improves out-of-sample alert quality after costs; otherwise remove it without affecting the strategy engine.
 
-## Next engineering stages
+## Remaining engineering stages
 
-1. Extend the isolated adaptive KV records into durable outcome and evaluator-version history (or dedicated tables after schema review). Do not reuse V29 or Chronos tables.
-2. Build chronological historical replay with realistic fees/slippage, deterministic stop/target resolution, no look-ahead, walk-forward splits and a final untouched holdout.
-3. Add an independent scheduled paper-scan worker and candidate lifecycle (forming → confirmed → invalidated/expired → matured outcome). Keep it separate from the V29 cron.
-4. Report per-strategy, per-regime, per-symbol and per-timeframe results, including drawdown, sample size and correlated setup overlap.
-5. Only after sufficient labelled outcomes, compare a lightweight CPU model (e.g. LightGBM) with the deterministic baseline. Dashboard integration comes after the paper pipeline is trustworthy.
+1. Add historical replay with realistic fees/slippage, chronological walk-forward splits and a final untouched holdout. The live paper tracker is not a substitute for backtesting.
+2. Review KV index growth and concurrency behaviour before increasing scan frequency or symbol coverage; move to dedicated indexed tables only after schema and migration review.
+3. Improve candidate invalidation and partial zone mitigation where the current strategy definitions need it; version evaluator rules so historical results remain interpretable.
+4. Add per-symbol/timeframe attribution and correlated setup overlap controls. Current performance aggregates are strategy/regime and strategy-wide summaries.
+5. Only after sufficient matured labels, compare a lightweight CPU model (e.g. LightGBM) with the deterministic baseline. No ML training is currently implemented.
+6. Validate performance net of fees/slippage and test stability across multiple market regimes before enabling any advisory output.
