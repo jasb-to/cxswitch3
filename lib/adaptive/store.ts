@@ -7,7 +7,8 @@ import type { StrategyAssessment, StrategyPerformance } from "./types";
 const PREFIX = "cxswitch:adaptive:v1";
 const RUN_TTL_SECONDS = 30 * 24 * 60 * 60;
 const CANDIDATE_TTL_SECONDS = 90 * 24 * 60 * 60;
-const CANDIDATE_INDEX_KEY = `${PREFIX}:candidate-index`;
+const OPEN_INDEX_KEY = `${PREFIX}:paper-open-index`;
+const OUTCOME_HISTORY_KEY = `${PREFIX}:outcome-history:v1`;
 const PERFORMANCE_KEY = `${PREFIX}:performance:v1`;
 const MAX_PAPER_BARS = 30;
 
@@ -27,6 +28,16 @@ export interface StoredPaperCandidate {
   resolutionReason: "STOP" | "TARGET" | "TIME_EXPIRY" | null;
   assessment: StrategyAssessment;
 }
+
+interface OutcomeHistoryEntry {
+  candidateId: string;
+  strategyId: string;
+  regime: StrategyPerformance["regime"];
+  outcomeR: number;
+  closedAt: number;
+}
+
+type OutcomeHistory = Record<string, OutcomeHistoryEntry>;
 
 export interface PaperPerformanceSummary {
   open: number;
@@ -48,13 +59,9 @@ export interface PersistedAdaptiveScan {
   paperSummary: PaperPerformanceSummary;
 }
 
-type IndexedPaperOutcome = StoredPaperCandidate & { id: string };
-
 function riskOf(record: StoredPaperCandidate): number {
   const candidate = record.assessment.candidate;
-  return candidate.entry != null && candidate.stop != null
-    ? Math.abs(candidate.entry - candidate.stop)
-    : 0;
+  return candidate.entry != null && candidate.stop != null ? Math.abs(candidate.entry - candidate.stop) : 0;
 }
 
 function signedR(record: StoredPaperCandidate, exitPrice: number): number {
@@ -66,6 +73,48 @@ function signedR(record: StoredPaperCandidate, exitPrice: number): number {
     : (candidate.entry - exitPrice) / risk;
 }
 
+function buildPerformanceRows(history: OutcomeHistory): StrategyPerformance[] {
+  const groups = new Map<string, OutcomeHistoryEntry[]>();
+  for (const outcome of Object.values(history)) {
+    for (const regime of [outcome.regime, "ALL"] as const) {
+      const key = `${outcome.strategyId}:${regime}`;
+      const group = groups.get(key) ?? [];
+      group.push(outcome);
+      groups.set(key, group);
+    }
+  }
+
+  const performance: StrategyPerformance[] = [];
+  for (const [key, group] of groups) {
+    const [strategyId, regime] = key.split(":") as [string, StrategyPerformance["regime"]];
+    const outcomes = group.sort((a, b) => a.closedAt - b.closedAt).map(item => item.outcomeR);
+    const wins = outcomes.filter(value => value > 0);
+    const losses = outcomes.filter(value => value < 0);
+    const grossProfit = wins.reduce((sum, value) => sum + value, 0);
+    const grossLoss = Math.abs(losses.reduce((sum, value) => sum + value, 0));
+    let equity = 0;
+    let peak = 0;
+    let maxDrawdownR = 0;
+    for (const value of outcomes) {
+      equity += value;
+      peak = Math.max(peak, equity);
+      maxDrawdownR = Math.max(maxDrawdownR, peak - equity);
+    }
+    performance.push({
+      strategyId,
+      regime,
+      sampleSize: outcomes.length,
+      validationStatus: "UNVALIDATED",
+      wins: wins.length,
+      averageR: outcomes.reduce((sum, value) => sum + value, 0) / outcomes.length,
+      profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
+      maxDrawdownR,
+      updatedAt: Date.now(),
+    });
+  }
+  return performance;
+}
+
 /**
  * Isolated adaptive KV namespace. The store never reads or writes V29 keys,
  * trade records, alerts, or exchange state.
@@ -73,144 +122,73 @@ function signedR(record: StoredPaperCandidate, exitPrice: number): number {
 export class AdaptiveStore {
   private readonly redis = new Redis();
 
-  private async readIndex(): Promise<string[]> {
-    return (await this.redis.get<string[]>(CANDIDATE_INDEX_KEY)) ?? [];
+  private async readOpenIndex(): Promise<string[]> {
+    return (await this.redis.get<string[]>(OPEN_INDEX_KEY)) ?? [];
   }
 
-  private async readIndexedOutcomes(): Promise<IndexedPaperOutcome[]> {
-    const ids = await this.readIndex();
-    const rows: IndexedPaperOutcome[] = [];
-    for (const id of ids) {
-      const record = await this.redis.get<StoredPaperCandidate>(`${PREFIX}:candidates:${id}`);
-      if (record) rows.push({ ...record, id });
-    }
-    return rows;
+  private async readOutcomeHistory(): Promise<OutcomeHistory> {
+    return (await this.redis.get<OutcomeHistory>(OUTCOME_HISTORY_KEY)) ?? {};
   }
 
-  private async resolveOpenCandidates(result: AdaptiveScanResult): Promise<number> {
-    const bySymbol = new Map(result.symbols.map(item => [item.symbol, item.lifecycleCandles]));
-    const ids = await this.readIndex();
-    let updated = 0;
+  private async resolveOpenCandidates(result: AdaptiveScanResult): Promise<{
+    updates: Array<{ id: string; record: StoredPaperCandidate }>;
+    staleIds: string[];
+  }> {
+    const updates: Array<{ id: string; record: StoredPaperCandidate }> = [];
+    const staleIds: string[] = [];
+    const candlesBySymbol = new Map(result.symbols.map(item => [item.symbol, item.lifecycleCandles]));
 
-    for (const id of ids) {
-      const key = `${PREFIX}:candidates:${id}`;
-      const record = await this.redis.get<StoredPaperCandidate>(key);
-      if (!record || record.status !== "PAPER_OPEN") continue;
-      const candidate = record.assessment.candidate;
-      const candles = bySymbol.get(candidate.symbol) ?? [];
-      if (!candles.length || candidate.entry == null || candidate.stop == null || candidate.target == null) continue;
+    for (const symbol of result.symbols) {
+      const symbolIndexKey = `${PREFIX}:paper-open:${symbol.symbol}:${result.timeframe}`;
+      const ids = (await this.redis.get<string[]>(symbolIndexKey)) ?? [];
+      const keep: string[] = [];
 
-      let next: StoredPaperCandidate = { ...record, lastSeenAt: result.scannedAt };
-      for (const candle of candles) {
-        if (candle.timestamp <= next.lastEvaluatedCandleAt) continue;
-        // Candidate entry is the signal candle close. Outcome monitoring starts
-        // on the next closed candle, never on the candle that generated the setup.
-        if (candle.timestamp <= next.entryCandleAt) continue;
-
-        next = {
-          ...next,
-          lastEvaluatedCandleAt: candle.timestamp,
-          barsObserved: next.barsObserved + 1,
-        };
-
-        const stopHit = candidate.direction === "LONG"
-          ? candle.low <= candidate.stop
-          : candle.high >= candidate.stop;
-        const targetHit = candidate.direction === "LONG"
-          ? candle.high >= candidate.target
-          : candle.low <= candidate.target;
-
-        // If both boundaries trade inside one OHLC bar, assume the adverse
-        // stop happened first. OHLC data cannot establish intrabar ordering.
-        if (stopHit) {
-          next = {
-            ...next,
-            status: "PAPER_LOSS",
-            closedAt: candle.timestamp,
-            exitPrice: candidate.stop,
-            outcomeR: -1,
-            resolutionReason: "STOP",
-          };
-          break;
+      for (const id of ids) {
+        const record = await this.redis.get<StoredPaperCandidate>(`${PREFIX}:candidates:${id}`);
+        if (!record || record.status !== "PAPER_OPEN") {
+          staleIds.push(id);
+          continue;
         }
-        if (targetHit) {
-          next = {
-            ...next,
-            status: "PAPER_WIN",
-            closedAt: candle.timestamp,
-            exitPrice: candidate.target,
-            outcomeR: signedR(next, candidate.target),
-            resolutionReason: "TARGET",
-          };
-          break;
+        const candidate = record.assessment.candidate;
+        const candles = candlesBySymbol.get(candidate.symbol) ?? [];
+        if (!candles.length || candidate.entry == null || candidate.stop == null || candidate.target == null) {
+          keep.push(id);
+          continue;
         }
-        if (next.barsObserved >= MAX_PAPER_BARS) {
-          next = {
-            ...next,
-            status: "PAPER_EXPIRED",
-            closedAt: candle.timestamp,
-            exitPrice: candle.close,
-            outcomeR: signedR(next, candle.close),
-            resolutionReason: "TIME_EXPIRY",
-          };
-          break;
+
+        let next: StoredPaperCandidate = { ...record, lastSeenAt: result.scannedAt };
+        for (const candle of candles) {
+          if (candle.timestamp <= next.lastEvaluatedCandleAt || candle.timestamp <= next.entryCandleAt) continue;
+          next = { ...next, lastEvaluatedCandleAt: candle.timestamp, barsObserved: next.barsObserved + 1 };
+
+          const stopHit = candidate.direction === "LONG" ? candle.low <= candidate.stop : candle.high >= candidate.stop;
+          const targetHit = candidate.direction === "LONG" ? candle.high >= candidate.target : candle.low <= candidate.target;
+
+          // If both levels occur inside one OHLC bar, assume the adverse stop first.
+          if (stopHit) {
+            next = { ...next, status: "PAPER_LOSS", closedAt: candle.timestamp, exitPrice: candidate.stop, outcomeR: -1, resolutionReason: "STOP" };
+            break;
+          }
+          if (targetHit) {
+            next = { ...next, status: "PAPER_WIN", closedAt: candle.timestamp, exitPrice: candidate.target, outcomeR: signedR(next, candidate.target), resolutionReason: "TARGET" };
+            break;
+          }
+          if (next.barsObserved >= MAX_PAPER_BARS) {
+            next = { ...next, status: "PAPER_EXPIRED", closedAt: candle.timestamp, exitPrice: candle.close, outcomeR: signedR(next, candle.close), resolutionReason: "TIME_EXPIRY" };
+            break;
+          }
         }
+
+        if (next.lastEvaluatedCandleAt !== record.lastEvaluatedCandleAt || next.status !== record.status) {
+          updates.push({ id, record: next });
+        }
+        if (next.status === "PAPER_OPEN") keep.push(id);
+        else staleIds.push(id);
       }
 
-      if (next.lastEvaluatedCandleAt !== record.lastEvaluatedCandleAt ||
-          next.status !== record.status || next.lastSeenAt !== record.lastSeenAt) {
-        await this.redis.set(key, next, { ex: CANDIDATE_TTL_SECONDS });
-        updated++;
-      }
+      await this.redis.set(symbolIndexKey, keep, { ex: CANDIDATE_TTL_SECONDS });
     }
-    return updated;
-  }
-
-  private async buildPerformanceRows(): Promise<StrategyPerformance[]> {
-    const rows = (await this.readIndexedOutcomes())
-      .filter(item => item.outcomeR !== null && item.closedAt !== null)
-      .sort((a, b) => (a.closedAt ?? 0) - (b.closedAt ?? 0));
-    const groups = new Map<string, IndexedPaperOutcome[]>();
-
-    for (const item of rows) {
-      const candidate = item.assessment.candidate;
-      for (const regime of [candidate.regime, "ALL"] as const) {
-        const key = `${candidate.strategyId}:${regime}`;
-        const group = groups.get(key) ?? [];
-        group.push(item);
-        groups.set(key, group);
-      }
-    }
-
-    const performance: StrategyPerformance[] = [];
-    for (const [key, group] of groups) {
-      const [strategyId, regime] = key.split(":") as [string, StrategyPerformance["regime"]];
-      const outcomes = group.map(item => item.outcomeR ?? 0);
-      const wins = outcomes.filter(value => value > 0);
-      const losses = outcomes.filter(value => value < 0);
-      const grossProfit = wins.reduce((sum, value) => sum + value, 0);
-      const grossLoss = Math.abs(losses.reduce((sum, value) => sum + value, 0));
-      let equity = 0;
-      let peak = 0;
-      let maxDrawdownR = 0;
-      for (const value of outcomes) {
-        equity += value;
-        peak = Math.max(peak, equity);
-        maxDrawdownR = Math.max(maxDrawdownR, peak - equity);
-      }
-      performance.push({
-        strategyId,
-        regime,
-        sampleSize: group.length,
-        validationStatus: "UNVALIDATED",
-        wins: wins.length,
-        averageR: outcomes.reduce((sum, value) => sum + value, 0) / outcomes.length,
-        profitFactor: grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0,
-        maxDrawdownR,
-        updatedAt: Date.now(),
-      });
-    }
-    return performance;
+    return { updates, staleIds };
   }
 
   async getPerformanceRows(): Promise<StrategyPerformance[]> {
@@ -218,35 +196,77 @@ export class AdaptiveStore {
   }
 
   async getPaperSummary(): Promise<PaperPerformanceSummary> {
-    const rows = await this.readIndexedOutcomes();
-    const open = rows.filter(item => item.status === "PAPER_OPEN").length;
-    const wins = rows.filter(item => item.status === "PAPER_WIN").length;
-    const losses = rows.filter(item => item.status === "PAPER_LOSS").length;
-    const expired = rows.filter(item => item.status === "PAPER_EXPIRED").length;
-    const matured = rows.filter(item => item.outcomeR !== null);
-    const values = matured.map(item => item.outcomeR ?? 0);
+    const [openIds, history, performanceRows] = await Promise.all([
+      this.readOpenIndex(),
+      this.readOutcomeHistory(),
+      this.getPerformanceRows(),
+    ]);
+    const outcomes = Object.values(history);
+    const wins = outcomes.filter(item => item.outcomeR > 0).length;
+    const losses = outcomes.filter(item => item.outcomeR < 0).length;
+    const expiredIds = new Set<string>();
+    // Expiry outcomes are also retained on their candidate record. The history
+    // entry stays intentionally compact; expired count is supplied by a small
+    // status counter maintained below.
+    const counts = (await this.redis.get<{ expired: number }>(`${PREFIX}:paper-counts`)) ?? { expired: 0 };
+    const values = outcomes.map(item => item.outcomeR);
     const positive = values.filter(value => value > 0).reduce((sum, value) => sum + value, 0);
     const negative = Math.abs(values.filter(value => value < 0).reduce((sum, value) => sum + value, 0));
     return {
-      open, wins, losses, expired, matured: matured.length,
-      winRate: matured.length ? (wins + matured.filter(item => item.status === "PAPER_EXPIRED" && (item.outcomeR ?? 0) > 0).length) / matured.length : null,
-      averageR: matured.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
+      open: openIds.length,
+      wins,
+      losses,
+      expired: counts.expired,
+      matured: outcomes.length,
+      winRate: outcomes.length ? wins / outcomes.length : null,
+      averageR: outcomes.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
       profitFactor: negative > 0 ? positive / negative : positive > 0 ? null : 0,
-      performanceRows: await this.getPerformanceRows(),
+      performanceRows,
     };
   }
 
   async saveScan(result: AdaptiveScanResult): Promise<PersistedAdaptiveScan> {
     const runKey = `${PREFIX}:runs:${result.scannedAt}`;
     let candidatesInserted = 0;
-    let ids = await this.readIndex();
+    let openIds = await this.readOpenIndex();
 
-    const outcomesUpdated = await this.resolveOpenCandidates(result);
+    const resolved = await this.resolveOpenCandidates(result);
+    const history = await this.readOutcomeHistory();
+    let expiredCount = (await this.redis.get<{ expired: number }>(`${PREFIX}:paper-counts`))?.expired ?? 0;
+
+    // Outcome history is keyed by candidate ID, making a retried write idempotent.
+    for (const { id, record } of resolved.updates) {
+      if (record.status !== "PAPER_OPEN" && record.outcomeR !== null && record.closedAt !== null) {
+        const candidate = record.assessment.candidate;
+        const isNewOutcome = !history[id];
+        history[id] = {
+          candidateId: id,
+          strategyId: candidate.strategyId,
+          regime: candidate.regime,
+          outcomeR: record.outcomeR,
+          closedAt: record.closedAt,
+        };
+        if (isNewOutcome && record.status === "PAPER_EXPIRED") expiredCount++;
+      }
+    }
+    await this.redis.set(OUTCOME_HISTORY_KEY, history, { ex: CANDIDATE_TTL_SECONDS });
+    const performanceRows = buildPerformanceRows(history);
+    await this.redis.set(PERFORMANCE_KEY, performanceRows, { ex: CANDIDATE_TTL_SECONDS });
+    await this.redis.set(`${PREFIX}:paper-counts`, { expired: expiredCount }, { ex: CANDIDATE_TTL_SECONDS });
+
+    for (const { id, record } of resolved.updates) {
+      await this.redis.set(`${PREFIX}:candidates:${id}`, record, { ex: CANDIDATE_TTL_SECONDS });
+      if (record.status !== "PAPER_OPEN") openIds = openIds.filter(item => item !== id);
+    }
+    for (const id of resolved.staleIds) openIds = openIds.filter(item => item !== id);
 
     for (const symbol of result.symbols) {
+      const symbolIndexKey = `${PREFIX}:paper-open:${symbol.symbol}:${result.timeframe}`;
+      const symbolOpenIds = (await this.redis.get<string[]>(symbolIndexKey)) ?? [];
       for (const assessment of symbol.assessments) {
         const candidate = assessment.candidate;
-        const key = `${PREFIX}:candidates:${candidate.id}`;
+        const id = candidate.id;
+        const key = `${PREFIX}:candidates:${id}`;
         const record: StoredPaperCandidate = {
           schemaVersion: 1,
           status: "PAPER_OPEN",
@@ -261,23 +281,19 @@ export class AdaptiveStore {
           resolutionReason: null,
           assessment,
         };
-        // NX makes repeated scans of the same symbol/timeframe/candle idempotent.
-        const inserted = await this.redis.set(key, record, {
-          nx: true,
-          ex: CANDIDATE_TTL_SECONDS,
-        });
+        const inserted = await this.redis.set(key, record, { nx: true, ex: CANDIDATE_TTL_SECONDS });
         if (inserted === "OK") {
           candidatesInserted++;
-          ids.push(candidate.id);
+          openIds.push(id);
+          symbolOpenIds.push(id);
         }
       }
+      await this.redis.set(symbolIndexKey, [...new Set(symbolOpenIds)], { ex: CANDIDATE_TTL_SECONDS });
     }
 
-    ids = [...new Set(ids)];
-    await this.redis.set(CANDIDATE_INDEX_KEY, ids, { ex: CANDIDATE_TTL_SECONDS });
-    const performanceRows = await this.buildPerformanceRows();
-    await this.redis.set(PERFORMANCE_KEY, performanceRows, { ex: CANDIDATE_TTL_SECONDS });
-    await this.redis.set(runKey, result, { ex: RUN_TTL_SECONDS });
+    openIds = [...new Set(openIds)];
+    await this.redis.set(OPEN_INDEX_KEY, openIds, { ex: CANDIDATE_TTL_SECONDS });
+    await this.redis.set(`${PREFIX}:runs:${result.scannedAt}`, result, { ex: RUN_TTL_SECONDS });
     await this.redis.set(`${PREFIX}:latest`, {
       scannedAt: result.scannedAt,
       runKey,
@@ -286,7 +302,13 @@ export class AdaptiveStore {
     }, { ex: RUN_TTL_SECONDS });
 
     const paperSummary = await this.getPaperSummary();
-    return { result, runKey, candidatesInserted, outcomesUpdated, paperSummary };
+    return {
+      result,
+      runKey,
+      candidatesInserted,
+      outcomesUpdated: resolved.updates.length,
+      paperSummary,
+    };
   }
 
   async getLatestScanPointer(): Promise<{
@@ -311,7 +333,7 @@ export class AdaptiveStore {
   }
 }
 
-/** Pulls previous paper results into the next independent scan. */
+/** Pulls previous paper results into the next scan. */
 export async function runAndPersistAdaptiveScan(input: AdaptiveScanInput): Promise<PersistedAdaptiveScan> {
   const store = new AdaptiveStore();
   const performanceRows = input.performanceRows ?? await store.getPerformanceRows();
