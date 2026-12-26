@@ -1,5 +1,4 @@
 import { Redis } from "../supabase-kv";
-import type { Candle } from "../kraken";
 import { runAdaptiveScan } from "./scan";
 import type { AdaptiveScanInput, AdaptiveScanResult } from "./scan";
 import type { StrategyAssessment, StrategyPerformance } from "./types";
@@ -134,9 +133,11 @@ export class AdaptiveStore {
   private async resolveOpenCandidates(result: AdaptiveScanResult): Promise<{
     updates: Array<{ id: string; record: StoredPaperCandidate }>;
     staleIds: string[];
+    symbolIndexes: Record<string, string[]>;
   }> {
     const updates: Array<{ id: string; record: StoredPaperCandidate }> = [];
     const staleIds: string[] = [];
+    const symbolIndexes: Record<string, string[]> = {};
     const candlesBySymbol = new Map(result.symbols.map(item => [item.symbol, item.lifecycleCandles]));
 
     for (const symbol of result.symbols) {
@@ -187,9 +188,9 @@ export class AdaptiveStore {
         else staleIds.push(id);
       }
 
-      await this.redis.set(symbolIndexKey, keep, { ex: CANDIDATE_TTL_SECONDS });
+      symbolIndexes[symbol.symbol] = keep;
     }
-    return { updates, staleIds };
+    return { updates, staleIds, symbolIndexes };
   }
 
   async getPerformanceRows(): Promise<StrategyPerformance[]> {
@@ -256,7 +257,7 @@ export class AdaptiveStore {
 
     for (const symbol of result.symbols) {
       const symbolIndexKey = `${PREFIX}:paper-open:${symbol.symbol}:${result.timeframe}`;
-      const symbolOpenIds = (await this.redis.get<string[]>(symbolIndexKey)) ?? [];
+      const symbolOpenIds = resolved.symbolIndexes[symbol.symbol] ?? (await this.redis.get<string[]>(symbolIndexKey)) ?? [];
       for (const assessment of symbol.assessments) {
         const candidate = assessment.candidate;
         const id = candidate.id;
@@ -276,8 +277,9 @@ export class AdaptiveStore {
           assessment,
         };
         const inserted = await this.redis.set(key, record, { nx: true, ex: CANDIDATE_TTL_SECONDS });
-        if (inserted === "OK") {
-          candidatesInserted++;
+        if (inserted === "OK") candidatesInserted++;
+        const stored = inserted === "OK" ? record : await this.redis.get<StoredPaperCandidate>(key);
+        if (stored?.status === "PAPER_OPEN") {
           openIds.push(id);
           symbolOpenIds.push(id);
         }
@@ -300,7 +302,7 @@ export class AdaptiveStore {
       result,
       runKey,
       candidatesInserted,
-      outcomesUpdated: resolved.updates.length,
+      outcomesUpdated: resolved.updates.filter(item => item.record.status !== "PAPER_OPEN").length,
       paperSummary,
     };
   }
