@@ -64,3 +64,90 @@ test("architecture documents overlap and defers the lower-priority strategy list
   assert.match(architecture, /correlated features as independent votes/);
   assert.match(architecture, /moon phases/);
 });
+
+const evaluatorSource = fs.readFileSync("lib/adaptive/evaluate.ts", "utf8");
+const evaluatorModule = (() => {
+  const ts = require("typescript");
+  const vm = require("node:vm");
+  const loadTs = (path) => {
+    const source = fs.readFileSync(path, "utf8");
+    const output = ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const loaded = { exports: {} };
+    const localRequire = (specifier) => specifier === "./regime"
+      ? loadTs("lib/adaptive/regime.ts")
+      : require(specifier);
+    const loadTs = (nestedPath) => {
+      const nestedSource = fs.readFileSync(nestedPath, "utf8");
+      const nestedOutput = ts.transpileModule(nestedSource, {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      }).outputText;
+      const nestedModule = { exports: {} };
+      new Function("require", "module", "exports", nestedOutput)(require, nestedModule, nestedModule.exports);
+      return nestedModule.exports;
+    };
+    new Function("require", "module", "exports", output)(localRequire, loaded, loaded.exports);
+    return loaded.exports;
+  };
+  return loadTs("lib/adaptive/evaluate.ts");
+})();
+
+test("ten-strategy evaluator only emits registered independent candidates with valid risk geometry", () => {
+  const { evaluateAdaptiveStrategies } = evaluatorModule;
+  const candles = Array.from({ length: 140 }, (_, i) => {
+    const base = 100 + i * 0.12 + Math.sin(i / 3) * 1.8;
+    const open = base - 0.25;
+    const close = base + 0.25;
+    return {
+      timestamp: 1_700_000_000_000 + i * 4 * 60 * 60 * 1000,
+      open,
+      high: Math.max(open, close) + 0.45,
+      low: Math.min(open, close) - 0.45,
+      close,
+      volume: i === 139 ? 500 : 100 + (i % 7),
+    };
+  });
+  const result = evaluateAdaptiveStrategies({ symbol: "BTC", timeframe: "4H", candles, now: 1_800_000_000_000 });
+  const allowed = new Set([
+    "market-structure", "break-of-structure", "support-resistance",
+    "breakout-patterns", "fair-value-gap", "supply-demand-order-blocks",
+    "momentum-indicators", "oscillators", "divergence", "volume-analysis",
+  ]);
+  assert.equal(result.latestClosedCandleAt, candles.at(-1).timestamp);
+  assert.ok(result.regime);
+  for (const item of result.candidates) {
+    assert.ok(allowed.has(item.strategyId), `Unexpected strategy: ${item.strategyId}`);
+    assert.ok(item.setupDetected);
+    assert.ok(item.confirmationDetected);
+    assert.ok(item.entry > 0 && item.stop > 0 && item.target > 0);
+    assert.ok(item.rewardRisk >= 1.5);
+    assert.ok(item.direction === "LONG"
+      ? item.stop < item.entry && item.target > item.entry
+      : item.stop > item.entry && item.target < item.entry);
+  }
+  assert.equal(new Set(result.candidates.map(item => item.strategyId)).size, result.candidates.length);
+});
+
+test("evaluator fails closed for short histories and malformed OHLCV", () => {
+  const { evaluateAdaptiveStrategies } = evaluatorModule;
+  const short = evaluateAdaptiveStrategies({ symbol: "BTC", timeframe: "4H", candles: [] });
+  assert.equal(short.candidates.length, 0);
+  assert.match(short.skippedReason, /closed candles/);
+  const candles = Array.from({ length: 60 }, (_, i) => ({
+    timestamp: 1_700_000_000_000 + i * 60_000,
+    open: 100, high: 101, low: 99, close: 100, volume: 10,
+  }));
+  candles[59].low = 102;
+  const invalid = evaluateAdaptiveStrategies({ symbol: "BTC", timeframe: "1H", candles });
+  assert.equal(invalid.candidates.length, 0);
+  assert.match(invalid.skippedReason, /Invalid OHLCV/);
+});
+
+test("adaptive evaluators use confirmed pivots and exclude V29, Chronos and live execution", () => {
+  assert.match(evaluatorSource, /confirmedPivots/);
+  assert.match(evaluatorSource, /PIVOT_SIDE = 2/);
+  assert.match(evaluatorSource, /Closed candle broke protected/);
+  assert.doesNotMatch(evaluatorSource, /from ["'][^"']*strategy(?:\.ts)?["']/);
+  assert.doesNotMatch(evaluatorSource, /placeFutures|sendorder|chronos|huggingface/i);
+});
