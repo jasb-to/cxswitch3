@@ -69,21 +69,21 @@ export class AdaptiveStore {
     totalCandidates: number;
     advisoryEligible: number;
   } | null> {
-    return this.redis.get(`${PREFIX}:latest`);
+    return this.redis.get<{ scannedAt: number; runKey: string; totalCandidates: number; advisoryEligible: number }>(`${PREFIX}:latest`);
   }
 
   async getScan(runKey: string): Promise<AdaptiveScanResult | null> {
     if (!runKey.startsWith(`${PREFIX}:runs:`)) {
       throw new Error("Invalid adaptive scan key.");
     }
-    return this.redis.get(runKey);
+    return this.redis.get<AdaptiveScanResult>(runKey);
   }
 
   async getPaperCandidate(candidateId: string): Promise<StoredPaperCandidate | null> {
-    if (!candidateId || candidateId.includes(":") || candidateId.includes("/")) {
+    if (!candidateId || candidateId.split(":").length !== 5 || candidateId.includes("/")) {
       throw new Error("Invalid adaptive candidate ID.");
     }
-    return this.redis.get(`${PREFIX}:candidates:${candidateId}`);
+    return this.redis.get<StoredPaperCandidate>(`${PREFIX}:candidates:${candidateId}`);
   }
 }
 
