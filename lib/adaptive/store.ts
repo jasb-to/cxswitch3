@@ -34,6 +34,7 @@ interface OutcomeHistoryEntry {
   strategyId: string;
   regime: StrategyPerformance["regime"];
   outcomeR: number;
+  status: "PAPER_WIN" | "PAPER_LOSS" | "PAPER_EXPIRED";
   closedAt: number;
 }
 
@@ -216,7 +217,7 @@ export class AdaptiveStore {
       open: openIds.length,
       wins,
       losses,
-      expired: counts.expired,
+      expired,
       matured: outcomes.length,
       winRate: outcomes.length ? wins / outcomes.length : null,
       averageR: outcomes.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
@@ -232,27 +233,24 @@ export class AdaptiveStore {
 
     const resolved = await this.resolveOpenCandidates(result);
     const history = await this.readOutcomeHistory();
-    let expiredCount = (await this.redis.get<{ expired: number }>(`${PREFIX}:paper-counts`))?.expired ?? 0;
 
     // Outcome history is keyed by candidate ID, making a retried write idempotent.
     for (const { id, record } of resolved.updates) {
       if (record.status !== "PAPER_OPEN" && record.outcomeR !== null && record.closedAt !== null) {
         const candidate = record.assessment.candidate;
-        const isNewOutcome = !history[id];
         history[id] = {
           candidateId: id,
           strategyId: candidate.strategyId,
           regime: candidate.regime,
           outcomeR: record.outcomeR,
+          status: record.status,
           closedAt: record.closedAt,
         };
-        if (isNewOutcome && record.status === "PAPER_EXPIRED") expiredCount++;
       }
     }
     await this.redis.set(OUTCOME_HISTORY_KEY, history, { ex: CANDIDATE_TTL_SECONDS });
     const performanceRows = buildPerformanceRows(history);
     await this.redis.set(PERFORMANCE_KEY, performanceRows, { ex: CANDIDATE_TTL_SECONDS });
-    await this.redis.set(`${PREFIX}:paper-counts`, { expired: expiredCount }, { ex: CANDIDATE_TTL_SECONDS });
 
     for (const { id, record } of resolved.updates) {
       await this.redis.set(`${PREFIX}:candidates:${id}`, record, { ex: CANDIDATE_TTL_SECONDS });
