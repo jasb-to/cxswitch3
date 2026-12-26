@@ -34,6 +34,11 @@ interface OutcomeHistoryEntry {
   regime: StrategyPerformance["regime"];
   outcomeR: number;
   status: "PAPER_WIN" | "PAPER_LOSS" | "PAPER_EXPIRED";
+  symbol: string;
+  timeframe: string;
+  direction: "LONG" | "SHORT";
+  exitPrice: number;
+  resolutionReason: "STOP" | "TARGET" | "TIME_EXPIRY";
   closedAt: number;
 }
 
@@ -193,6 +198,23 @@ export class AdaptiveStore {
     return { updates, staleIds, symbolIndexes };
   }
 
+  async getOpenPaperCandidates(): Promise<StoredPaperCandidate[]> {
+    const ids = await this.readOpenIndex();
+    const candidates: StoredPaperCandidate[] = [];
+    for (const id of ids) {
+      const record = await this.redis.get<StoredPaperCandidate>(`${PREFIX}:candidates:${id}`);
+      if (record?.status === "PAPER_OPEN") candidates.push(record);
+    }
+    return candidates.sort((a, b) => b.firstDetectedAt - a.firstDetectedAt);
+  }
+
+  async getRecentPaperOutcomes(limit = 20): Promise<OutcomeHistoryEntry[]> {
+    const history = await this.readOutcomeHistory();
+    return Object.values(history)
+      .sort((a, b) => b.closedAt - a.closedAt)
+      .slice(0, Math.max(1, Math.min(50, limit)));
+  }
+
   async getPerformanceRows(): Promise<StrategyPerformance[]> {
     return (await this.redis.get<StrategyPerformance[]>(PERFORMANCE_KEY)) ?? [];
   }
@@ -245,6 +267,11 @@ export class AdaptiveStore {
           regime: candidate.regime,
           outcomeR: record.outcomeR,
           status: record.status,
+          symbol: candidate.symbol,
+          timeframe: candidate.timeframe,
+          direction: candidate.direction,
+          exitPrice: record.exitPrice ?? candidate.entry ?? 0,
+          resolutionReason: record.resolutionReason ?? "TIME_EXPIRY",
           closedAt: record.closedAt,
         };
       }
