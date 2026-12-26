@@ -102,21 +102,26 @@ function metrics(trades: BacktestTrade[], startIndex: number, endIndex: number):
     maxDrawdownR, tradesDetail: trades,
   };
 }
-function evaluateWindow(candles: readonly Candle[], strategyId: string, startIndex: number, endIndex: number, costs: ExecutionCostAssumptions): WindowMetrics {
-  const trades: BacktestTrade[] = [], seen = new Set<string>();
+function evaluateWindow(candles: readonly Candle[], startIndex: number, endIndex: number, costs: ExecutionCostAssumptions): Map<string, WindowMetrics> {
+  const trades = new Map<string, BacktestTrade[]>();
+  const seen = new Set<string>();
   for (let signalIndex = Math.max(59, startIndex); signalIndex < endIndex; signalIndex++) {
     const evaluation = evaluateAdaptiveStrategies({
       symbol: "BACKTEST", timeframe: "4H", candles: candles.slice(0, signalIndex + 1),
       now: candles[signalIndex].timestamp,
     });
     for (const candidate of evaluation.candidates) {
-      if (candidate.strategyId !== strategyId || seen.has(candidate.id)) continue;
+      if (seen.has(candidate.id)) continue;
       seen.add(candidate.id);
       const trade = simulateAdaptiveCandidate(candidate, candles, signalIndex, endIndex - 1, costs);
-      if (trade) trades.push(trade);
+      if (trade) {
+        const group = trades.get(candidate.strategyId) ?? [];
+        group.push(trade);
+        trades.set(candidate.strategyId, group);
+      }
     }
   }
-  return metrics(trades, startIndex, endIndex);
+  return new Map(STRATEGY_IDS.map(id => [id, metrics(trades.get(id) ?? [], startIndex, endIndex)]));
 }
 
 /** 60% development, four sequential 5% forward folds, final 20% untouched holdout. */
@@ -138,14 +143,17 @@ export function runAdaptiveWalkForward(input: {
   const developmentEnd = Math.floor(candles.length * 0.6), forwardEnd = Math.floor(candles.length * 0.8);
   const foldCount = 4;
   const strategies = STRATEGY_IDS.map(strategyId => {
-    const development = evaluateWindow(candles, strategyId, 59, developmentEnd, costs);
-    const folds: WindowMetrics[] = [];
+    const developmentResults = evaluateWindow(candles, 59, developmentEnd, costs);
+    const foldResults: Map<string, WindowMetrics>[] = [];
     for (let fold = 0; fold < foldCount; fold++) {
       const start = developmentEnd + Math.floor((forwardEnd - developmentEnd) * fold / foldCount);
       const end = developmentEnd + Math.floor((forwardEnd - developmentEnd) * (fold + 1) / foldCount);
-      folds.push(evaluateWindow(candles, strategyId, start, end, costs));
+      foldResults.push(evaluateWindow(candles, start, end, costs));
     }
-    const holdout = evaluateWindow(candles, strategyId, forwardEnd, candles.length, costs);
+    const holdoutResults = evaluateWindow(candles, forwardEnd, candles.length, costs);
+    const development = developmentResults.get(strategyId)!;
+    const folds = foldResults.map(result => result.get(strategyId)!);
+    const holdout = holdoutResults.get(strategyId)!;
     const forwardTrades = folds.reduce((sum, fold) => sum + fold.trades, 0);
     const reasons: string[] = [];
     const insufficient = forwardTrades < 30 || folds.some(f => f.trades < 5) || holdout.trades < 10;
