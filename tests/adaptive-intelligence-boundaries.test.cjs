@@ -151,3 +151,17 @@ test("adaptive evaluators use confirmed pivots and exclude V29, Chronos and live
   assert.doesNotMatch(evaluatorSource, /from ["'][^"']*strategy(?:\.ts)?["']/);
   assert.doesNotMatch(evaluatorSource, /placeFutures|sendorder|chronos|huggingface/i);
 });
+
+test("market adapter is public-API-only and scan keeps all unvalidated outputs paper-only", () => {
+  const marketData = fs.readFileSync("lib/adaptive/market-data.ts", "utf8");
+  const scan = fs.readFileSync("lib/adaptive/scan.ts", "utf8");
+  assert.match(marketData, /getCandles/);
+  assert.match(marketData, /c\.timestamp \+ intervalMs <= now/);
+  assert.match(marketData, /for \(const rawSymbol/);
+  assert.doesNotMatch(marketData, /getCurrentPrice|futuresPrivate|placeFutures|sendorder/);
+  assert.match(scan, /evaluateAdaptiveStrategies/);
+  assert.match(scan, /assessStrategyCandidates/);
+  assert.match(scan, /performanceRows = input\.performanceRows \?\? \[\]/);
+  assert.doesNotMatch(scan, /from ["'][^"']*strategy(?:\.ts)?["']/);
+  assert.doesNotMatch(scan, /telegram|sendAlert|placeFutures|sendorder|chronos/i);
+});
