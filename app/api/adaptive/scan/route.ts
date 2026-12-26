@@ -35,6 +35,14 @@ export async function POST(request: Request) {
       totalCandidates: persisted.result.totalCandidates,
       advisoryEligible: persisted.result.advisoryEligible,
       candidatesInserted: persisted.candidatesInserted,
+      outcomesUpdated: persisted.outcomesUpdated,
+      paperSummary: {
+        open: persisted.paperSummary.open,
+        wins: persisted.paperSummary.wins,
+        losses: persisted.paperSummary.losses,
+        expired: persisted.paperSummary.expired,
+        matured: persisted.paperSummary.matured,
+      },
       symbols: persisted.result.symbols.map(item => ({
         symbol: item.symbol,
         marketStatus: item.marketStatus,
