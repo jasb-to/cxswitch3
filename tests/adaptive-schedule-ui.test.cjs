@@ -10,6 +10,7 @@ test("adaptive schedule is independent, authenticated, and paper-scan-only", () 
   assert.match(workflow, /api\/adaptive\/scan/);
   assert.doesNotMatch(workflow, /api\/cron(?!\/adaptive)/);
   assert.match(workflow, /cancel-in-progress: false/);
+  assert.match(workflow, /github\.ref == .refs\\/heads\\/main./);
 });
 
 test("adaptive dashboard reads only its own status endpoint and preserves research-only messaging", () => {
