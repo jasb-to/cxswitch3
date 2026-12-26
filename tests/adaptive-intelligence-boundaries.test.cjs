@@ -182,3 +182,12 @@ test("adaptive paper persistence uses a separate namespaced keyspace and idempot
   assert.doesNotMatch(store, /from ["'][^"']*state(?:\.ts)?["']/);
   assert.doesNotMatch(store, /signal_history|active_signals|trade_history|placeFutures|sendorder/i);
 });
+
+test("adaptive scan endpoint is authenticated and cannot invoke V29 or execution", () => {
+  const route = fs.readFileSync("app/api/adaptive/scan/route.ts", "utf8");
+  assert.match(route, /export async function POST/);
+  assert.match(route, /process\.env\.CRON_SECRET/);
+  assert.match(route, /authorization/);
+  assert.match(route, /runAndPersistAdaptiveScan/);
+  assert.doesNotMatch(route, /lib\/strategy|api\/cron|sendAlert|placeFutures|sendorder/i);
+});
