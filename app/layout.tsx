@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import AdaptiveLauncher from "./components/adaptive-launcher";
 
 export const metadata: Metadata = {
   title: "CXSwitch — Personal Trading Console",
@@ -12,7 +11,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         {children}
-        <AdaptiveLauncher />
       </body>
     </html>
   );
