@@ -30,6 +30,9 @@ export interface AdaptiveComparisonReport {
   timeframes: ["1D", "4H", "1H"];
   candleVolumeProfile: "OHLCV typical-price allocation proxy; not trade-at-price volume";
   orderFlow: "1H taker-buy minus taker-sell volume from Binance klines; hourly aggregation, not trade-by-trade footprint or order-book depth";
+  positionPolicy: "Maximum one open position per symbol and strategy stream; next entry only after prior exit";
+  aggregationBasis: "Pooled candidate streams across strategies and markets; not a capital-weighted portfolio";
+  marketResults: Array<{ symbol: string; strategies: Array<{ strategyId: string; baseline: ComparisonSeries; auctionConfirmed: ComparisonSeries }>; auctionOnly: ComparisonSeries }>;
   assumptions: ExecutionCostAssumptions;
   marketCoverage: Array<{ symbol: string; dailyBars: number; fourHourBars: number; hourlyBars: number; first4hAt: number; last4hAt: number; status: string }>;
   strategies: Array<{ strategyId: string; baseline: ComparisonSeries; auctionConfirmed: ComparisonSeries }>;
@@ -124,9 +127,10 @@ export function runAdaptiveComparisonBacktest(input: {
   costs?: ExecutionCostAssumptions;
 }): AdaptiveComparisonReport {
   const costs = input.costs ?? { ...DEFAULT_EXECUTION_COSTS };
-  const marketReports: Array<{ baseline: Record<Phase, Buckets>; filtered: Record<Phase, Buckets>; auction: Record<Phase, Buckets> }> = [];
+  const marketReports: Array<{ symbol: string; baseline: Record<Phase, Buckets>; filtered: Record<Phase, Buckets>; auction: Record<Phase, Buckets> }> = [];
   const marketCoverage: AdaptiveComparisonReport["marketCoverage"] = [];
-  const validMarkets = input.markets.filter(m => m.candles4h.length >= 200 && m.candles1d.length >= 50 && m.candles1h.length >= 200);
+  const continuous = (bars: readonly Candle[], intervalMs: number) => bars.every((bar, i) => bar.timestamp % intervalMs === 0 && (i === 0 || bar.timestamp - bars[i - 1].timestamp === intervalMs));
+  const validMarkets = input.markets.filter(m => m.candles4h.length >= 200 && m.candles1d.length >= 50 && m.candles1h.length >= 200 && continuous(m.candles4h, 4 * 60 * 60 * 1000) && continuous(m.candles1d, 24 * 60 * 60 * 1000) && continuous(m.candles1h, 60 * 60 * 1000));
   if (!validMarkets.length) throw new Error("No market has the minimum aligned history: 200 4H, 50 daily and 200 hourly closed candles.");
 
   for (const market of validMarkets) {
@@ -134,6 +138,9 @@ export function runAdaptiveComparisonBacktest(input: {
     const daily = [...market.candles1d];
     const hourly = [...market.candles1h];
     const baseline = phaseBuckets(), filtered = phaseBuckets();
+    const baselineNextSignal = Object.fromEntries(STRATEGY_IDS.map(id => [id, 0])) as Record<(typeof STRATEGY_IDS)[number], number>;
+    const filteredNextSignal = Object.fromEntries(STRATEGY_IDS.map(id => [id, 0])) as Record<(typeof STRATEGY_IDS)[number], number>;
+    let auctionNextSignal = 0;
     const auctionBuckets: Record<Phase, Buckets> = {
       development: { "auction-intelligence": [] }, fold0: { "auction-intelligence": [] },
       fold1: { "auction-intelligence": [] }, fold2: { "auction-intelligence": [] },
@@ -170,7 +177,7 @@ export function runAdaptiveComparisonBacktest(input: {
         if (trade) auctionBuckets[phase]["auction-intelligence"].push(trade);
       }
     }
-    marketReports.push({ baseline, filtered, auction: auctionBuckets });
+    marketReports.push({ symbol: market.symbol, baseline, filtered, auction: auctionBuckets });
     marketCoverage.push({
       symbol: market.symbol, dailyBars: daily.length, fourHourBars: fourHour.length, hourlyBars: hourly.length,
       first4hAt: fourHour[0].timestamp, last4hAt: fourHour.at(-1)!.timestamp,
@@ -182,7 +189,7 @@ export function runAdaptiveComparisonBacktest(input: {
       symbol: market.symbol, dailyBars: market.candles1d.length, fourHourBars: market.candles4h.length,
       hourlyBars: market.candles1h.length, first4hAt: market.candles4h[0]?.timestamp ?? 0,
       last4hAt: market.candles4h.at(-1)?.timestamp ?? 0,
-      status: "SKIPPED_INSUFFICIENT_HISTORY",
+      status: m.candles4h.length >= 200 && m.candles1d.length >= 50 && m.candles1h.length >= 200 ? "SKIPPED_NONCONTIGUOUS_HISTORY" : "SKIPPED_INSUFFICIENT_HISTORY",
     });
   }
 
@@ -229,7 +236,8 @@ export function runAdaptiveComparisonBacktest(input: {
       "Binance 1H taker-buy volume provides an hourly aggressor-side delta estimate, but not trade-by-trade footprint, queue absorption or historical order-book depth. Volume profile remains a typical-price OHLCV allocation proxy.",
       "Signals are evaluated at 4H close and entered at the next 4H open with adverse slippage and two-sided fees. Stop-first OHLC ambiguity is conservative.",
       "Each market uses chronological 60% development, 20% four forward folds and 20% untouched holdout; trades cannot cross a partition boundary.",
-      "All-ten totals are overlapping strategy observations, not a capital-weighted portfolio. Correlated candidates are not independent votes.",
+      "Each strategy has a separate single-position stream per market; a new candidate cannot enter until that stream exits. Different strategies may still overlap with each other.",
+      "All-ten totals pool candidate streams across strategies and markets; they are not a capital-weighted portfolio. Correlated candidates are not independent votes.",
       "A PASS is a research gate only and does not promote strategies, unlock advisory mode, write live state, or alter V29.",
     ],
   };
