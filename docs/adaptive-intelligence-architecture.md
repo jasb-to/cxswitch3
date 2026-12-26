@@ -38,13 +38,21 @@ Some selected strategies are related. Market Structure and BoS/CoC describe conn
 6. **Alert lifecycle:** log every candidate, including rejected/forming candidates, and paper-track confirmed candidates. Only strategies with sufficient positive out-of-sample evidence may later become advisory-eligible.
 7. **Feedback:** score outcomes after the full target/stop horizon, including fees and slippage. Train only on matured outcomes; use walk-forward evaluation and a final untouched holdout.
 
-## First milestone delivered
+## First implementation milestone delivered
 
-- Typed contracts for market features, regimes, strategy definitions, candidates and performance.
-- Focused catalogue of ten selected strategy families. Every strategy is marked `RESEARCH_ONLY` until a deterministic evaluator and validation evidence exist.
-- Deterministic baseline regime classifier.
-- Independent candidate assessor that returns every candidate, uses regime-specific performance with a strategy-wide fallback, and defaults unvalidated strategies to paper-only.
-- Minimum initial validation threshold: 30 completed outcomes, positive average R and profit factor above 1. This is a safety floor, not proof of statistical significance. Higher sample sizes are required before assigning medium/high confidence.
+- Typed contracts, the exact ten-strategy registry, deterministic regime classifier and independent candidate assessor.
+- Initial deterministic OHLCV evaluators for all ten strategy families. They use confirmed pivots, closed-candle break conditions, ATR-based risk geometry and explicit evidence strings.
+- Read-only Kraken public OHLCV adapter for 15M, 1H, 4H and 1D. It requests no ticker, private account or order endpoints, checks candle close boundaries again and isolates per-symbol fetch failures.
+- Scan orchestrator that runs market data → regime → all independent evaluators → assessment. It returns candidates in memory; it does not persist or dispatch them.
+- With no matured performance rows, every candidate remains `PAPER_ONLY`. The 30-outcome threshold, positive average R and profit factor above 1 are only an initial eligibility floor, not proof of statistical significance.
+- Regression tests execute the TypeScript evaluator against synthetic OHLCV and check malformed data, risk geometry and V29/Chronos/execution boundaries.
+
+### Evaluator limitations (deliberate first-pass rules)
+
+- Trend strength is currently an EMA-slope proxy, not ADX. RSI uses a simple rolling gain/loss calculation; Stochastic is a rolling %K range position.
+- Volume analysis currently uses volume expansion and rolling 20-bar VWAP, not a full volume profile. Momentum uses MACD and EMA21, not Supertrend.
+- FVG and order-block candidates require a later closed-candle retest, but zone ageing, partial mitigation and invalidation history are not yet persisted.
+- These are research definitions to test and refine; none is marked validated or advisory-eligible by default.
 
 ## Adaptation policy
 
@@ -61,8 +69,8 @@ Chronos is not a dependency of this subsystem. Store forecasts as optional, time
 
 ## Next engineering stages
 
-1. Build candle/feature adapters from the existing read-only Kraken snapshot.
-2. Implement and unit-test the first evaluators: market structure, BoS/CoC, support/resistance, momentum/oscillators, FVG and confirmed breakout/retest.
-3. Add isolated Supabase tables for adaptive candidates, matured outcomes, regime assessments and model versions.
-4. Build walk-forward replay and paper-alert reporting before dashboard integration.
-5. Train and compare a lightweight CPU model (e.g. LightGBM) against the deterministic regime baseline only after sufficient labelled data exists.
+1. Add isolated persistence for adaptive scan runs, candidates, matured outcomes, regime assessments and evaluator/model versions. Do not reuse V29 or Chronos tables.
+2. Build chronological historical replay with realistic fees/slippage, deterministic stop/target resolution, no look-ahead, walk-forward splits and a final untouched holdout.
+3. Add an independent scheduled paper-scan worker and candidate lifecycle (forming → confirmed → invalidated/expired → matured outcome). Keep it separate from the V29 cron.
+4. Report per-strategy, per-regime, per-symbol and per-timeframe results, including drawdown, sample size and correlated setup overlap.
+5. Only after sufficient labelled outcomes, compare a lightweight CPU model (e.g. LightGBM) with the deterministic baseline. Dashboard integration comes after the paper pipeline is trustworthy.
