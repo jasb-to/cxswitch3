@@ -4,7 +4,7 @@ function compile(src,name,globals={}){const js=ts.transpileModule(src,{compilerO
 function engines(){let clock=0;class ReplayDate extends Date{constructor(...a){super(...(a.length?a:[clock]));}static now(){return clock;}}
 const src28=execFileSync("git",["show",V28+":lib/strategy.ts"],{encoding:"utf8"}).replace(/^import .*@\/lib\/state.*;\s*$/m,"");
 const v28=compile(src28,"v28.ts",{Date:ReplayDate});
-const src29=execFileSync("git",["show","main:lib/strategy.ts"],{encoding:"utf8"});
+const src29=execFileSync("git",["show","origin/main:lib/strategy.ts"],{encoding:"utf8"});
 const v29=compile(src29,"v29.ts");
 return{v28,setClock:x=>clock=x,v29};}
 async function fetch1h(sym,start,end){const m=new Map();let cursor=start;while(cursor<end){const u=new URL("https://data-api.binance.vision/api/v3/klines");for(const[k,v]of Object.entries({symbol:sym+"USDT",interval:"1h",startTime:String(cursor),endTime:String(end),limit:"1000"}))u.searchParams.set(k,v);let res;for(let n=0;n<4;n++){res=await fetch(u,{signal:AbortSignal.timeout(20000)});if(res.ok)break;if(res.status!==429&&res.status<500)throw Error(sym+" HTTP "+res.status);await sleep(500*(n+1));}if(!res?.ok)throw Error(sym+" request failed");const rows=await res.json();if(!rows.length)break;for(const r of rows){const t=+r[0];if(+r[6]>=end||t+H>end)continue;m.set(t,{timestamp:t,open:+r[1],high:+r[2],low:+r[3],close:+r[4],volume:+r[5],takerBuyVolume:+r[9]});}const last=+rows.at(-1)[0];if(last<cursor||rows.length<1000)break;cursor=last+H;await sleep(100);}return[...m.values()].sort((a,b)=>a.timestamp-b.timestamp);}
