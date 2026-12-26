@@ -10,6 +10,7 @@ const OPEN_INDEX_KEY = `${PREFIX}:paper-open-index`;
 const OUTCOME_HISTORY_KEY = `${PREFIX}:outcome-history:v1`;
 const PERFORMANCE_KEY = `${PREFIX}:performance:v1`;
 const MAX_PAPER_BARS = 30;
+const MAX_OUTCOME_HISTORY = 5_000;
 
 export type PaperCandidateStatus = "PAPER_OPEN" | "PAPER_WIN" | "PAPER_LOSS" | "PAPER_EXPIRED";
 
@@ -137,11 +138,9 @@ export class AdaptiveStore {
 
   private async resolveOpenCandidates(result: AdaptiveScanResult): Promise<{
     updates: Array<{ id: string; record: StoredPaperCandidate }>;
-    staleIds: string[];
     symbolIndexes: Record<string, string[]>;
   }> {
     const updates: Array<{ id: string; record: StoredPaperCandidate }> = [];
-    const staleIds: string[] = [];
     const symbolIndexes: Record<string, string[]> = {};
     const candlesBySymbol = new Map(result.symbols.map(item => [item.symbol, item.lifecycleCandles]));
 
@@ -153,7 +152,6 @@ export class AdaptiveStore {
       for (const id of ids) {
         const record = await this.redis.get<StoredPaperCandidate>(`${PREFIX}:candidates:${id}`);
         if (!record || record.status !== "PAPER_OPEN") {
-          staleIds.push(id);
           continue;
         }
         const candidate = record.assessment.candidate;
@@ -190,12 +188,12 @@ export class AdaptiveStore {
           updates.push({ id, record: next });
         }
         if (next.status === "PAPER_OPEN") keep.push(id);
-        else staleIds.push(id);
+        else { /* terminal candidate is removed from the active symbol index */ }
       }
 
       symbolIndexes[symbol.symbol] = keep;
     }
-    return { updates, staleIds, symbolIndexes };
+    return { updates, symbolIndexes };
   }
 
   async getOpenPaperCandidates(): Promise<StoredPaperCandidate[]> {
@@ -276,8 +274,13 @@ export class AdaptiveStore {
         };
       }
     }
-    await this.redis.set(OUTCOME_HISTORY_KEY, history, { ex: CANDIDATE_TTL_SECONDS });
-    const performanceRows = buildPerformanceRows(history);
+    const retainedHistory = Object.fromEntries(
+      Object.entries(history)
+        .sort((a, b) => a[1].closedAt - b[1].closedAt)
+        .slice(-MAX_OUTCOME_HISTORY),
+    ) as OutcomeHistory;
+    await this.redis.set(OUTCOME_HISTORY_KEY, retainedHistory, { ex: CANDIDATE_TTL_SECONDS });
+    const performanceRows = buildPerformanceRows(retainedHistory);
     await this.redis.set(PERFORMANCE_KEY, performanceRows, { ex: CANDIDATE_TTL_SECONDS });
 
     for (const { id, record } of resolved.updates) {
