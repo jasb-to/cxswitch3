@@ -227,6 +227,17 @@ export function runAdaptiveComparisonBacktest(input: {
     timeframes: ["1D", "4H", "1H"],
     candleVolumeProfile: "OHLCV typical-price allocation proxy; not trade-at-price volume",
     orderFlow: "1H taker-buy minus taker-sell volume from Binance klines; hourly aggregation, not trade-by-trade footprint or order-book depth",
+    positionPolicy: "Maximum one open position per symbol and strategy stream; next entry only after prior exit",
+    aggregationBasis: "Pooled candidate streams across strategies and markets; not a capital-weighted portfolio",
+    marketResults: marketReports.map(m => ({
+      symbol: m.symbol,
+      strategies: STRATEGY_IDS.map(strategyId => ({
+        strategyId,
+        baseline: aggregateMetrics([m.baseline], strategyId),
+        auctionConfirmed: aggregateMetrics([m.filtered], strategyId),
+      })),
+      auctionOnly: aggregateMetrics([m.auction], "auction-intelligence"),
+    })),
     assumptions: { ...costs }, marketCoverage, strategies, auctionOnly,
     allTen: { baseline: combineAll(allTenBaselineReports), auctionConfirmed: combineAll(allTenFilteredReports) },
     interpretation: [
