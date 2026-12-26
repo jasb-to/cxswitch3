@@ -157,7 +157,7 @@ export function runAdaptiveComparisonBacktest(input: {
         const baseTrade = simulateAdaptiveCandidate(candidate, fourHour, index, endExclusive - 1, costs);
         if (baseTrade) addTrade(baseline, phase, candidate.strategyId, baseTrade);
         if (auctionConfirmsDirection(context, candidate.direction)) {
-          const filteredTrade = simulateAdaptiveCandidate(candidate, fourHour, index, fourHour.length - 1, costs);
+          const filteredTrade = simulateAdaptiveCandidate(candidate, fourHour, index, endExclusive - 1, costs);
           if (filteredTrade) addTrade(filtered, phase, candidate.strategyId, filteredTrade);
         }
       }
