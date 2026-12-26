@@ -3,15 +3,13 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "CXSwitch — Personal Trading Console",
-  description: "V29 trading console with an independent adaptive market research workspace.",
+  description: "4H structure, v28 entry architecture and market intelligence for personal trading.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
