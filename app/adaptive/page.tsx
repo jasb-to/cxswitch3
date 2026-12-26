@@ -42,7 +42,9 @@ type Scan = {
   advisoryEligible: number;
 };
 type PerformanceRow = { strategyId: string; regime: string; sampleSize: number; wins: number; averageR: number; profitFactor: number | null; maxDrawdownR: number | null; validationStatus: string };
-type PaperSummary = { open: number; wins: number; losses: number; expired: number; matured: number; winRate: number | null; averageR: number | null; profitFactor: number | null; performanceRows: PerformanceRow[] };\ntype PaperCandidate = { assessment: Candidate; status: string; barsObserved: number; firstDetectedAt: number };\ntype RecentOutcome = { candidateId: string; strategyId: string; regime: string; outcomeR: number; status: string; symbol: string; timeframe: string; direction: "LONG" | "SHORT"; exitPrice: number; resolutionReason: string; closedAt: number };
+type PaperSummary = { open: number; wins: number; losses: number; expired: number; matured: number; winRate: number | null; averageR: number | null; profitFactor: number | null; performanceRows: PerformanceRow[] };
+type PaperCandidate = { assessment: Candidate; status: string; barsObserved: number; firstDetectedAt: number };
+type RecentOutcome = { candidateId: string; strategyId: string; regime: string; outcomeR: number; status: string; symbol: string; timeframe: string; direction: "LONG" | "SHORT"; exitPrice: number; resolutionReason: string; closedAt: number };
 type StatusPayload = {
   success: boolean;
   state: string;
