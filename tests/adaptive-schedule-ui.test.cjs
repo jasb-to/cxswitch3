@@ -22,5 +22,7 @@ test("adaptive dashboard reads only its own status endpoint and preserves resear
   assert.match(route, /getLatestScanPointer/);
   assert.match(route, /getScan/);
   assert.doesNotMatch(route, /lib\/strategy|api\/cron|sendAlert|placeFutures|sendorder/i);
-  assert.match(launcher, /href="\/adaptive"/);
+  assert.match(main, /RESET TRADE/);
+  assert.match(main, /Trade history/);
+  assert.match(main, /href="\\/adaptive"/);
 });
