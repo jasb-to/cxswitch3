@@ -43,7 +43,7 @@ Some selected strategies are related. Market Structure and BoS/CoC describe conn
 - Typed contracts, the exact ten-strategy registry, deterministic regime classifier and independent candidate assessor.
 - Initial deterministic OHLCV evaluators for all ten strategy families. They use confirmed pivots, closed-candle break conditions, ATR-based risk geometry and explicit evidence strings.
 - Read-only Kraken public OHLCV adapter for 15M, 1H, 4H and 1D. It requests no ticker, private account or order endpoints, checks candle close boundaries again and isolates per-symbol fetch failures.
-- Scan orchestrator that runs market data → regime → all independent evaluators → assessment. It returns candidates in memory; it does not persist or dispatch them. No scheduled worker, durable candidate history or alert lifecycle exists yet.
+- Scan orchestrator that runs market data → regime → all independent evaluators → assessment. The isolated `cxswitch:adaptive:v1` KV namespace stores scan snapshots and idempotent `PAPER_OPEN` candidate records; it does not touch V29 keys. No scheduled worker, outcome-maturity process or notification lifecycle exists yet.
 - With no matured performance rows, every candidate remains `PAPER_ONLY`. Advisory eligibility additionally requires an explicit `WALK_FORWARD_VALIDATED` performance record, chronological walk-forward evaluation and an untouched holdout; the 30-outcome threshold, positive average R and profit factor above 1 are only minimum floors, not proof of statistical significance.
 - Regression tests execute the TypeScript evaluator against synthetic OHLCV and check malformed data, risk geometry and V29/Chronos/execution boundaries.
 
@@ -69,7 +69,7 @@ Chronos is not a dependency of this subsystem. Store forecasts as optional, time
 
 ## Next engineering stages
 
-1. Add isolated persistence for adaptive scan runs, candidates, matured outcomes, regime assessments and evaluator/model versions. Do not reuse V29 or Chronos tables.
+1. Extend the isolated adaptive KV records into durable outcome and evaluator-version history (or dedicated tables after schema review). Do not reuse V29 or Chronos tables.
 2. Build chronological historical replay with realistic fees/slippage, deterministic stop/target resolution, no look-ahead, walk-forward splits and a final untouched holdout.
 3. Add an independent scheduled paper-scan worker and candidate lifecycle (forming → confirmed → invalidated/expired → matured outcome). Keep it separate from the V29 cron.
 4. Report per-strategy, per-regime, per-symbol and per-timeframe results, including drawdown, sample size and correlated setup overlap.
