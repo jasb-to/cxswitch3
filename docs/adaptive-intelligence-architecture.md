@@ -44,7 +44,7 @@ Some selected strategies are related. Market Structure and BoS/CoC describe conn
 - Initial deterministic OHLCV evaluators for all ten strategy families. They use confirmed pivots, closed-candle break conditions, ATR-based risk geometry and explicit evidence strings.
 - Read-only Kraken public OHLCV adapter for 15M, 1H, 4H and 1D. It requests no ticker, private account or order endpoints, checks candle close boundaries again and isolates per-symbol fetch failures.
 - Scan orchestrator that runs market data → regime → all independent evaluators → assessment. It returns candidates in memory; it does not persist or dispatch them. No scheduled worker, durable candidate history or alert lifecycle exists yet.
-- With no matured performance rows, every candidate remains `PAPER_ONLY`. The 30-outcome threshold, positive average R and profit factor above 1 are only an initial eligibility floor, not proof of statistical significance.
+- With no matured performance rows, every candidate remains `PAPER_ONLY`. Advisory eligibility additionally requires an explicit `WALK_FORWARD_VALIDATED` performance record, chronological walk-forward evaluation and an untouched holdout; the 30-outcome threshold, positive average R and profit factor above 1 are only minimum floors, not proof of statistical significance.
 - Regression tests execute the TypeScript evaluator against synthetic OHLCV and check malformed data, risk geometry and V29/Chronos/execution boundaries.
 
 ### Evaluator limitations (deliberate first-pass rules)
