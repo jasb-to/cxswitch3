@@ -1,0 +1,35 @@
+name: V28 Auction Side-by-Side Research
+on:
+  push:
+    branches: [research/v28-auction-side-by-side]
+    paths:
+      - .github/workflows/v28-auction-side-by-side.yml
+      - scripts/v28-auction-side-by-side.cjs
+      - lib/v30/auction.ts
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - run: pnpm install --frozen-lockfile
+      - name: Verify exact V28 source
+        run: git cat-file -e b74ce9702541e49e3c0105816881969e04cce158:lib/strategy.ts
+      - name: Run comparison
+        run: node scripts/v28-auction-side-by-side.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v28-auction-side-by-side-report
+          path: artifacts/v28-auction-side-by-side.json
+          retention-days: 30
