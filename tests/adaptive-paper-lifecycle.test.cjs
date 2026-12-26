@@ -117,3 +117,25 @@ test("repeated scans do not duplicate candidates or reprocess the same closed ca
   assert.equal(second.outcomesUpdated, 0);
   assert.equal((await store.getPaperSummary()).open, 1);
 });
+
+test("paper candidates expire after thirty closed candles and retain signed mark-to-close R", async () => {
+  FakeRedis.values.clear();
+  const { AdaptiveStore } = loadStore();
+  const store = new AdaptiveStore();
+  const candidate = assessment({ id: "volume-analysis:BTC:4H:LONG:" + baseTime, strategyId: "volume-analysis" });
+  await store.saveScan(scan(baseTime + 1, [candidate], [candle(baseTime)]));
+  const laterCandles = Array.from({ length: 30 }, (_, index) => candle(
+    baseTime + (index + 1) * 4 * 60 * 60 * 1000,
+    { open: 100, high: 103, low: 98, close: 101 },
+  ));
+  const last = laterCandles.at(-1);
+  await store.saveScan(scan(last.timestamp + 1, [], [candle(baseTime), ...laterCandles]));
+  const record = await store.getPaperCandidate(candidate.candidate.id);
+  assert.equal(record.status, "PAPER_EXPIRED");
+  assert.equal(record.resolutionReason, "TIME_EXPIRY");
+  assert.equal(record.barsObserved, 30);
+  assert.equal(record.outcomeR, 0.2);
+  const summary = await store.getPaperSummary();
+  assert.equal(summary.expired, 1);
+  assert.equal(summary.open, 0);
+});
