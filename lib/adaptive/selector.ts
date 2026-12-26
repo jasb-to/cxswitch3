@@ -49,6 +49,9 @@ function assessOne(
 
   if (performance) {
     reasons.push(`Historical sample: ${performance.sampleSize} outcomes for ${performance.regime} conditions.`);
+    if (performance.validationStatus !== "WALK_FORWARD_VALIDATED") {
+      reasons.push("Performance has not passed chronological walk-forward and untouched holdout validation.");
+    }
     if (performance.sampleSize < MIN_VALIDATION_SAMPLES) {
       reasons.push(`Fewer than ${MIN_VALIDATION_SAMPLES} outcomes: edge remains unvalidated.`);
     }
@@ -66,6 +69,7 @@ function assessOne(
 
   const validated = Boolean(
     performance &&
+    performance.validationStatus === "WALK_FORWARD_VALIDATED" &&
     performance.sampleSize >= MIN_VALIDATION_SAMPLES &&
     performance.averageR > 0 &&
     performance.profitFactor !== null &&
@@ -101,7 +105,7 @@ function validRiskPlan(candidate: StrategyCandidate): boolean {
 }
 
 function confidenceFor(performance: StrategyPerformance | null): StrategyConfidence {
-  if (!performance || performance.sampleSize < MIN_VALIDATION_SAMPLES) return "UNVALIDATED";
+  if (!performance || performance.validationStatus !== "WALK_FORWARD_VALIDATED" || performance.sampleSize < MIN_VALIDATION_SAMPLES) return "UNVALIDATED";
   if (performance.averageR <= 0 || performance.profitFactor === null || performance.profitFactor <= 1) return "LOW";
   if (performance.sampleSize < 60) return "LOW";
   if (performance.sampleSize < 100) return "MEDIUM";
