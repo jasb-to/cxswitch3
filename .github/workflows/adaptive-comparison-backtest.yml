@@ -10,6 +10,7 @@ on:
       - "scripts/adaptive-comparison-backtest.cjs"
       - "tests/adaptive-auction-comparison.test.cjs"
       - ".github/workflows/adaptive-comparison-backtest.yml"
+      - "docs/adaptive-auction-comparison.md"
 
 permissions:
   contents: read
