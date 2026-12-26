@@ -74,15 +74,15 @@ test("auction-only candidate has a defined 1.5R risk plan", () => {
 
 test("one comparative run reports all ten baseline families plus auction-only and overlay results", () => {
   const daily = dailyBars(120);
-  const fourHour = fourHourBars(240);
-  const hourly = hourlyBars(960);
+  const fourHour = fourHourBars(600);
+  const hourly = hourlyBars(2400);
   const report = runAdaptiveComparisonBacktest({
     markets: [{ symbol: "BTC", candles1d: daily, candles4h: fourHour, candles1h: hourly }],
     generatedAt: 123,
   });
   assert.equal(report.generatedAt, 123);
   assert.equal(report.strategies.length, 10);
-  assert.equal(report.auctionOnly.validationStatus, "INSUFFICIENT_DATA");
+  assert.ok(report.auctionOnly.walkForwardTrades > 0);
   assert.equal(report.timeframes.join(","), "1D,4H,1H");
   assert.match(report.orderFlow, /taker-buy/);
   assert.ok(report.allTen.baseline);
