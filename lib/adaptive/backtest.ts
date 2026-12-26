@@ -61,6 +61,10 @@ export function simulateAdaptiveCandidate(
     : first.open >= candidate.stop || first.open <= candidate.target;
   if (invalidAtOpen) return null;
   const entryPrice = slipped(first.open, direction, "ENTRY", costs.slippageBpsPerSide);
+  const entryStillValid = direction === "LONG"
+    ? entryPrice > candidate.stop && entryPrice < candidate.target
+    : entryPrice < candidate.stop && entryPrice > candidate.target;
+  if (!entryStillValid) return null;
   const risk = Math.abs(entryPrice - candidate.stop);
   if (!(risk > 0) || !Number.isFinite(risk)) return null;
   const lastIndex = Math.min(endIndex, entryIndex + costs.maxHoldingBars - 1);
@@ -129,7 +133,7 @@ export function runAdaptiveWalkForward(input: {
   symbol: string; timeframe: string; candles: readonly Candle[];
   generatedAt?: number; costs?: ExecutionCostAssumptions;
 }): AdaptiveWalkForwardReport {
-  const candles = [...input.candles].sort((a, b) => a.timestamp - b.timestamp);
+  const candles = [...input.candles];
   for (let i = 0; i < candles.length; i++) {
     const c = candles[i];
     if (![c.timestamp, c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) ||
