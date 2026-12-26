@@ -38,3 +38,5 @@ jobs:
           name: v28-v29-auction-four-way-report
           path: artifacts/v28-v29-auction-four-way.json
           retention-days: 30
+
+# Re-run research comparison after explicit user request.
