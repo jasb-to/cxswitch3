@@ -145,7 +145,7 @@ function candidate(
     ? Math.min(stopReference ?? entry - defaultDistance, entry - atr * 0.5)
     : Math.max(stopReference ?? entry + defaultDistance, entry + atr * 0.5);
   const risk = Math.abs(entry - stop);
-  if (!(risk > 0) || !finite(risk)) return null;
+  if (!(risk > 0) || !finite(risk) || stop <= 0) return null;
   const target = direction === "LONG" ? entry + risk * MIN_RR : entry - risk * MIN_RR;
   return {
     id: [strategyId, input.symbol, input.timeframe, direction, last.timestamp].join(":"),
@@ -198,6 +198,7 @@ export function evaluateAdaptiveStrategies(input: AdaptiveEvaluationInput): Adap
       return { ...empty, skippedReason: "Duplicate or non-increasing candle timestamps; evaluation failed closed." };
   }
 
+  const normalizedInput: AdaptiveEvaluationInput = { ...input, candles };
   const last = candles.at(-1)!;
   const previous = candles.at(-2)!;
   const indicators = calculateIndicators(candles);
@@ -226,7 +227,7 @@ export function evaluateAdaptiveStrategies(input: AdaptiveEvaluationInput): Adap
   const regime = classifyMarketRegime(features, input.now);
   const out: StrategyCandidate[] = [];
   const add = (id: string, direction: Direction, evidence: string[], stop?: number) => {
-    const item = candidate(input, regime, id, direction, evidence, indicators.atr, stop);
+    const item = candidate(normalizedInput, regime, id, direction, evidence, indicators.atr, stop);
     if (item) out.push(item);
   };
 
