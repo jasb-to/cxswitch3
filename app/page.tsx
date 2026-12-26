@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from "react";
-import {Clock3,Radio,RefreshCw,ShieldCheck,Copy,Check,LockKeyhole,Target,TrendingUp} from "lucide-react";
+import Link from "next/link";
+import {Clock3,Radio,RefreshCw,ShieldCheck,Copy,Check,LockKeyhole,Target,TrendingUp,Activity} from "lucide-react";
 import HuggingFaceCore from "./components/huggingface-core";
 import HuggingFaceAssessment from "./components/huggingface-assessment";
 
@@ -57,7 +58,7 @@ export default function Dashboard(){
  useEffect(()=>{let cancelled=false;async function loadCandles(){setChartLoading(true);try{const r=await fetch(`https://api.kraken.com/0/public/OHLC?pair=${KRAKEN[selectedPair]}&interval=60`,{cache:"no-store"});const d=await r.json();const key=Object.keys(d.result||{}).find(k=>k!=="last");const rows=key?d.result[key]:[];if(!cancelled&&Array.isArray(rows))setCandles(rows.map((x:any)=>({time:Number(x[0])*1000,open:Number(x[1]),high:Number(x[2]),low:Number(x[3]),close:Number(x[4]),volume:Number(x[6])})).slice(-72));}catch(e){if(!cancelled)setCandles([])}finally{if(!cancelled)setChartLoading(false)}}loadCandles();const timer=setInterval(loadCandles,60000);return()=>{cancelled=true;clearInterval(timer)}},[selectedPair]);
  if(loading)return <main className="min-h-screen bg-[#070707] text-white flex items-center justify-center"><span className="text-sm text-white/35">Loading CXSwitch…</span></main>;
  return <main className="min-h-screen bg-[#070707] text-white select-text" style={{WebkitUserSelect:"text",userSelect:"text",WebkitTouchCallout:"default"}}>
-  <nav className="border-b border-white/[0.08]"><div className="mx-auto max-w-7xl px-5 py-4 flex items-center justify-between"><div className="flex items-center gap-3"><div className="h-9 w-9 rounded-lg bg-[#dc6b27] text-black flex items-center justify-center font-black">CX</div><div><div className="text-sm font-bold tracking-[0.18em]">CXSWITCH</div><div className="text-[9px] text-white/20 uppercase tracking-widest">V29 SIMPLE · directional trading console</div></div></div><div className="flex gap-2 text-[9px]"><Badge icon={<Radio size={11}/>} text="LIVE · 10s"/><Badge icon={<Clock3 size={11}/>} text={`CRON ${system?.lastCronRun?ago(system.lastCronRun):"—"}`}/></div></div></nav>
+  <nav className="border-b border-white/[0.08]"><div className="mx-auto max-w-7xl px-5 py-4 flex items-center justify-between"><div className="flex items-center gap-3"><div className="h-9 w-9 rounded-lg bg-[#dc6b27] text-black flex items-center justify-center font-black">CX</div><div><div className="text-sm font-bold tracking-[0.18em]">CXSWITCH</div><div className="text-[9px] text-white/20 uppercase tracking-widest">V29 SIMPLE · directional trading console</div></div></div><div className="flex flex-wrap items-center gap-2 text-[9px]"><Link href="/adaptive" className="inline-flex items-center gap-1.5 rounded-md border border-orange-500/25 bg-orange-500/[0.06] px-2.5 py-1.5 font-bold tracking-wide text-orange-300 transition hover:bg-orange-500/[0.12]"><Activity size={11}/> ADAPTIVE INTELLIGENCE</Link><Badge icon={<Radio size={11}/>} text="LIVE · 10s"/><Badge icon={<Clock3 size={11}/>} text={`CRON ${system?.lastCronRun?ago(system.lastCronRun):"—"}`}/></div></div></nav>
   <section className="hf-hero mx-auto max-w-7xl px-5 pt-7 pb-5">
     <div className="hf-hero-grid">
       <div className="hf-overview">
