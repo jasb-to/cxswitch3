@@ -1,0 +1,40 @@
+name: V28 V29 Auction Four-Way Research
+on:
+  push:
+    branches: [research/v28-v29-auction-four-way]
+    paths:
+      - .github/workflows/v28-v29-auction-four-way.yml
+      - scripts/v28-v29-auction-four-way.cjs
+      - lib/v30/auction.ts
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: v28-v29-auction-four-way
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - run: pnpm install --frozen-lockfile
+      - name: Verify exact strategy sources
+        run: |
+          git cat-file -e b74ce9702541e49e3c0105816881969e04cce158:lib/strategy.ts
+          git show main:lib/strategy.ts >/dev/null
+      - name: Run four-way comparison
+        run: node scripts/v28-v29-auction-four-way.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v28-v29-auction-four-way-report
+          path: artifacts/v28-v29-auction-four-way.json
+          retention-days: 30
