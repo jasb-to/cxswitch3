@@ -30,7 +30,7 @@ jobs:
       - name: Verify exact strategy sources
         run: |
           git cat-file -e b74ce9702541e49e3c0105816881969e04cce158:lib/strategy.ts
-          git show main:lib/strategy.ts >/dev/null
+          git show origin/main:lib/strategy.ts >/dev/null
       - name: Run four-way comparison
         run: node scripts/v28-v29-auction-four-way.cjs
       - uses: actions/upload-artifact@v4
