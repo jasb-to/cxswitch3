@@ -6,7 +6,7 @@ const HOUR = 60 * 60 * 1000;
 
 test("V30 Binance adapter builds aligned closed 1H, 4H and 1D candles from one venue", async () => {
   const originalFetch = global.fetch;
-  const now = Date.UTC(2026, 11, 26, 13, 0, 0);
+  const now = Date.UTC(2026, 11, 26, 0, 0, 0);
   const start = now - 60 * 24 * HOUR;
   const allRows = Array.from({ length: 60 * 24 }, (_, i) => {
     const timestamp = start + i * HOUR;
