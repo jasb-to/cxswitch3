@@ -274,33 +274,57 @@ export function evaluateAdaptiveStrategies(input: AdaptiveEvaluationInput): Adap
     add("breakout-patterns", "LONG", ["Closed above the prior 20-candle range.", `Volume ${indicators.volumeRatio.toFixed(2)}x its 20-candle baseline.`], rangeHigh - indicators.atr * 0.25);
   } else if (last.close < rangeLow - indicators.atr * 0.05 && volumeExpansion) {
     add("breakout-patterns", "SHORT", ["Closed below the prior 20-candle range.", `Volume ${indicators.volumeRatio.toFixed(2)}x its 20-candle baseline.`], rangeHigh + indicators.atr * 0.25);
-  } else if (previous.close > rangeHigh && last.low <= rangeHigh + indicators.atr * 0.2 && last.close > rangeHigh && last.close > last.open) {
-    add("breakout-patterns", "LONG", ["Prior range breakout retested and held on a closed candle."], rangeHigh - indicators.atr * 0.25);
-  } else if (previous.close < rangeLow && last.high >= rangeLow - indicators.atr * 0.2 && last.close < rangeLow && last.close < last.open) {
-    add("breakout-patterns", "SHORT", ["Prior range breakdown retested and held on a closed candle."], rangeLow + indicators.atr * 0.25);
-  }
-
-  // 5. Fair Value Gap: three-candle imbalance; current candle must interact with an unfilled zone.
-  const twoBack = candles.at(-3)!;
-  if (last.low > twoBack.high && last.low - twoBack.high >= indicators.atr * 0.1 &&
-      last.close > last.open) {
-    add("fair-value-gap", "LONG", [`Bullish FVG ${twoBack.high}–${last.low}; gap remains unfilled at close.`], twoBack.high - indicators.atr * 0.2);
-  } else if (last.high < twoBack.low && twoBack.low - last.high >= indicators.atr * 0.1 &&
-      last.close < last.open) {
-    add("fair-value-gap", "SHORT", [`Bearish FVG ${last.high}–${twoBack.low}; gap remains unfilled at close.`], twoBack.low + indicators.atr * 0.2);
-  }
-
-  // 6. Supply/demand order block: opposing origin candle plus ATR-qualified displacement and retest.
-  const displacement = last.close - last.open;
-  if (displacement >= indicators.atr * 1.5) {
-    const origin = candles.slice(-6, -1).reverse().find(c => c.close < c.open);
-    if (origin && last.low <= origin.high && last.close > origin.high) {
-      add("supply-demand-order-blocks", "LONG", [`Bullish displacement ${(displacement / indicators.atr).toFixed(2)} ATR from opposing origin zone.`, "Origin zone retest held."], origin.low);
+  } else {
+    const retestRange = candles.slice(-22, -2);
+    const retestHigh = Math.max(...retestRange.map(c => c.high));
+    const retestLow = Math.min(...retestRange.map(c => c.low));
+    if (previous.close > retestHigh && last.low <= retestHigh + indicators.atr * 0.2 &&
+        last.close > retestHigh && last.close > last.open) {
+      add("breakout-patterns", "LONG", ["A prior closed candle broke the 20-bar range; the latest closed candle retested and held the boundary."], retestHigh - indicators.atr * 0.25);
+    } else if (previous.close < retestLow && last.high >= retestLow - indicators.atr * 0.2 &&
+        last.close < retestLow && last.close < last.open) {
+      add("breakout-patterns", "SHORT", ["A prior closed candle broke the 20-bar range; the latest closed candle retested and rejected the boundary."], retestLow + indicators.atr * 0.25);
     }
-  } else if (displacement <= -indicators.atr * 1.5) {
-    const origin = candles.slice(-6, -1).reverse().find(c => c.close > c.open);
-    if (origin && last.high >= origin.low && last.close < origin.low) {
-      add("supply-demand-order-blocks", "SHORT", [`Bearish displacement ${(Math.abs(displacement) / indicators.atr).toFixed(2)} ATR from opposing origin zone.`, "Origin zone retest rejected."], origin.high);
+  }
+
+  // 5. Fair Value Gap: detect a recent three-candle imbalance, then require a later retest
+  // that leaves part of the gap unfilled and closes back in the gap's direction.
+  for (let i = candles.length - 2; i >= Math.max(2, candles.length - 12); i--) {
+    const originTwoBack = candles[i - 2];
+    const gapCandle = candles[i];
+    if (gapCandle.low > originTwoBack.high &&
+        gapCandle.low - originTwoBack.high >= indicators.atr * 0.1 &&
+        last.low <= gapCandle.low && last.low > originTwoBack.high &&
+        last.close > originTwoBack.high && last.close > last.open) {
+      add("fair-value-gap", "LONG", [`Bullish FVG ${originTwoBack.high}–${gapCandle.low} retested; the gap was not fully filled.`], originTwoBack.high - indicators.atr * 0.2);
+      break;
+    }
+    if (gapCandle.high < originTwoBack.low &&
+        originTwoBack.low - gapCandle.high >= indicators.atr * 0.1 &&
+        last.high >= gapCandle.high && last.high < originTwoBack.low &&
+        last.close < originTwoBack.low && last.close < last.open) {
+      add("fair-value-gap", "SHORT", [`Bearish FVG ${gapCandle.high}–${originTwoBack.low} retested; the gap was not fully filled.`], originTwoBack.low + indicators.atr * 0.2);
+      break;
+    }
+  }
+
+  // 6. Supply/demand order block: identify an earlier opposing origin candle,
+  // require a later ATR-qualified displacement, then a separate closed-candle retest.
+  for (let i = candles.length - 2; i >= Math.max(6, candles.length - 12); i--) {
+    const displacementCandle = candles[i];
+    const displacement = displacementCandle.close - displacementCandle.open;
+    if (displacement >= indicators.atr * 1.5) {
+      const origin = candles.slice(Math.max(0, i - 5), i).reverse().find(c => c.close < c.open);
+      if (origin && last.low <= origin.high && last.close > origin.high && last.close > last.open) {
+        add("supply-demand-order-blocks", "LONG", [`Bullish displacement ${(displacement / indicators.atr).toFixed(2)} ATR from an opposing origin candle.`, "A later closed candle retested and held the origin zone."], origin.low);
+        break;
+      }
+    } else if (displacement <= -indicators.atr * 1.5) {
+      const origin = candles.slice(Math.max(0, i - 5), i).reverse().find(c => c.close > c.open);
+      if (origin && last.high >= origin.low && last.close < origin.low && last.close < last.open) {
+        add("supply-demand-order-blocks", "SHORT", [`Bearish displacement ${(Math.abs(displacement) / indicators.atr).toFixed(2)} ATR from an opposing origin candle.`, "A later closed candle retested and rejected the origin zone."], origin.high);
+        break;
+      }
     }
   }
 
