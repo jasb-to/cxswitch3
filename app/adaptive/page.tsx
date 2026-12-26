@@ -42,7 +42,7 @@ type Scan = {
   advisoryEligible: number;
 };
 type PerformanceRow = { strategyId: string; regime: string; sampleSize: number; wins: number; averageR: number; profitFactor: number | null; maxDrawdownR: number | null; validationStatus: string };
-type PaperSummary = { open: number; wins: number; losses: number; expired: number; matured: number; winRate: number | null; averageR: number | null; profitFactor: number | null; performanceRows: PerformanceRow[] };
+type PaperSummary = { open: number; wins: number; losses: number; expired: number; matured: number; winRate: number | null; averageR: number | null; profitFactor: number | null; performanceRows: PerformanceRow[] };\ntype PaperCandidate = { assessment: Candidate; status: string; barsObserved: number; firstDetectedAt: number };\ntype RecentOutcome = { candidateId: string; strategyId: string; regime: string; outcomeR: number; status: string; symbol: string; timeframe: string; direction: "LONG" | "SHORT"; exitPrice: number; resolutionReason: string; closedAt: number };
 type StatusPayload = {
   success: boolean;
   state: string;
@@ -92,8 +92,8 @@ export default function AdaptiveIntelligencePage() {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  const candidates = useMemo(() => (payload?.scan?.symbols ?? [])
-    .flatMap((item) => item.assessments.map((assessment) => ({ ...assessment, symbolStatus: item.marketStatus })))
+  const candidates = useMemo(() => (payload?.paperCandidates ?? [])
+    .map((item) => ({ ...item.assessment, paperStatus: item.status, barsObserved: item.barsObserved }))
     .sort((a, b) => b.candidate.detectedAt - a.candidate.detectedAt), [payload]);
 
   const readyMarkets = payload?.scan?.symbols.filter((item) => item.marketStatus === "READY").length ?? 0;
@@ -248,17 +248,39 @@ export default function AdaptiveIntelligencePage() {
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2 text-[9px] text-white/45">
                     <span className="rounded bg-white/[0.05] px-2 py-1">{regimeLabel(item.candidate.regime)}</span>
-                    <span className="rounded bg-white/[0.05] px-2 py-1">{item.status}</span>
+                    <span className="rounded bg-white/[0.05] px-2 py-1">{item.paperStatus}</span>
                     <span className="rounded bg-white/[0.05] px-2 py-1">R:R {item.candidate.rewardRisk?.toFixed(2) ?? "—"}</span>
                   </div>
                   <div className="mt-3 border-t border-white/[0.07] pt-3">
                     <div className="text-[9px] uppercase tracking-[0.15em] text-white/30">Evidence</div>
                     <ul className="mt-1 space-y-1">{item.candidate.evidence.slice(0, 3).map((line, index) => <li key={index} className="text-[10px] leading-4 text-white/55">• {line}</li>)}</ul>
                   </div>
-                  <div className="mt-3 flex items-center justify-between text-[9px] text-white/35"><span>{item.confidence} · {item.deliveryMode}</span><span>{ago(item.candidate.detectedAt)}</span></div>
+                  <div className="mt-3 flex items-center justify-between text-[9px] text-white/35"><span>{item.confidence} · {item.barsObserved} bars observed</span><span>{ago(item.candidate.detectedAt)}</span></div>
                 </article>
               ))}
             </div>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-white/10 bg-[#0b0b0b] p-4 md:p-5">
+          <div className="mb-3 flex items-center justify-between gap-3"><div><div className="text-[9px] uppercase tracking-[0.18em] text-white/30">Closed paper positions</div><h2 className="mt-1 text-sm font-semibold">Recent outcomes</h2></div><span className="text-[9px] text-white/30">Last 20 matured candidates</span></div>
+          {(payload?.recentOutcomes?.length ?? 0) === 0 ? (
+            <div className="rounded-lg border border-dashed border-white/10 px-4 py-7 text-center text-xs text-white/35">No candidates have reached a stop, target or time expiry yet.</div>
+          ) : (
+            <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-[10px]">
+              <thead className="text-white/30"><tr className="border-b border-white/[0.07]"><th className="py-2 pr-3 font-medium">Market</th><th className="py-2 pr-3 font-medium">Strategy</th><th className="py-2 pr-3 font-medium">Direction</th><th className="py-2 pr-3 font-medium">Result</th><th className="py-2 pr-3 font-medium">R multiple</th><th className="py-2 pr-3 font-medium">Exit</th><th className="py-2 font-medium">Closed</th></tr></thead>
+              <tbody>{payload!.recentOutcomes!.map((outcome) => (
+                <tr key={outcome.candidateId} className="border-b border-white/[0.045] text-white/60">
+                  <td className="py-2.5 pr-3 font-semibold text-white/85">{outcome.symbol} <span className="font-normal text-white/30">{outcome.timeframe}</span></td>
+                  <td className="py-2.5 pr-3">{strategyName(outcome.strategyId)}</td>
+                  <td className="py-2.5 pr-3">{outcome.direction}</td>
+                  <td className="py-2.5 pr-3">{outcome.status.replace("PAPER_", "")} · {outcome.resolutionReason.replaceAll("_", " ")}</td>
+                  <td className={`py-2.5 pr-3 font-semibold tabular-nums ${outcome.outcomeR >= 0 ? "text-green-300" : "text-red-300"}`}>{outcome.outcomeR > 0 ? "+" : ""}{outcome.outcomeR.toFixed(2)}R</td>
+                  <td className="py-2.5 pr-3 tabular-nums">{money(outcome.exitPrice)}</td>
+                  <td className="py-2.5 tabular-nums">{ago(outcome.closedAt)}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
           )}
         </section>
 
