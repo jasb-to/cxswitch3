@@ -15,83 +15,96 @@ require.extensions[".ts"] = (module, filename) => {
 
 const { runAdaptiveComparisonBacktest } = require("../lib/adaptive/comparison-backtest.ts");
 
-const API = "https://api.kraken.com/0/public/OHLC";
+const API = "https://api.binance.com/api/v3/klines";
 const HISTORY_DAYS = 120;
-const PAGE_LIMIT = 720;
-const INTERVALS = { "1D": 1440, "4H": 240, "1H": 60 };
+const PAGE_LIMIT = 1000;
+const HOUR = 60 * 60 * 1000;
 const SYMBOLS = [
   "BTC", "DOGE", "ETH", "HYPE", "LIGHTER", "LINK",
   "NEAR", "SOL", "SUI", "VIRTUAL", "ZEC",
 ];
-const PAIRS = {
-  BTC: "XBTUSD", DOGE: "DOGEUSD", ETH: "ETHUSD", HYPE: "HYPEUSD",
-  LIGHTER: "LIGHTERUSD", LINK: "LINKUSD", NEAR: "NEARUSD", SOL: "SOLUSD",
-  SUI: "SUIUSD", VIRTUAL: "VIRTUALUSD", ZEC: "ZECUSD",
-};
 let lastRequestAt = 0;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function fetchHistory(pair, intervalMinutes, startSeconds, nowMs) {
-  const intervalMs = intervalMinutes * 60_000;
-  let cursor = startSeconds;
+async function fetchHourly(symbol, startMs, nowMs) {
+  const exchangeSymbol = `${symbol}USDT`;
+  let cursor = Math.floor(startMs / HOUR) * HOUR;
   const byTimestamp = new Map();
-  let previousLastOpen = 0;
-  for (let page = 0; page < 10; page++) {
-    const wait = Math.max(0, 350 - (Date.now() - lastRequestAt));
+  for (let page = 0; page < 8; page++) {
+    const wait = Math.max(0, 250 - (Date.now() - lastRequestAt));
     if (wait) await sleep(wait);
     const url = new URL(API);
-    url.searchParams.set("pair", pair);
-    url.searchParams.set("interval", String(intervalMinutes));
-    url.searchParams.set("since", String(cursor));
+    url.searchParams.set("symbol", exchangeSymbol);
+    url.searchParams.set("interval", "1h");
+    url.searchParams.set("startTime", String(cursor));
+    url.searchParams.set("endTime", String(nowMs));
+    url.searchParams.set("limit", String(PAGE_LIMIT));
     const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
     lastRequestAt = Date.now();
-    if (!response.ok) throw new Error(`Kraken HTTP ${response.status} for ${pair} ${intervalMinutes}m`);
-    const payload = await response.json();
-    if (payload.error?.length) throw new Error(payload.error.join(", "));
-    const result = payload.result ?? {};
-    const resultKey = Object.keys(result).find(key => key !== "last");
-    const rows = resultKey ? result[resultKey] : [];
-    if (!Array.isArray(rows) || rows.length === 0) break;
-    let pageLastOpen = previousLastOpen;
+    if (!response.ok) {
+      const body = await response.text();
+      throw new Error(`Binance HTTP ${response.status} for ${exchangeSymbol}: ${body.slice(0, 180)}`);
+    }
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error(`Unexpected Binance kline response for ${exchangeSymbol}`);
+    if (!rows.length) break;
+    let lastOpen = cursor - HOUR;
     for (const row of rows) {
-      const timestamp = Number(row[0]) * 1000;
-      pageLastOpen = Math.max(pageLastOpen, timestamp);
-      if (!Number.isFinite(timestamp) || timestamp < startSeconds * 1000 || timestamp + intervalMs > nowMs) continue;
+      const timestamp = Number(row[0]);
+      const closeTime = Number(row[6]);
+      if (!Number.isFinite(timestamp) || !Number.isFinite(closeTime) || closeTime >= nowMs) continue;
+      lastOpen = Math.max(lastOpen, timestamp);
       byTimestamp.set(timestamp, {
         timestamp, open: Number(row[1]), high: Number(row[2]), low: Number(row[3]),
-        close: Number(row[4]), volume: Number(row[6]),
+        close: Number(row[4]), volume: Number(row[5]), takerBuyVolume: Number(row[9]),
       });
     }
-    const nextCursor = Number(result.last);
-    if (!Number.isFinite(nextCursor) || nextCursor <= cursor || pageLastOpen <= previousLastOpen) break;
-    previousLastOpen = pageLastOpen;
+    if (rows.length < PAGE_LIMIT || lastOpen < cursor) break;
+    const nextCursor = lastOpen + HOUR;
+    if (nextCursor <= cursor || nextCursor >= nowMs) break;
     cursor = nextCursor;
-    if (rows.length < PAGE_LIMIT || cursor * 1000 >= nowMs - intervalMs) break;
   }
   return [...byTimestamp.values()].sort((a, b) => a.timestamp - b.timestamp);
+}
+
+function aggregateHourly(hourly, bucketHours) {
+  const bucketMs = bucketHours * HOUR;
+  const groups = new Map();
+  for (const candle of hourly) {
+    const bucket = Math.floor(candle.timestamp / bucketMs) * bucketMs;
+    if (!groups.has(bucket)) groups.set(bucket, []);
+    groups.get(bucket).push(candle);
+  }
+  return [...groups.entries()].sort((a, b) => a[0] - b[0]).flatMap(([timestamp, bars]) => {
+    bars.sort((a, b) => a.timestamp - b.timestamp);
+    if (bars.length !== bucketHours || bars[0].timestamp !== timestamp ||
+        bars.at(-1).timestamp !== timestamp + (bucketHours - 1) * HOUR) return [];
+    return [{
+      timestamp,
+      open: bars[0].open,
+      high: Math.max(...bars.map(c => c.high)),
+      low: Math.min(...bars.map(c => c.low)),
+      close: bars.at(-1).close,
+      volume: bars.reduce((sum, c) => sum + c.volume, 0),
+      takerBuyVolume: bars.reduce((sum, c) => sum + c.takerBuyVolume, 0),
+    }];
+  });
 }
 
 function validCandle(c) {
   return [c.timestamp, c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) &&
     c.timestamp > 0 && c.open > 0 && c.low > 0 && c.high >= Math.max(c.open, c.close) &&
-    c.low <= Math.min(c.open, c.close) && c.volume >= 0;
+    c.low <= Math.min(c.open, c.close) && c.volume >= 0 &&
+    (c.takerBuyVolume == null || (Number.isFinite(c.takerBuyVolume) && c.takerBuyVolume >= 0 && c.takerBuyVolume <= c.volume + 1e-8));
 }
 
-async function loadMarket(symbol, nowMs, startSeconds) {
-  const pair = PAIRS[symbol];
+async function loadMarket(symbol, nowMs, startMs) {
   try {
-    const daily = await fetchHistory(pair, INTERVALS["1D"], startSeconds, nowMs);
-    const fourHour = await fetchHistory(pair, INTERVALS["4H"], startSeconds, nowMs);
-    const hourly = await fetchHistory(pair, INTERVALS["1H"], startSeconds, nowMs);
-    const commonStart = Math.max(daily[0]?.timestamp ?? Infinity, fourHour[0]?.timestamp ?? Infinity, hourly[0]?.timestamp ?? Infinity);
-    const market = {
-      symbol,
-      candles1d: daily.filter(c => c.timestamp >= commonStart),
-      candles4h: fourHour.filter(c => c.timestamp >= commonStart),
-      candles1h: hourly.filter(c => c.timestamp >= commonStart),
-    };
-    const all = [...market.candles1d, ...market.candles4h, ...market.candles1h];
-    if (all.some(c => !validCandle(c))) throw new Error("Invalid OHLCV row received.");
+    const hourly = await fetchHourly(symbol, startMs, nowMs);
+    const fourHour = aggregateHourly(hourly, 4);
+    const daily = aggregateHourly(hourly, 24);
+    const market = { symbol, candles1d: daily, candles4h: fourHour, candles1h: hourly };
+    if ([...daily, ...fourHour, ...hourly].some(c => !validCandle(c))) throw new Error("Invalid OHLCV/taker-buy row received.");
     return market;
   } catch (error) {
     return { symbol, candles1d: [], candles4h: [], candles1h: [], fetchError: String(error) };
@@ -99,22 +112,15 @@ async function loadMarket(symbol, nowMs, startSeconds) {
 }
 
 const fmt = value => value == null ? "—" : Number(value).toFixed(2);
-const compact = row => ({
-  trades: row.trades,
-  wins: row.wins,
-  winRate: row.winRate == null ? null : Number((row.winRate * 100).toFixed(1)),
-  averageNetR: row.averageNetR == null ? null : Number(row.averageNetR.toFixed(3)),
-  profitFactor: row.profitFactor == null ? null : Number(row.profitFactor.toFixed(3)),
-  maxDrawdownR: row.maxDrawdownR == null ? null : Number(row.maxDrawdownR.toFixed(2)),
-});
 
 async function main() {
   const now = Date.now();
-  const startSeconds = Math.floor((now - HISTORY_DAYS * 24 * 60 * 60 * 1000) / 1000);
-  console.log(`Fetching up to ${HISTORY_DAYS} days of closed Kraken spot OHLCV for ${SYMBOLS.length} markets...`);
+  const startMs = now - HISTORY_DAYS * 24 * HOUR;
+  console.log(`Fetching up to ${HISTORY_DAYS} days of Binance spot 1H klines for ${SYMBOLS.length} CX Switch markets...`);
+  console.log("4H and 1D bars will be aggregated from the same closed hourly source; taker-buy volume is retained.");
   const markets = [];
   for (const symbol of SYMBOLS) {
-    const market = await loadMarket(symbol, now, startSeconds);
+    const market = await loadMarket(symbol, now, startMs);
     markets.push(market);
     console.log(`${symbol}: 1D=${market.candles1d.length}, 4H=${market.candles4h.length}, 1H=${market.candles1h.length}${market.fetchError ? ` · ${market.fetchError}` : ""}`);
   }
@@ -143,9 +149,7 @@ async function main() {
   console.log("COMPARISON_REPORT_JSON=" + JSON.stringify({
     generatedAt: report.generatedAt,
     marketCoverage: report.marketCoverage,
-    strategies: report.strategies.map(row => ({
-      strategyId: row.strategyId, baseline: row.baseline, auctionConfirmed: row.auctionConfirmed,
-    })),
+    strategies: report.strategies,
     auctionOnly: report.auctionOnly,
     allTen: report.allTen,
   }));
