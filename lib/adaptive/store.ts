@@ -238,7 +238,7 @@ export class AdaptiveStore {
       losses,
       expired,
       matured: outcomes.length,
-      winRate: outcomes.length ? wins / outcomes.length : null,
+      winRate: outcomes.length ? outcomes.filter(item => item.outcomeR > 0).length / outcomes.length : null,
       averageR: outcomes.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
       profitFactor: negative > 0 ? positive / negative : positive > 0 ? null : 0,
       performanceRows,
@@ -248,7 +248,7 @@ export class AdaptiveStore {
   async saveScan(result: AdaptiveScanResult): Promise<PersistedAdaptiveScan> {
     const runKey = `${PREFIX}:runs:${result.scannedAt}`;
     let candidatesInserted = 0;
-    let openIds = await this.readOpenIndex();
+    let openIds: string[] = [];
 
     const resolved = await this.resolveOpenCandidates(result);
     const history = await this.readOutcomeHistory();
@@ -282,9 +282,7 @@ export class AdaptiveStore {
 
     for (const { id, record } of resolved.updates) {
       await this.redis.set(`${PREFIX}:candidates:${id}`, record, { ex: CANDIDATE_TTL_SECONDS });
-      if (record.status !== "PAPER_OPEN") openIds = openIds.filter(item => item !== id);
     }
-    for (const id of resolved.staleIds) openIds = openIds.filter(item => item !== id);
 
     for (const symbol of result.symbols) {
       const symbolIndexKey = `${PREFIX}:paper-open:${symbol.symbol}:${result.timeframe}`;
@@ -311,11 +309,12 @@ export class AdaptiveStore {
         if (inserted === "OK") candidatesInserted++;
         const stored = inserted === "OK" ? record : await this.redis.get<StoredPaperCandidate>(key);
         if (stored?.status === "PAPER_OPEN") {
-          openIds.push(id);
           symbolOpenIds.push(id);
         }
       }
-      await this.redis.set(symbolIndexKey, [...new Set(symbolOpenIds)], { ex: CANDIDATE_TTL_SECONDS });
+      const uniqueSymbolOpenIds = [...new Set(symbolOpenIds)];
+      await this.redis.set(symbolIndexKey, uniqueSymbolOpenIds, { ex: CANDIDATE_TTL_SECONDS });
+      openIds.push(...uniqueSymbolOpenIds);
     }
 
     openIds = [...new Set(openIds)];
