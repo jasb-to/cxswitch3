@@ -99,13 +99,15 @@ function aggregateMetrics(reports: Record<Phase, Buckets>[], key: string): Compa
     validationReasons: reasons,
   };
 }
-function phaseFor(index: number, developmentEnd: number, forwardEnd: number): Phase | null {
-  if (index < developmentEnd) return "development";
+function phaseFor(index: number, developmentEnd: number, forwardEnd: number, total: number): { phase: Phase; endExclusive: number } | null {
+  if (index < developmentEnd) return { phase: "development", endExclusive: developmentEnd };
   if (index < forwardEnd) {
-    const fold = Math.min(3, Math.floor((index - developmentEnd) / Math.max(1, (forwardEnd - developmentEnd) / 4)));
-    return `fold${fold}` as Phase;
+    const span = forwardEnd - developmentEnd;
+    const fold = Math.min(3, Math.floor(((index - developmentEnd) * 4) / Math.max(1, span)));
+    const endExclusive = developmentEnd + Math.floor(span * (fold + 1) / 4);
+    return { phase: `fold${fold}` as Phase, endExclusive };
   }
-  if (index < Number.MAX_SAFE_INTEGER) return "holdout";
+  if (index < total) return { phase: "holdout", endExclusive: total };
   return null;
 }
 
@@ -139,8 +141,9 @@ export function runAdaptiveComparisonBacktest(input: {
     const developmentEnd = Math.floor(fourHour.length * 0.6);
     const forwardEnd = Math.floor(fourHour.length * 0.8);
     for (let index = 59; index < fourHour.length - 1; index++) {
-      const phase = phaseFor(index, developmentEnd, forwardEnd);
-      if (!phase) continue;
+      const phaseInfo = phaseFor(index, developmentEnd, forwardEnd, fourHour.length);
+      if (!phaseInfo) continue;
+      const { phase, endExclusive } = phaseInfo;
       const prefix = fourHour.slice(0, index + 1);
       const evaluation = evaluateAdaptiveStrategies({
         symbol: market.symbol, timeframe: "4H", candles: prefix,
@@ -151,7 +154,7 @@ export function runAdaptiveComparisonBacktest(input: {
         candles1h: hourly, signalIndex: index,
       });
       for (const candidate of evaluation.candidates) {
-        const baseTrade = simulateAdaptiveCandidate(candidate, fourHour, index, fourHour.length - 1, costs);
+        const baseTrade = simulateAdaptiveCandidate(candidate, fourHour, index, endExclusive - 1, costs);
         if (baseTrade) addTrade(baseline, phase, candidate.strategyId, baseTrade);
         if (auctionConfirmsDirection(context, candidate.direction)) {
           const filteredTrade = simulateAdaptiveCandidate(candidate, fourHour, index, fourHour.length - 1, costs);
@@ -162,7 +165,7 @@ export function runAdaptiveComparisonBacktest(input: {
         symbol: market.symbol, candles4h: fourHour, signalIndex: index, context,
       });
       if (auctionCandidate) {
-        const trade = simulateAdaptiveCandidate(auctionCandidate, fourHour, index, fourHour.length - 1, costs);
+        const trade = simulateAdaptiveCandidate(auctionCandidate, fourHour, index, endExclusive - 1, costs);
         if (trade) auctionBuckets[phase]["auction-intelligence"].push(trade);
       }
     }
@@ -199,8 +202,6 @@ export function runAdaptiveComparisonBacktest(input: {
       for (const id of STRATEGY_IDS) phases[phase][id] = m.filtered[phase][id];
     return phases;
   });
-  const allTenBaseline = aggregateMetrics(allTenBaselineReports, STRATEGY_IDS[0]);
-  const allTenFiltered = aggregateMetrics(allTenFilteredReports, STRATEGY_IDS[0]);
   // Replace the synthetic single-family aggregation with all ten trade streams.
   const combineAll = (reports: Record<Phase, Buckets>[]) => {
     const merged = reports.map(report => {
