@@ -90,6 +90,8 @@ export interface StrategyCandidate {
   rewardRisk: number | null;
   evidence: string[];
   detectedAt: number;
+  /** Timestamp of the closed candle that confirmed this candidate. */
+  entryCandleAt: number;
 }
 
 export type StrategyConfidence = "UNVALIDATED" | "LOW" | "MEDIUM" | "HIGH";
