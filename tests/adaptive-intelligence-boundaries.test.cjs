@@ -60,7 +60,7 @@ test("strategy performance is regime-aware and uses strategy-wide fallback", () 
 });
 
 test("architecture documents overlap and defers the lower-priority strategy list", () => {
-  assert.match(architecture, /ten selected strategy families/);
+  assert.match(architecture, /ten-strategy registry|ten selected strategy families/);
   assert.match(architecture, /correlated features as independent votes/);
   assert.match(architecture, /moon phases/);
 });
