@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Activity } from "lucide-react";
 
 export default function AdaptiveLauncher() {
+  const pathname = usePathname();
+  if (pathname === "/adaptive") return null;
+
   return (
     <Link
       href="/adaptive"
