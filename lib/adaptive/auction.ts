@@ -97,7 +97,9 @@ function hourlyPressure(candles: readonly AuctionCandle[]) {
   for (const candle of recent) {
     const range = Math.max(candle.high - candle.low, Number.EPSILON);
     const closeLocation = ((candle.close - candle.low) / range) * 2 - 1;
-    delta += closeLocation * candle.volume;
+    const hasTakerSide = Number.isFinite(candle.takerBuyVolume) &&
+      candle.takerBuyVolume! >= 0 && candle.takerBuyVolume! <= candle.volume;
+    delta += hasTakerSide ? (2 * candle.takerBuyVolume! - candle.volume) : closeLocation * candle.volume;
     total += candle.volume;
   }
   const baseline = mean(candles.slice(-21, -1).map(c => c.volume));
@@ -109,6 +111,9 @@ function hourlyPressure(candles: readonly AuctionCandle[]) {
   const volumeRatio = baseline > 0 ? last.volume / baseline : 0;
   return {
     pressure: total > 0 ? delta / total : 0,
+    pressureSource: recent.every(c => Number.isFinite(c.takerBuyVolume) &&
+      c.takerBuyVolume! >= 0 && c.takerBuyVolume! <= c.volume)
+      ? "TAKER_BUY_VOLUME" as const : "CANDLE_CLOSE_LOCATION_PROXY" as const,
     volumeRatio,
     bullishAbsorptionProxy: volumeRatio >= 1.5 && bodyRatio <= 0.30 && lowerWick > upperWick * 1.25,
     bearishAbsorptionProxy: volumeRatio >= 1.5 && bodyRatio <= 0.30 && upperWick > lowerWick * 1.25,
