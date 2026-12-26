@@ -8,13 +8,24 @@ const regime = fs.readFileSync("lib/adaptive/regime.ts", "utf8");
 const selector = fs.readFileSync("lib/adaptive/selector.ts", "utf8");
 const architecture = fs.readFileSync("docs/adaptive-intelligence-architecture.md", "utf8");
 
-test("catalogue contains all 22 supplied strategy techniques and keeps them research-only", () => {
+test("catalogue contains exactly the ten selected strategies and keeps them research-only", () => {
   const ids = [...registry.matchAll(/id: "([^"]+)"/g)].map(match => match[1]);
-  assert.equal(ids.length, 22);
-  assert.equal(new Set(ids).size, 22);
-  assert.match(registry, /moon-phases/);
-  assert.match(registry, /change-of-character/);
+  assert.equal(ids.length, 10);
+  assert.equal(new Set(ids).size, 10);
+  for (const id of [
+    "market-structure",
+    "break-of-structure",
+    "support-resistance",
+    "breakout-patterns",
+    "fair-value-gap",
+    "supply-demand-order-blocks",
+    "momentum-indicators",
+    "oscillators",
+    "divergence",
+    "volume-analysis",
+  ]) assert.ok(ids.includes(id), `Missing selected strategy: ${id}`);
   assert.match(registry, /implementationStatus: "RESEARCH_ONLY"/);
+  assert.doesNotMatch(registry, /moon-phases|elliott-wave|gann-angles|harmonic-patterns/);
 });
 
 test("adaptive foundation has no dependency on V29 or Chronos", () => {
@@ -46,4 +57,10 @@ test("strategy performance is regime-aware and uses strategy-wide fallback", () 
   assert.match(selector, /row\.regime === "ALL"/);
   assert.match(selector, /averageR > 0/);
   assert.match(selector, /profitFactor > 1/);
+});
+
+test("architecture documents overlap and defers the lower-priority strategy list", () => {
+  assert.match(architecture, /ten selected strategy families/);
+  assert.match(architecture, /correlated features as independent votes/);
+  assert.match(architecture, /moon phases/);
 });
