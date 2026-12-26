@@ -5,6 +5,8 @@ const HOUR = 60 * 60 * 1000;
 const FOUR_HOURS = 4 * HOUR;
 const DAY = 24 * HOUR;
 
+export interface AuctionCandle extends Candle { takerBuyVolume?: number; }
+
 export interface AuctionContext {
   marketState: "BALANCED" | "OUT_OF_BALANCE" | "UNKNOWN";
   dailyBias: Direction | null;
@@ -14,6 +16,7 @@ export interface AuctionContext {
   lowVolumeNodes: number[];
   pressure: number | null;
   pressureLabel: "BUYERS" | "SELLERS" | "NEUTRAL" | "UNAVAILABLE";
+  pressureSource: "TAKER_BUY_VOLUME" | "CANDLE_CLOSE_LOCATION_PROXY" | "UNAVAILABLE";
   volumeRatio: number | null;
   bullishAbsorptionProxy: boolean;
   bearishAbsorptionProxy: boolean;
@@ -87,7 +90,7 @@ function volumeProfile(candles: readonly Candle[]) {
   return { poc: center(pocIndex), val: low + left * width, vah: low + (right + 1) * width, lowVolumeNodes };
 }
 
-function hourlyPressure(candles: readonly Candle[]) {
+function hourlyPressure(candles: readonly AuctionCandle[]) {
   if (candles.length < 3) return null;
   const recent = candles.slice(-3);
   let delta = 0, total = 0;
@@ -121,7 +124,7 @@ export function assessAuctionContext(input: {
   symbol: string;
   candles1d: readonly Candle[];
   candles4h: readonly Candle[];
-  candles1h: readonly Candle[];
+  candles1h: readonly AuctionCandle[];
   signalIndex: number;
 }): AuctionContext {
   const signal = input.candles4h[input.signalIndex];
@@ -140,7 +143,7 @@ export function assessAuctionContext(input: {
       marketState: "UNKNOWN", dailyBias: direction, poc: profile?.poc ?? null,
       vah: profile?.vah ?? null, val: profile?.val ?? null,
       lowVolumeNodes: profile?.lowVolumeNodes ?? [], pressure: flow?.pressure ?? null,
-      pressureLabel: "UNAVAILABLE", volumeRatio: flow?.volumeRatio ?? null,
+      pressureLabel: "UNAVAILABLE", pressureSource: "UNAVAILABLE", volumeRatio: flow?.volumeRatio ?? null,
       bullishAbsorptionProxy: flow?.bullishAbsorptionProxy ?? false,
       bearishAbsorptionProxy: flow?.bearishAbsorptionProxy ?? false,
       longConfirmed: false, shortConfirmed: false,
@@ -167,13 +170,13 @@ export function assessAuctionContext(input: {
   const evidence = [
     `Daily bias: ${direction}; 21/50 EMA alignment on completed daily candles.`,
     `Auction state: ${marketState}; POC ${profile.poc.toFixed(4)}, VAH ${profile.vah.toFixed(4)}, VAL ${profile.val.toFixed(4)}.`,
-    `1H signed-volume pressure proxy: ${(flow.pressure * 100).toFixed(1)}%; classified ${pressureLabel.toLowerCase()}.`,
+    `1H signed-volume pressure (${flow.pressureSource}): ${(flow.pressure * 100).toFixed(1)}%; classified ${pressureLabel.toLowerCase()}.`,
     `1H volume ${flow.volumeRatio.toFixed(2)}x baseline; absorption proxy ${flow.bullishAbsorptionProxy ? "bullish" : flow.bearishAbsorptionProxy ? "bearish" : "not detected"}.`,
-    "Volume profile is estimated from OHLCV typical-price allocation; not true trade-at-price footprint.",
+    "Volume profile is estimated from OHLCV typical-price allocation; not true trade-at-price footprint.",\n    flow.pressureSource === "TAKER_BUY_VOLUME" ? "Delta uses Binance candle taker-buy volume; it is hourly aggregated aggressor-side volume, not a trade-by-trade footprint." : "Delta falls back to a close-location volume proxy because taker-side volume was unavailable.",
   ];
   return {
     marketState, dailyBias: direction, poc: profile.poc, vah: profile.vah, val: profile.val,
-    lowVolumeNodes: profile.lowVolumeNodes, pressure: flow.pressure, pressureLabel,
+    lowVolumeNodes: profile.lowVolumeNodes, pressure: flow.pressure, pressureLabel, pressureSource: flow.pressureSource,
     volumeRatio: flow.volumeRatio,
     bullishAbsorptionProxy: flow.bullishAbsorptionProxy,
     bearishAbsorptionProxy: flow.bearishAbsorptionProxy,
