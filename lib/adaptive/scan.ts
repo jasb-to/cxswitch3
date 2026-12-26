@@ -1,4 +1,5 @@
 import { fetchAdaptiveCandleSnapshots } from "./market-data";
+import type { Candle } from "../kraken";
 import { evaluateAdaptiveStrategies } from "./evaluate";
 import { assessStrategyCandidates } from "./selector";
 import type { StrategyPerformance } from "./types";
@@ -21,6 +22,8 @@ export interface AdaptiveScanResult {
     regime?: string;
     candidateCount: number;
     assessments: ReturnType<typeof assessStrategyCandidates>;
+    /** Recent closed bars retained only for paper outcome resolution. */
+    lifecycleCandles: Candle[];
     reason?: string;
   }>;
   totalCandidates: number;
@@ -45,6 +48,7 @@ export async function runAdaptiveScan(input: AdaptiveScanInput): Promise<Adaptiv
         latestClosedCandleAt: snapshot.latestClosedCandleAt,
         candidateCount: 0,
         assessments: [],
+        lifecycleCandles: [],
         reason: snapshot.reason,
       };
     }
@@ -62,6 +66,7 @@ export async function runAdaptiveScan(input: AdaptiveScanInput): Promise<Adaptiv
       regime: evaluation.regime.regime,
       candidateCount: assessments.length,
       assessments,
+      lifecycleCandles: snapshot.candles.slice(-32),
       reason: evaluation.skippedReason,
     };
   });
