@@ -15,7 +15,7 @@ require.extensions[".ts"] = (module, filename) => {
 
 const { runAdaptiveComparisonBacktest } = require("../lib/adaptive/comparison-backtest.ts");
 
-const API = "https://api.binance.com/api/v3/klines";
+const API = "https://data-api.binance.vision/api/v3/klines";
 const HISTORY_DAYS = 120;
 const PAGE_LIMIT = 1000;
 const HOUR = 60 * 60 * 1000;
