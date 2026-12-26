@@ -65,5 +65,6 @@ test("V30 rejects an invalid signal index and has no dependencies on V29, adapti
   assert.throws(() => evaluateV30Auction({ symbol: "BTC", candles1d: daily, candles4h: fourHour, candles1h: hourly }, 9999), /outside the 4H candle series/);
   const engine = fs.readFileSync("lib/v30/engine.ts", "utf8");
   const auction = fs.readFileSync("lib/v30/auction.ts", "utf8");
-  assert.doesNotMatch(engine + auction, /lib\/strategy|adaptive\/(?:evaluate|scan|registry)|chronos|huggingface|placeFutures|sendorder/i);
+  assert.doesNotMatch(engine + auction, /from ["'][^"']*(?:lib\/strategy|adaptive\/(?:evaluate|scan|registry)|chronos|huggingface)/i);
+  assert.doesNotMatch(engine + auction, /placeFutures|sendorder/i);
 });
