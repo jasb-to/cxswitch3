@@ -165,3 +165,9 @@ test("market adapter is public-API-only and scan keeps all unvalidated outputs p
   assert.doesNotMatch(scan, /from ["'][^"']*strategy(?:\.ts)?["']/);
   assert.doesNotMatch(scan, /telegram|sendAlert|placeFutures|sendorder|chronos/i);
 });
+
+test("performance cannot unlock advisory status without explicit walk-forward validation", () => {
+  assert.match(types, /validationStatus: "UNVALIDATED" \| "WALK_FORWARD_VALIDATED"/);
+  assert.match(selector, /validationStatus === "WALK_FORWARD_VALIDATED"/);
+  assert.match(selector, /untouched holdout validation/);
+});
