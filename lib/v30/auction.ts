@@ -1,5 +1,5 @@
 import type { Candle } from "../kraken";
-import type { Direction } from "./types";
+type Direction = "LONG" | "SHORT";
 
 export interface V30Candidate {
   id: string; strategyId: "v30-auction-intelligence"; symbol: string; timeframe: "4H"; direction: Direction;
