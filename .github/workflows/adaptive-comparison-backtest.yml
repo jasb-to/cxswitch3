@@ -1,0 +1,56 @@
+name: CXSwitch Adaptive Auction Comparison Backtest
+
+on:
+  push:
+    branches:
+      - feat/adaptive-intelligence-foundation
+    paths:
+      - "lib/adaptive/auction.ts"
+      - "lib/adaptive/comparison-backtest.ts"
+      - "scripts/adaptive-comparison-backtest.cjs"
+      - "tests/adaptive-auction-comparison.test.cjs"
+      - ".github/workflows/adaptive-comparison-backtest.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cxswitch-adaptive-auction-comparison
+  cancel-in-progress: false
+
+jobs:
+  one-comparative-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Enable pinned pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.9 --activate
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run adaptive boundary and auction tests
+        run: pnpm test
+
+      - name: Run the single ten-strategy plus auction comparison
+        run: node scripts/adaptive-comparison-backtest.cjs
+
+      - name: Upload the unified comparison report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adaptive-auction-comparison-report
+          path: artifacts/adaptive-comparison-report.json
+          if-no-files-found: warn
+          retention-days: 30
