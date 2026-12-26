@@ -11,7 +11,11 @@ export async function GET() {
   try {
     const store = new AdaptiveStore();
     const latest = await store.getLatestScanPointer();
-    const paperSummary = await store.getPaperSummary();
+    const [paperSummary, paperCandidates, recentOutcomes] = await Promise.all([
+      store.getPaperSummary(),
+      store.getOpenPaperCandidates(),
+      store.getRecentPaperOutcomes(20),
+    ]);
     if (!latest) {
       return NextResponse.json({
         success: true,
@@ -19,6 +23,8 @@ export async function GET() {
         latest: null,
         scan: null,
         paperSummary,
+        paperCandidates,
+        recentOutcomes,
       }, { headers: { "Cache-Control": "no-store" } });
     }
 
@@ -35,6 +41,8 @@ export async function GET() {
       latest,
       scan,
       paperSummary,
+      paperCandidates,
+      recentOutcomes,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("[ADAPTIVE STATUS] Read failed:", error);
