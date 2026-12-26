@@ -3,7 +3,7 @@
 ## Non-negotiable boundaries
 
 - V29 remains the authoritative, unchanged benchmark. This subsystem must not import or call `lib/strategy.ts`, the V29 cron, V29 state mutators, reset handlers, trade-history writers, or exchange-order functions.
-- The adaptive subsystem has its own types, ten-strategy catalogue, assessments, storage namespace and alert lifecycle.
+- The adaptive subsystem has its own types, ten-strategy catalogue and assessment logic. Isolated persistence and a paper-alert lifecycle are still to be built; they must not reuse V29 or Chronos state.
 - Strategies are evaluated independently. One candidate never suppresses another candidate merely because it has ranked lower or another strategy has qualified.
 - No exchange execution. Initial outputs are research/paper alerts.
 - Chronos-3 is optional context behind a future forecast-provider interface. The first adaptive milestone must run without loading or calling Chronos.
@@ -43,7 +43,7 @@ Some selected strategies are related. Market Structure and BoS/CoC describe conn
 - Typed contracts, the exact ten-strategy registry, deterministic regime classifier and independent candidate assessor.
 - Initial deterministic OHLCV evaluators for all ten strategy families. They use confirmed pivots, closed-candle break conditions, ATR-based risk geometry and explicit evidence strings.
 - Read-only Kraken public OHLCV adapter for 15M, 1H, 4H and 1D. It requests no ticker, private account or order endpoints, checks candle close boundaries again and isolates per-symbol fetch failures.
-- Scan orchestrator that runs market data → regime → all independent evaluators → assessment. It returns candidates in memory; it does not persist or dispatch them.
+- Scan orchestrator that runs market data → regime → all independent evaluators → assessment. It returns candidates in memory; it does not persist or dispatch them. No scheduled worker, durable candidate history or alert lifecycle exists yet.
 - With no matured performance rows, every candidate remains `PAPER_ONLY`. The 30-outcome threshold, positive average R and profit factor above 1 are only an initial eligibility floor, not proof of statistical significance.
 - Regression tests execute the TypeScript evaluator against synthetic OHLCV and check malformed data, risk geometry and V29/Chronos/execution boundaries.
 
