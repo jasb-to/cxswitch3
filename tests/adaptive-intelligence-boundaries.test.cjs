@@ -171,3 +171,14 @@ test("performance cannot unlock advisory status without explicit walk-forward va
   assert.match(selector, /validationStatus === "WALK_FORWARD_VALIDATED"/);
   assert.match(selector, /untouched holdout validation/);
 });
+
+test("adaptive paper persistence uses a separate namespaced keyspace and idempotent writes", () => {
+  const store = fs.readFileSync("lib/adaptive/store.ts", "utf8");
+  assert.match(store, /cxswitch:adaptive:v1/);
+  assert.match(store, /candidates:/);
+  assert.match(store, /runs:/);
+  assert.match(store, /nx: true/);
+  assert.match(store, /PAPER_OPEN/);
+  assert.doesNotMatch(store, /from ["'][^"']*state(?:\.ts)?["']/);
+  assert.doesNotMatch(store, /signal_history|active_signals|trade_history|placeFutures|sendorder/i);
+});
