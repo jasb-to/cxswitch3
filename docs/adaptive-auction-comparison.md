@@ -14,7 +14,7 @@ This is a comparison, not a production integration. It does not call the live sc
 
 - Binance public spot 1H klines, up to 120 days, paginated by `startTime`.
 - 4H and 1D candles are aggregated from the same 1H history, so the three timeframes share one venue and clock.
-- Binance's hourly `takerBuyBaseVolume` is used with total base volume to estimate hourly taker-buy minus taker-sell delta.
+- Binance's hourly `takerBuyBaseVolume` is used with total base volume to measure hourly taker-buy minus taker-sell delta.
 - Markets are the existing CX Switch symbol list. Unavailable symbols or insufficient histories are reported as skipped.
 - Binance spot is not the same venue as the Kraken feed used by the live adaptive scanner. Venue basis, liquidity and market coverage can differ.
 
@@ -26,7 +26,7 @@ This is a comparison, not a production integration. It does not call the live sc
 4. **Absorption proxy:** elevated hourly volume plus a small candle body and dominant rejection wick. This is a candle-level proxy, not order-book queue absorption.
 5. A baseline candidate is auction-confirmed only when daily bias, 4H profile location and 1H pressure/absorption evidence align. The overlay never creates, edits or suppresses a V29 signal.
 
-The profile is an approximation: OHLCV candles do not reveal the distribution of individual trades across every price level. Binance hourly taker-buy volume is more informative than candle colour, but it is still aggregated hourly data, not a full footprint chart, tick-by-tick tape or historical order book.
+The profile is an approximation: OHLCV candles do not reveal the distribution of individual trades across every price level. Binance hourly taker-buy volume gives an aggregated aggressor-side delta at the 1H level, but it is not a full footprint chart, tick-by-tick tape or historical order book.
 
 ## Execution and validation
 
