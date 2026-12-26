@@ -1,4 +1,5 @@
 name: CXSwitch Auction Intelligence Comparison
+# Runs one unified historical comparison after isolated auction research changes.
 
 on:
   push:
