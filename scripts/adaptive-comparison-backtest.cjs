@@ -16,7 +16,7 @@ require.extensions[".ts"] = (module, filename) => {
 const { runAdaptiveComparisonBacktest } = require("../lib/adaptive/comparison-backtest.ts");
 
 const API = "https://data-api.binance.vision/api/v3/klines";
-const HISTORY_DAYS = 120;
+const HISTORY_DAYS = 365;
 const PAGE_LIMIT = 1000;
 const HOUR = 60 * 60 * 1000;
 const SYMBOLS = [
@@ -30,7 +30,7 @@ async function fetchHourly(symbol, startMs, nowMs) {
   const exchangeSymbol = `${symbol}USDT`;
   let cursor = Math.floor(startMs / HOUR) * HOUR;
   const byTimestamp = new Map();
-  for (let page = 0; page < 8; page++) {
+  for (let page = 0; page < 12; page++) {
     const wait = Math.max(0, 250 - (Date.now() - lastRequestAt));
     if (wait) await sleep(wait);
     const url = new URL(API);
@@ -65,6 +65,17 @@ async function fetchHourly(symbol, startMs, nowMs) {
     cursor = nextCursor;
   }
   return [...byTimestamp.values()].sort((a, b) => a.timestamp - b.timestamp);
+}
+
+function longestContinuousHourlyRun(bars) {
+  if (!bars.length) return [];
+  let bestStart = 0, bestEnd = 1, runStart = 0;
+  for (let i = 1; i <= bars.length; i++) {
+    if (i < bars.length && bars[i].timestamp - bars[i - 1].timestamp === HOUR) continue;
+    if (i - runStart > bestEnd - bestStart) { bestStart = runStart; bestEnd = i; }
+    runStart = i;
+  }
+  return bars.slice(bestStart, bestEnd);
 }
 
 function aggregateHourly(hourly, bucketHours) {
