@@ -41,11 +41,14 @@ type Scan = {
   totalCandidates: number;
   advisoryEligible: number;
 };
+type PerformanceRow = { strategyId: string; regime: string; sampleSize: number; wins: number; averageR: number; profitFactor: number | null; maxDrawdownR: number | null; validationStatus: string };
+type PaperSummary = { open: number; wins: number; losses: number; expired: number; matured: number; winRate: number | null; averageR: number | null; profitFactor: number | null; performanceRows: PerformanceRow[] };
 type StatusPayload = {
   success: boolean;
   state: string;
   latest: { scannedAt: number; totalCandidates: number; advisoryEligible: number } | null;
   scan: Scan | null;
+  paperSummary?: PaperSummary;
   error?: string;
 };
 
@@ -141,6 +144,46 @@ export default function AdaptiveIntelligencePage() {
           <Metric icon={<Layers3 size={15} />} label="Markets ready" value={scannedMarkets ? `${readyMarkets} / ${scannedMarkets}` : "—"} detail="Closed 4H candles checked" />
           <Metric icon={<Target size={15} />} label="Paper candidates" value={String(payload?.scan?.totalCandidates ?? "—")} detail="Independent strategy outputs" />
           <Metric icon={<ShieldCheck size={15} />} label="Advisory eligible" value={String(payload?.scan?.advisoryEligible ?? 0)} detail="Requires walk-forward validation" />
+        </section>
+
+        <section className="space-y-3">
+          <div className="flex items-end justify-between gap-3">
+            <div><div className="text-[9px] uppercase tracking-[0.18em] text-white/30">Measured paper outcomes</div><h2 className="mt-1 text-lg font-semibold">Learning & performance</h2></div>
+            <span className="text-[9px] text-white/30">Closed candles · conservative stop-first resolution</span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <Metric icon={<Activity size={15} />} label="Open paper setups" value={String(payload?.paperSummary?.open ?? 0)} detail="Being monitored" />
+            <Metric icon={<TrendingUp size={15} />} label="Paper wins" value={String(payload?.paperSummary?.wins ?? 0)} detail="Target reached first" />
+            <Metric icon={<TrendingDown size={15} />} label="Paper losses" value={String(payload?.paperSummary?.losses ?? 0)} detail="Stop reached first" />
+            <Metric icon={<Clock3 size={15} />} label="Expired" value={String(payload?.paperSummary?.expired ?? 0)} detail="After 30 closed bars" />
+            <Metric icon={<Target size={15} />} label="Matured sample" value={String(payload?.paperSummary?.matured ?? 0)} detail="Resolved outcomes" />
+          </div>
+          <div className="rounded-xl border border-white/10 bg-[#0b0b0b] p-4 md:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div><h3 className="text-sm font-semibold">Strategy performance by regime</h3><p className="mt-1 text-[10px] text-white/35">Statistics are descriptive, not proof of edge. Every row remains unvalidated.</p></div>
+              <div className="flex gap-4 text-[10px] text-white/45">
+                <span>Win rate <b className="ml-1 text-white/80">{payload?.paperSummary?.winRate == null ? "—" : `${(payload.paperSummary.winRate * 100).toFixed(1)}%`}</b></span>
+                <span>Avg R <b className="ml-1 text-white/80">{payload?.paperSummary?.averageR == null ? "—" : payload.paperSummary.averageR.toFixed(2)}</b></span>
+              </div>
+            </div>
+            {(payload?.paperSummary?.performanceRows?.length ?? 0) === 0 ? (
+              <div className="rounded-lg border border-dashed border-white/10 px-4 py-8 text-center text-xs text-white/35">Performance statistics will appear after paper candidates reach stop, target or expiry.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[620px] text-left text-[10px]">
+                  <thead className="text-white/30"><tr className="border-b border-white/[0.07]"><th className="py-2 pr-3 font-medium">Strategy</th><th className="py-2 pr-3 font-medium">Regime</th><th className="py-2 pr-3 font-medium">Sample</th><th className="py-2 pr-3 font-medium">Wins</th><th className="py-2 pr-3 font-medium">Average R</th><th className="py-2 pr-3 font-medium">Profit factor</th><th className="py-2 font-medium">Max DD (R)</th></tr></thead>
+                  <tbody>{payload!.paperSummary!.performanceRows.slice().sort((a,b) => b.sampleSize-a.sampleSize).map((row) => (
+                    <tr key={row.strategyId + row.regime} className="border-b border-white/[0.045] text-white/65">
+                      <td className="py-2.5 pr-3 font-semibold text-white/85">{strategyName(row.strategyId)}</td><td className="py-2.5 pr-3">{regimeLabel(row.regime)}</td><td className="py-2.5 pr-3 tabular-nums">{row.sampleSize}</td><td className="py-2.5 pr-3 tabular-nums">{row.wins}</td><td className="py-2.5 pr-3 tabular-nums">{row.averageR.toFixed(2)}</td><td className="py-2.5 pr-3 tabular-nums">{row.profitFactor == null ? "∞" : row.profitFactor.toFixed(2)}</td><td className="py-2.5 tabular-nums">{row.maxDrawdownR?.toFixed(2) ?? "—"}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+            <div className="mt-3 rounded-lg border border-orange-400/15 bg-orange-400/[0.04] px-3 py-2 text-[9px] leading-5 text-white/40">
+              A stop and target touched in the same OHLC candle is recorded as a stop loss because candle data cannot prove intrabar order. Expired setups are marked to the final close. No strategy can become advisory-eligible from these in-sample statistics alone.
+            </div>
+          </div>
         </section>
 
         <section className="grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
