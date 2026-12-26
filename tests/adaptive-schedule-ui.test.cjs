@@ -4,7 +4,7 @@ const fs = require("node:fs");
 
 test("adaptive schedule is independent, authenticated, and paper-scan-only", () => {
   const workflow = fs.readFileSync(".github/workflows/adaptive-intelligence.yml", "utf8");
-  assert.match(workflow, /schedule:/);
+  assert.ok(workflow.includes('cron: "47 */4 * * *"'));
   assert.match(workflow, /47 \\*\\/4 \\* \\* \\*|47 \*\/4 \* \* \*/);
   assert.match(workflow, /secrets\.CRON_SECRET/);
   assert.match(workflow, /api\/adaptive\/scan/);
