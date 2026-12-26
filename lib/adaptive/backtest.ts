@@ -23,7 +23,7 @@ export interface WindowMetrics {
 }
 export interface StrategyWalkForwardReport {
   strategyId: string; development: WindowMetrics; walkForwardFolds: WindowMetrics[];
-  holdout: WindowMetrics[] extends never[] ? never : WindowMetrics;
+  holdout: WindowMetrics;
   walkForwardTrades: number; validationStatus: "PASS" | "FAIL" | "INSUFFICIENT_DATA";
   validationReasons: string[];
 }
