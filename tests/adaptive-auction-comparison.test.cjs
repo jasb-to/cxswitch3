@@ -87,5 +87,22 @@ test("one comparative run reports all ten baseline families plus auction-only an
   assert.match(report.orderFlow, /taker-buy/);
   assert.ok(report.allTen.baseline);
   assert.ok(report.allTen.auctionConfirmed);
+  assert.match(report.positionPolicy, /one open position/);
+  assert.match(report.aggregationBasis, /not a capital-weighted portfolio/);
+  assert.equal(report.marketResults.length, 1);
+  assert.equal(report.marketResults[0].strategies.length, 10);
+  assert.equal(report.marketResults[0].symbol, "BTC");
   assert.ok(report.strategies.every(row => row.baseline.walkForwardFolds.length === 4));
+});
+
+
+test("comparison rejects non-contiguous candle histories rather than treating gaps as adjacent bars", () => {
+  const daily = dailyBars(120);
+  const fourHour = fourHourBars(600);
+  const hourly = hourlyBars(2400);
+  const broken = [...fourHour];
+  broken.splice(300, 1);
+  assert.throws(() => runAdaptiveComparisonBacktest({
+    markets: [{ symbol: "BTC", candles1d: daily, candles4h: broken, candles1h: hourly }],
+  }), /No market has the minimum aligned history/);
 });
