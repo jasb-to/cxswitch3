@@ -49,6 +49,8 @@ type StatusPayload = {
   latest: { scannedAt: number; totalCandidates: number; advisoryEligible: number } | null;
   scan: Scan | null;
   paperSummary?: PaperSummary;
+  paperCandidates?: PaperCandidate[];
+  recentOutcomes?: RecentOutcome[];
   error?: string;
 };
 
