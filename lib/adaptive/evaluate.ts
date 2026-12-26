@@ -163,6 +163,7 @@ function candidate(
     rewardRisk: MIN_RR,
     evidence,
     detectedAt: input.now ?? Date.now(),
+    entryCandleAt: last.timestamp,
   };
 }
 
