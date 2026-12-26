@@ -66,6 +66,8 @@ export interface StrategyPerformance {
   /** Exact regime bucket, or "ALL" for the strategy-wide fallback. */
   regime: MarketRegime | "ALL";
   sampleSize: number;
+  /** Must be explicitly earned through chronological walk-forward and holdout validation. */
+  validationStatus: "UNVALIDATED" | "WALK_FORWARD_VALIDATED";
   wins: number;
   averageR: number;
   profitFactor: number | null;
