@@ -1,6 +1,7 @@
 import type { Candle } from "../kraken";
 import { evaluateAdaptiveStrategies } from "./evaluate";
 import { auctionConfirmsDirection, assessAuctionContext, createAuctionCandidate } from "./auction";
+import type { AuctionCandle } from "./auction";
 import { DEFAULT_EXECUTION_COSTS, simulateAdaptiveCandidate } from "./backtest";
 import type { BacktestTrade, ExecutionCostAssumptions } from "./backtest";
 
@@ -8,7 +9,7 @@ export interface AuctionMarketHistory {
   symbol: string;
   candles1d: readonly Candle[];
   candles4h: readonly Candle[];
-  candles1h: readonly Candle[];
+  candles1h: readonly AuctionCandle[];
 }
 export interface ComparisonMetrics {
   trades: number; wins: number; losses: number; winRate: number | null;
@@ -25,10 +26,10 @@ export interface ComparisonSeries {
 export interface AdaptiveComparisonReport {
   schemaVersion: 1;
   generatedAt: number;
-  dataSource: "Kraken public spot OHLCV";
+  dataSource: "Binance spot public klines; 4H and 1D aggregated from 1H";
   timeframes: ["1D", "4H", "1H"];
   candleVolumeProfile: "OHLCV typical-price allocation proxy; not trade-at-price volume";
-  orderFlow: "1H signed-volume/close-location proxy; not exchange aggressor delta or footprint";
+  orderFlow: "1H taker-buy minus taker-sell volume from Binance klines; hourly aggregation, not trade-by-trade footprint or order-book depth";
   assumptions: ExecutionCostAssumptions;
   marketCoverage: Array<{ symbol: string; dailyBars: number; fourHourBars: number; hourlyBars: number; first4hAt: number; last4hAt: number; status: string }>;
   strategies: Array<{ strategyId: string; baseline: ComparisonSeries; auctionConfirmed: ComparisonSeries }>;
@@ -215,17 +216,17 @@ export function runAdaptiveComparisonBacktest(input: {
   const auctionOnly = aggregateMetrics(marketReports.map(m => m.auction), "auction-intelligence");
   return {
     schemaVersion: 1, generatedAt: input.generatedAt ?? Date.now(),
-    dataSource: "Kraken public spot OHLCV",
+    dataSource: "Binance spot public klines; 4H and 1D aggregated from 1H",
     timeframes: ["1D", "4H", "1H"],
     candleVolumeProfile: "OHLCV typical-price allocation proxy; not trade-at-price volume",
-    orderFlow: "1H signed-volume/close-location proxy; not exchange aggressor delta or footprint",
+    orderFlow: "1H taker-buy minus taker-sell volume from Binance klines; hourly aggregation, not trade-by-trade footprint or order-book depth",
     assumptions: { ...costs }, marketCoverage, strategies, auctionOnly,
     allTen: { baseline: combineAll(allTenBaselineReports), auctionConfirmed: combineAll(allTenFilteredReports) },
     interpretation: [
       "The ten baseline strategy rules are unchanged; the auction overlay is applied only after a baseline candidate forms.",
       "Auction confirmation requires completed 1D EMA21/EMA50 bias, a 4H candle-volume proxy profile location, and aligned 1H signed-volume pressure or a candle-based absorption proxy.",
       "The standalone Auction Intelligence row measures auction-only candidates separately from the overlay.",
-      "OHLCV cannot reconstruct true volume-at-price, aggressor delta, bid/ask footprint or queue absorption; proxy results must not be described as genuine order flow.",
+      "Binance 1H taker-buy volume provides an hourly aggressor-side delta estimate, but not trade-by-trade footprint, queue absorption or historical order-book depth. Volume profile remains a typical-price OHLCV allocation proxy.",
       "Signals are evaluated at 4H close and entered at the next 4H open with adverse slippage and two-sided fees. Stop-first OHLC ambiguity is conservative.",
       "Each market uses chronological 60% development, 20% four forward folds and 20% untouched holdout; trades cannot cross a partition boundary.",
       "All-ten totals are overlapping strategy observations, not a capital-weighted portfolio. Correlated candidates are not independent votes.",
