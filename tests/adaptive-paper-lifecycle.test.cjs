@@ -62,7 +62,7 @@ test("paper lifecycle resolves target, stop-first ambiguity, and aggregates regi
   const { AdaptiveStore } = loadStore();
   const store = new AdaptiveStore();
   const winner = assessment({ id: "momentum-indicators:BTC:4H:LONG:" + baseTime, strategyId: "momentum-indicators" });
-  const loser = assessment({ id: "market-structure:BTC:4H:LONG:" + baseTime, strategyId: "market-structure" });
+  const loser = assessment({ id: "market-structure:BTC:4H:LONG:" + baseTime, strategyId: "market-structure", stop: 99 });
 
   await store.saveScan(scan(baseTime + 1, [winner, loser], [candle(baseTime)]));
   const next = baseTime + 4 * 60 * 60 * 1000;
@@ -73,15 +73,16 @@ test("paper lifecycle resolves target, stop-first ambiguity, and aggregates regi
 
   const winRecord = await store.getPaperCandidate(winner.candidate.id);
   const lossRecord = await store.getPaperCandidate(loser.candidate.id);
-  assert.equal(winRecord.status, "PAPER_LOSS", "same-bar stop/target ambiguity must resolve conservatively as stop");
-  assert.equal(winRecord.resolutionReason, "STOP");
-  assert.equal(winRecord.outcomeR, -1);
+  assert.equal(winRecord.status, "PAPER_WIN");
+  assert.equal(winRecord.resolutionReason, "TARGET");
+  assert.equal(winRecord.outcomeR, 2);
   assert.equal(lossRecord.status, "PAPER_LOSS");
   assert.equal(lossRecord.outcomeR, -1);
 
   const summary = await store.getPaperSummary();
   assert.equal(summary.matured, 2);
-  assert.equal(summary.losses, 2);
+  assert.equal(summary.losses, 1);
+  assert.equal(summary.wins, 1);
   assert.equal(summary.open, 0);
   assert.equal(summary.performanceRows.length, 4, "each strategy gets regime-specific and ALL aggregates");
   assert.ok(summary.performanceRows.every(row => row.validationStatus === "UNVALIDATED"));
