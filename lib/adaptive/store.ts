@@ -230,6 +230,10 @@ export class AdaptiveStore {
 
     const resolved = await this.resolveOpenCandidates(result);
     const history = await this.readOutcomeHistory();
+    const historyCutoff = Date.now() - CANDIDATE_TTL_SECONDS * 1000;
+    for (const [id, outcome] of Object.entries(history)) {
+      if (outcome.closedAt < historyCutoff) delete history[id];
+    }
 
     // Outcome history is keyed by candidate ID, making a retried write idempotent.
     for (const { id, record } of resolved.updates) {
