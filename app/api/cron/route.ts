@@ -4,10 +4,11 @@ import { getCandles, getCurrentPrice, krakenPairFormat, markKrakenOhlcPairSucces
 import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, getStochHistoryPointCount } from "@/lib/strategy";
 import type { Signal } from "@/lib/strategy";
 import { CXSWITCH_VERSION } from "@/lib/version";
-import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
+import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, getMarketData, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
 import { sendAlert, sendManagementAlert } from "@/lib/telegram";
 import { narratePairState, runJarvis, reviewFiredSignal } from "@/lib/jarvis";
 import { runReadOnlyResearchObservers } from "@/lib/read-only-research";
+import { fetchMacroMarketContext, buildAssetMarketContext } from "@/lib/market-intelligence";
 
 export const dynamic="force-dynamic";
 export const revalidate=0;
@@ -309,6 +310,11 @@ export async function GET(request:Request){
    }
  }
 
+ const previousMarketRows=await getMarketData().catch(error=>{console.warn("[MARKET INTELLIGENCE] Previous snapshot unavailable:",String(error));return [];});
+ const previousMacro=previousMarketRows.find((row:any)=>row?.marketIntelligence)?.marketIntelligence??null;
+ const macroMarketContext=await fetchMacroMarketContext(previousMacro);
+ console.log(`[MARKET INTELLIGENCE] ${macroMarketContext.regime} | ${macroMarketContext.summary}`);
+
  const preflightMarketData=PAIRS.flatMap(pair=>{
    const candles=candleByPair.get(pair);
    if(!candles?.c1.length||!candles.c4.length||!candles.c15.length)return [];
@@ -383,6 +389,11 @@ export async function GET(request:Request){
   // and signal lifecycle. Prefer strategy.ts canonical market data when available.
   const snapshot:any=result.market||getMarketSnapshot(pair,c1,c4,c15);
   snapshot.currentPrice=price;
+  const btcReferenceCandles=candleByPair.get("BTC")?.c4??[];
+  const assetContext=buildAssetMarketContext(c4,price,String(snapshot.dailyDirection||"NEUTRAL"),btcReferenceCandles,Number(snapshot.stochK4h));
+  snapshot.marketIntelligence=macroMarketContext;
+  snapshot.marketContext=assetContext;
+  console.log(`[MARKET CONTEXT] ${pair} | ${assetContext.contextSummary}`);
   const trendlinePrice=Number(snapshot.trendlinePrice);
   const liveTrendlineDistancePct=Number.isFinite(trendlinePrice)&&trendlinePrice>0?Math.abs(price-trendlinePrice)/trendlinePrice*100:null;
   snapshot.trendlineDistancePct=liveTrendlineDistancePct;
@@ -476,7 +487,7 @@ export async function GET(request:Request){
   dispatchStage="telegram_send";telegramSendStarted=true;
   try{
     
-    const telegramDelivery=await sendAlert({symbol:signal.pair,state:"ENTRY",price:signal.entry,bias:signal.direction,stopLoss:signal.stop,takeProfit:signal.tp2,takeProfit1:signal.tp1,takeProfit2:signal.tp2,rr:signal.rr,expectedMove:signal.expectedMove,signalClass:signal.signalClass,sizeMultiplier:signal.sizeMultiplier,context:signal.context,adx:signal.adx,rsi:signal.rsi,stochK:signal.stochK,stochD:signal.stochD,reason:signal.reason,updatedAt:new Date(signal.timestamp).toISOString(),signalType:signal.type,signalEmoji:"📊",jarvis:jarvisReview});
+    const telegramDelivery=await sendAlert({symbol:signal.pair,state:"ENTRY",price:signal.entry,bias:signal.direction,stopLoss:signal.stop,takeProfit:signal.tp2,takeProfit1:signal.tp1,takeProfit2:signal.tp2,rr:signal.rr,expectedMove:signal.expectedMove,signalClass:signal.signalClass,sizeMultiplier:signal.sizeMultiplier,context:signal.context,adx:signal.adx,rsi:signal.rsi,stochK:signal.stochK,stochD:signal.stochD,reason:signal.reason,updatedAt:new Date(signal.timestamp).toISOString(),signalType:signal.type,signalEmoji:"📊",jarvis:jarvisReview,marketIntelligence:macroMarketContext,marketContext:assetContext});
     alerts.push({pair,direction:signal.direction,type:signal.type,status:"sent",telegramMessageId:telegramDelivery.messageId});
     newSignals.push(signal);
     console.log(`[ALERT] ${pair} — ${signal.type} sent @ ${signal.entry} | SL ${signal.stop} | TP ${signal.tp2}`);
