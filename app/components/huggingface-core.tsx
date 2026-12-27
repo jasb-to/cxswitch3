@@ -11,7 +11,7 @@ export default function HuggingFaceCore({ activePositions, lastCron }: Props) {
   }));
 
   return (
-    <div className="hf-sphere-wrap" aria-label={`Hugging Face intelligence validation mode, ${activePositions} active positions`}>
+    <div className="hf-sphere-wrap" aria-label={`CX Switch market intelligence, ${activePositions} active positions`}>
       <div className="hf-sphere-halo" />
       <div className="hf-particle-field" aria-hidden="true">
         {particles.map((p, i) => (
@@ -28,7 +28,7 @@ export default function HuggingFaceCore({ activePositions, lastCron }: Props) {
       <div className="hf-sphere">
         <div className="hf-sphere-core"><span /><span /><span /></div>
       </div>
-      <div className="hf-sphere-caption">HF CHRONOS-3 · VALIDATION MODE · CRON {lastCron}</div>
+      <div className="hf-sphere-caption">CX SWITCH · MARKET INTELLIGENCE · CRON {lastCron}</div>
     </div>
   );
 }

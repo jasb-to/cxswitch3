@@ -61,21 +61,21 @@ export default function Dashboard(){
   <section className="hf-hero mx-auto max-w-7xl px-5 pt-7 pb-5">
     <div className="hf-hero-grid">
       <div className="hf-overview">
-        <div className="hf-eyebrow"><span className="hf-live-dot" /> HUGGING FACE AI · CHRONOS-3 INTELLIGENCE</div>
+        <div className="hf-eyebrow"><span className="hf-live-dot" /> CX SWITCH · MARKET INTELLIGENCE</div>
         <div className="hf-number">{Object.keys(active).length.toString().padStart(2,"0")}</div>
         <div className="hf-label">ACTIVE POSITIONS</div>
-        <div className="hf-summary">{"Chronos CPU inference verified. Independent market assessments will appear here after the scheduled worker publishes its first run."}</div>
+        <div className="hf-summary">{"Independent 24-hour forecast assessments provide additional market context. V29 remains the authoritative signal strategy."}</div>
         <div className="hf-pills"><span>{PAIRS.length} MARKETS</span><span>30s DATA REFRESH</span><span>V29 SIMPLE · SIGNAL LOGIC UNCHANGED</span></div>
       </div>
       <HuggingFaceCore activePositions={Object.keys(active).length} lastCron={system?.lastCronRun ? ago(system.lastCronRun) : "—"} />
       <div className="hf-sidepanel">
-        <div className="hf-panel-title">HF MODEL STATUS <span>VALIDATED</span></div>
-        <div className="hf-status-row"><span>MODEL</span><strong>CHRONOS-3-MINI</strong></div>
+        <div className="hf-panel-title">FORECAST OVERLAY <span>VALIDATED</span></div>
+        <div className="hf-status-row"><span >FORECAST ENGINE</span><strong>24H MARKET MODEL</strong></div>
         <div className="hf-status-row"><span>CPU INFERENCE</span><strong>TEST PASSED</strong></div>
         <div className="hf-status-row"><span>LIVE WORKER</span><strong>SCHEDULED ON MAIN</strong></div>
         <div className="hf-status-row"><span>CRON LAST RUN</span><strong>{system?.lastCronRun ? ago(system.lastCronRun) : "—"}</strong></div>
         <div className="hf-status-row"><span>ACTIVE POSITIONS</span><strong>{Object.keys(active).length}</strong></div>
-        <div className="hf-panel-note">Chronos-3 CPU inference is verified. The independent CPU worker publishes assessments every four hours. V29 remains unchanged and authoritative.</div>
+        <div className="hf-panel-note">Forecast assessments are generated independently every four hours. Advisory context only; V29 remains unchanged and authoritative.</div>
       </div>
     </div>
   </section>
@@ -101,7 +101,7 @@ export default function Dashboard(){
       </div>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
        <div className="rounded-xl border border-white/10 bg-[#0b0b0b] p-4"><div className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/40">Strategy & indicators</div><div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-[9px]">{[["Strategy status",m?.strategyStatus],["Daily bias",daily],["Daily strength",dailyStrength],["1D EMA 8",typeof ema8==="number"?money(ema8):undefined],["1D EMA 21",typeof ema21==="number"?money(ema21):undefined],["4H Stoch RSI K",typeof k==="number"?k.toFixed(2):undefined],["4H Stoch RSI D",typeof d==="number"?d.toFixed(2):undefined],["1D Stoch RSI K",typeof m?.stochK1d==="number"?m.stochK1d.toFixed(2):undefined],["1D Stoch RSI D",typeof m?.stochD1d==="number"?m.stochD1d.toFixed(2):undefined],["RSI",typeof m?.rsi==="number"?m.rsi.toFixed(2):undefined],["ADX",typeof m?.adx==="number"?m.adx.toFixed(2):undefined],["Trendline price",typeof m?.trendlinePrice==="number"?money(m.trendlinePrice):undefined],["Structure",m?.structureShift?.reason]].filter(([,value])=>value!==undefined&&value!==null&&value!==""&&value!=="NOT_USED").map(([label,value])=><div key={label}><div className="text-[8px] uppercase tracking-wider text-white/30">{label}</div><div className="mt-1 break-words font-semibold text-white/75">{value}</div></div>)}</div></div>
-       <div className="rounded-xl border border-white/10 bg-[#0b0b0b] p-4"><div className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/40">Position & HF intelligence</div>{a?<div className="mt-3 rounded-lg border border-orange-500/20 bg-orange-500/[0.045] p-3"><div className="text-[8px] font-bold tracking-wider text-orange-300">{isActive?"ACTIVE POSITION":"LATEST ALERT"} · {a.direction} {a.type}</div><div className="mt-2 grid grid-cols-2 gap-3 text-[9px]">{[["Entry",money(a.entry)],["Current",money(p)],["Stop loss",money(a.stop)],["Target",money(a.tp2??a.target)],["Risk/reward",a.rr?.toFixed(2)??"—"],["Unrealised PnL",pct(a.unrealizedPnlPct)]].map(([label,value])=><div key={label}><div className="text-[8px] text-white/35">{label}</div><div className="mt-1 font-semibold text-white/80">{value}</div></div>)}</div><div className="mt-2 text-[8px] leading-4 text-white/55">{a.managementAdvice?.recommendation??a.validity?.reason??a.status??"No management update"}</div>{isActive&&<button type="button" onClick={()=>reset(pair)} disabled={!!resetting} className="mt-3 w-full rounded-md border border-orange-500/35 bg-orange-500/[0.08] px-3 py-2 text-[8px] font-bold tracking-[0.16em] text-orange-300 transition hover:bg-orange-500/[0.15] disabled:cursor-not-allowed disabled:opacity-40">{resetting===pair?"RESETTING…":"RESET TRADE"}</button>}</div>:<div className="mt-3 text-[9px] text-white/35">No active position or recent alert.</div>}
+       <div className="rounded-xl border border-white/10 bg-[#0b0b0b] p-4"><div className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/40">Position & Forecast Overlay</div>{a?<div className="mt-3 rounded-lg border border-orange-500/20 bg-orange-500/[0.045] p-3"><div className="text-[8px] font-bold tracking-wider text-orange-300">{isActive?"ACTIVE POSITION":"LATEST ALERT"} · {a.direction} {a.type}</div><div className="mt-2 grid grid-cols-2 gap-3 text-[9px]">{[["Entry",money(a.entry)],["Current",money(p)],["Stop loss",money(a.stop)],["Target",money(a.tp2??a.target)],["Risk/reward",a.rr?.toFixed(2)??"—"],["Unrealised PnL",pct(a.unrealizedPnlPct)]].map(([label,value])=><div key={label}><div className="text-[8px] text-white/35">{label}</div><div className="mt-1 font-semibold text-white/80">{value}</div></div>)}</div><div className="mt-2 text-[8px] leading-4 text-white/55">{a.managementAdvice?.recommendation??a.validity?.reason??a.status??"No management update"}</div>{isActive&&<button type="button" onClick={()=>reset(pair)} disabled={!!resetting} className="mt-3 w-full rounded-md border border-orange-500/35 bg-orange-500/[0.08] px-3 py-2 text-[8px] font-bold tracking-[0.16em] text-orange-300 transition hover:bg-orange-500/[0.15] disabled:cursor-not-allowed disabled:opacity-40">{resetting===pair?"RESETTING…":"RESET TRADE"}</button>}</div>:<div className="mt-3 text-[9px] text-white/35">No active position or recent alert.</div>}
         <HuggingFaceAssessment symbol={pair} />
        </div>
       </div>

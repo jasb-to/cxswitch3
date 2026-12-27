@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "CXSwitch — Personal Trading Console",
-  description: "4H structure, v28 entry architecture and market intelligence for personal trading.",
+  title: "CX Switch — Crypto Trade Scanner",
+  description: "Crypto market scanner with V29 trade signals, JARVIS market commentary and an advisory forecast overlay.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

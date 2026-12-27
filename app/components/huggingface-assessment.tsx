@@ -60,7 +60,7 @@ export default function HuggingFaceAssessment({ symbol }: { symbol: string }) {
   return (
     <div className="mt-3 border-t border-white/[0.07] pt-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-[8px] font-bold tracking-wider text-orange-300">HUGGING FACE · CHRONOS-3 MINI</div>
+        <div className="text-[8px] font-bold tracking-wider text-orange-300">CX FORECAST · 24H OUTLOOK</div>
         <span className={`rounded border px-1.5 py-0.5 text-[7px] font-bold tracking-wider ${status === "ready" && fresh ? "border-green-500/30 text-green-300" : "border-amber-500/30 text-amber-300"}`}>
           {status === "loading" ? "LOADING" : status === "ready" ? fresh ? "LIVE ASSESSMENT" : "STALE ASSESSMENT" : status === "empty" ? "AWAITING FIRST RUN" : "NOT CONNECTED"}
         </span>
@@ -75,13 +75,13 @@ export default function HuggingFaceAssessment({ symbol }: { symbol: string }) {
             <div className="rounded-md border border-white/[0.06] bg-white/[0.02] p-2"><div className="text-[7px] tracking-widest text-white/30">VOLATILITY / EXTENSION</div><div className="mt-1 text-[10px] font-bold text-white/75">{a.volatility || "—"} · {a.price_extended ? "EXTENDED" : "NOT EXTENDED"}</div></div>
           </div>
           {!!a.correlated_assets?.length && <div className="mt-2 text-[8px] text-white/45">Correlated: {a.correlated_assets.map(x => `${x.symbol} (${x.correlation.toFixed(2)})`).join(" · ")}</div>}
-          <div className="mt-2 text-[7px] text-white/25">Updated {ageMinutes}m ago · {record.model_id} · CPU inference</div>
+          <div className="mt-2 text-[7px] text-white/25">Updated {ageMinutes}m ago · Independent forecast · CPU run</div>
           {!fresh && <div className="mt-1 text-[8px] text-amber-300/80">This assessment is stale. Do not rely on it as current market context.</div>}
           <div className="mt-2 text-[7px] leading-4 text-white/30">{a.caveat || "Advisory forecast only. V29 remains authoritative and unchanged."}</div>
         </>
       ) : (
         <div className="mt-2 text-[9px] leading-5 text-white/45">
-          {status === "loading" ? "Checking for the latest model assessment…" : status === "empty" ? "The model has passed its CPU inference test. Live market assessments will appear after the worker is configured and its first run completes." : "The assessment service is not yet connected. No forecast or trading recommendation is being generated."}
+          {status === "loading" ? "Checking for the latest model assessment…" : status === "empty" ? "No forecast assessment has been published yet. The independent forecast worker runs every four hours." : "The forecast service is currently unavailable. No forecast assessment is available."}
         </div>
       )}
     </div>
