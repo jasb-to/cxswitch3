@@ -474,7 +474,7 @@ export async function GET(request:Request){
   if(!claimed){console.log(`[PAIR] ${pair} — ${signal.type} blocked: lifecycle alert already claimed (${alertKey})`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${signal.direction} status=suppressed reason=lifecycle_alert_already_claimed key=${alertKey}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=lifecycle_alert_already_claimed`);alerts.push({pair,direction:signal.direction,type:signal.type,status:"telegram_deduped_blocked"});return;}
   telegramClaimed=true;claimedTelegramKey=alertKey;
   dispatchStage="jarvis_review";
-  const jarvisReview=await reviewFiredSignal(signal,{...snapshot,marketIntelligence:undefined,marketContext:undefined});
+  const jarvisReview=await reviewFiredSignal(signal,snapshot);
   if(jarvisReview?.verdict==="VETO"){
     await releaseTelegramAlert(alertKey);telegramClaimed=false;
     console.log(`[ALERT DISPATCH] pair=${pair} direction=${signal.direction} status=suppressed reason=jarvis_veto`);

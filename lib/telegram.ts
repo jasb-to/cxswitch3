@@ -68,10 +68,10 @@ export async function sendAlert(signal:any){
     ...(singleTarget?[]:[`TP2: ${formatPrice(tp2)}`]),
     `Size: ${sizeText}`,
     skepticLine ? "" : jarvis?.verdict ? `JARVIS: ${jarvis.verdict}` : "",
-    reasonText,
     macro ? `🌐 MARKET BACKDROP: ${macro.regime} · BTC.D ${Number.isFinite(macro.btcDominance)?macro.btcDominance.toFixed(2)+"%":"—"} · USDT.D ${Number.isFinite(macro.usdtDominance)?macro.usdtDominance.toFixed(2)+"%":"—"}` : "",
     marketContext?.contextSummary ? `🧭 ENTRY CONTEXT: ${marketContext.contextSummary}` : "",
     "ℹ️ Context is advisory only; V29 signal rules are unchanged.",
+    reasonText,
     skepticLine
   ].filter(Boolean).join("\n");
 
