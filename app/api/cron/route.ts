@@ -564,7 +564,7 @@ export async function GET(request:Request){
    console.log(`[PERF] Stage JARVIS started`);
    try{
      const jarvis=await runJarvis(marketData,await getActiveSignals());
-     console.log(`[JARVIS] Portfolio ${jarvis.portfolioState} | ${jarvis.whatChanged}`);
+     console.log(`[JARVIS] Setups ${jarvis.portfolioState} | ${jarvis.whatChanged}`);
      console.log(`[PERF] Stage JARVIS completed in ${Date.now()-jarvisStarted}ms`);
    }catch(error){
      if(/Supabase KV|TimeoutError|AbortError|KV .*failed|state store/i.test(String(error)))stateDegraded=true;
