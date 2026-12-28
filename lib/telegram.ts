@@ -28,36 +28,9 @@ export async function sendAlert(signal:any){
   const tp2=rawTp2;
   const stop=Number(signal.stopLoss??signal.stop);
 
-  const signalClass=signal.signalClass??signal.context?.signalClass;
-  const sizeMultiplier=signal.sizeMultiplier??signal.context?.sizeMultiplier;
   const jarvis=signal.jarvis;
-  const macro=signal.marketIntelligence??signal.context?.marketIntelligence;
-  const marketContext=signal.marketContext??signal.context?.marketContext;
-
-  const ctx=signal.context??{};
-  const skepticWarning=typeof jarvis?.skepticWarning==="string"&&jarvis.skepticWarning.trim()
-    ? jarvis.skepticWarning.trim()
-    : typeof ctx.skepticWarning==="string" ? ctx.skepticWarning.trim() : "";
-  const skepticReason=skepticWarning
-    .replace(/^\[JARVIS SKEPTIC\]\s*WARNING:\s*/i,"")
-    .replace(/^⚠️\s*JARVIS SKEPTIC:\s*/i,"")
-    .trim();
-  const skepticLine=skepticReason?`⚠️ JARVIS SKEPTIC: ${skepticReason}`:"";
-  const sizePct=Math.round(Number(sizeMultiplier??1)*100);
-  const sizeText=`${sizePct}%`;
   const strategyReason=typeof signal.reason==="string"?signal.reason.trim():"";
-  const contextReason=signal.context?.entryCrossType==="recent"
-    ? "Reason: recent 4H Stoch RSI cross ("+(signal.context?.crossAgeInCandles??"?")+" candles ago)"
-    : signal.context?.entryCrossType==="fresh"
-      ? "Reason: fresh 4H Stoch RSI cross"
-      : type==="ENTRY_2"?"Reason: ENTRY_2 retest confirmed":"";
-  // Strategy-generated reasons are authoritative and must never be dropped from entry/add alerts.
-  // Keep the legacy context explanation as supplementary detail when it adds information.
-  const reasonLines=[
-    strategyReason? "Reason: "+strategyReason:contextReason,
-    strategyReason && contextReason?contextReason:""
-  ].filter(Boolean);
-  const reasonText=reasonLines.join("\n");
+  const reasonText=strategyReason ? "Reason: "+strategyReason : "";
   const lines=[
     `${emoji} CX SWITCH V${CXSWITCH_VERSION} SIMPLE — ${type}`,
     ...(signal.testOnly===true?["🧪 TEST ONLY — NOT A TRADING SIGNAL",""]:[]),
@@ -67,12 +40,8 @@ export async function sendAlert(signal:any){
     singleTarget?`TP: ${formatPrice(tp1)}`:`TP1: ${formatPrice(tp1)}`,
     ...(singleTarget?[]:[`TP2: ${formatPrice(tp2)}`]),
     `Size: ${sizeText}`,
-    skepticLine ? "" : jarvis?.verdict ? `JARVIS: ${jarvis.verdict}` : "",
-    macro ? `🌐 MARKET BACKDROP: ${macro.regime} · BTC.D ${Number.isFinite(macro.btcDominance)?macro.btcDominance.toFixed(2)+"%":"—"} · USDT.D ${Number.isFinite(macro.usdtDominance)?macro.usdtDominance.toFixed(2)+"%":"—"}` : "",
-    marketContext?.contextSummary ? `🧭 ENTRY CONTEXT: ${marketContext.contextSummary}` : "",
-    "ℹ️ Context is advisory only; V29 signal rules are unchanged.",
-    reasonText,
-    skepticLine
+    jarvis?.verdict ? `JARVIS: ${jarvis.verdict}` : "",
+    reasonText
   ].filter(Boolean).join("\n");
 
   // V29 SIMPLE mirrors its single executable target into tp1 and tp2 for compatibility; display it once.
