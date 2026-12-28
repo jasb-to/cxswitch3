@@ -467,6 +467,12 @@ export async function GET(request:Request){
    const history=historyAtStart;
    if(PAUSED_ALERT_PAIRS.has(pair)){console.log(`[PAIR] ${pair} — ${signal.type} paused; signal suppressed`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${signal.direction} status=suppressed reason=pair_paused`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=pair_paused`);alerts.push({pair,direction:signal.direction,type:signal.type,status:"paused"});return;}
 
+  if(signal.type!=="ENTRY_1"){
+    const activityLine=`[ACTIVITY] ${pair} | ${signal.type} ${signal.direction} — internal setup only; no Telegram or trade alert`;
+    console.log(activityLine);
+    snapshot.strategyActivity=[...(Array.isArray(snapshot.strategyActivity)?snapshot.strategyActivity:[]),activityLine.replace(`[ACTIVITY] ${pair} | `,"")];
+    return;
+  }
   dispatchStage="claim_telegram_alert";
   const cardResets=await getCardResets();
   const alertKey=telegramAlertKey(signal,cardResets[pair]);
