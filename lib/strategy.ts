@@ -757,7 +757,7 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  debug.push("[TARGET] "+priceRound(signal.tp2)+" | 5x 4H ATR(14), single full target");
  debug.push("[SIGNAL] "+signal.direction+" entry="+priceRound(signal.entry)+" SL="+priceRound(signal.stop)+" TP="+priceRound(signal.tp2));
  const market=getMarketSnapshot(pair,candles1h,candles4h,candles15m);
- market.trendlinePrice=trendline.price;
+ market.trendlinePrice=trendline?.price??market.trendlinePrice??null;
  market.trendlineDistancePct=trendlineDistancePct;
  market.strategyActivity=activity;
  return{signal,market,debug};
