@@ -27,6 +27,8 @@ export async function sendAlert(signal:any){
   const tp1=rawTp1;
   const tp2=rawTp2;
   const stop=Number(signal.stopLoss??signal.stop);
+  const sizeMultiplier=Number(signal.sizeMultiplier);
+  const sizeText=Number.isFinite(sizeMultiplier)?`${Math.round(sizeMultiplier*100)}%`:"—";
 
   const jarvis=signal.jarvis;
   const strategyReason=typeof signal.reason==="string"?signal.reason.trim():"";
