@@ -85,7 +85,8 @@ export async function GET(){
     const position=active?`${active.direction}@${active.entry} SL=${active.stop} TARGET=${active.tp2??active.target??"—"}`:"none";
     const management=active?.managementAdvice?.recommendation||"—";
     const jarvis=j?.verdict||"watch";
-    return `[PAIR] ${pair} | 1D EMA8/21=${m.dailyDirection||"—"} | 4H Stoch K=${m.stochK4h??"—"} | SIGNAL=${signal} | POSITION=${position} | MANAGEMENT=${management} | JARVIS=${jarvis}`;
+    const activity=Array.isArray(m.strategyActivity)?m.strategyActivity.map((item:string)=>`[ACTIVITY] ${pair} | ${item}`):[];
+    return [`[PAIR] ${pair} | 1D EMA8/21=${m.dailyDirection||"—"} | 4H Stoch K=${m.stochK4h??"—"} | SIGNAL=${signal} | POSITION=${position} | MANAGEMENT=${management} | JARVIS=${jarvis}`,...activity].join("\\n");
   });
   const logs=[`[SYSTEM] CXSwitch v${CXSWITCH_VERSION} | ${ENTRY_ARCHITECTURE} | ${DAILY_BIAS}`,`[CRON] Last run ${lastCronRun?new Date(lastCronRun).toISOString():"not recorded"}`,...unifiedPairLogs,...historyLogs,`[CRON] State: active=${enrichedActive.length} marketData=${liveMarketData.length} history=${signalHistory.length} latest=${Object.keys(latestAlerts).length}`].slice(0,40);
   const response=NextResponse.json({version:CXSWITCH_VERSION,architecture:ENTRY_ARCHITECTURE,dailyBias:DAILY_BIAS,activeSignals:enrichedActive,signalHistory:enrichedHistory,marketData:liveMarketData,latestAlerts,cardResets,logs,system:{version:CXSWITCH_VERSION,lastCronRun,lastCronAgeMs:lastCronRun?now-lastCronRun:null,activePositions:enrichedActive.length,latestAlerts:Object.keys(latestAlerts).length,historyEntries:signalHistory.length},updatedAt:new Date(now).toISOString()});
