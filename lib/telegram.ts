@@ -31,6 +31,8 @@ export async function sendAlert(signal:any){
   const signalClass=signal.signalClass??signal.context?.signalClass;
   const sizeMultiplier=signal.sizeMultiplier??signal.context?.sizeMultiplier;
   const jarvis=signal.jarvis;
+  const macro=signal.marketIntelligence??signal.context?.marketIntelligence;
+  const marketContext=signal.marketContext??signal.context?.marketContext;
 
   const ctx=signal.context??{};
   const skepticWarning=typeof jarvis?.skepticWarning==="string"&&jarvis.skepticWarning.trim()
@@ -66,6 +68,9 @@ export async function sendAlert(signal:any){
     ...(singleTarget?[]:[`TP2: ${formatPrice(tp2)}`]),
     `Size: ${sizeText}`,
     skepticLine ? "" : jarvis?.verdict ? `JARVIS: ${jarvis.verdict}` : "",
+    macro ? `🌐 MARKET BACKDROP: ${macro.regime} · BTC.D ${Number.isFinite(macro.btcDominance)?macro.btcDominance.toFixed(2)+"%":"—"} · USDT.D ${Number.isFinite(macro.usdtDominance)?macro.usdtDominance.toFixed(2)+"%":"—"}` : "",
+    marketContext?.contextSummary ? `🧭 ENTRY CONTEXT: ${marketContext.contextSummary}` : "",
+    "ℹ️ Context is advisory only; V29 signal rules are unchanged.",
     reasonText,
     skepticLine
   ].filter(Boolean).join("\n");
