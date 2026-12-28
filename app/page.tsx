@@ -89,7 +89,7 @@ export default function Dashboard(){
         <div className="hf-eyebrow"><span className="hf-live-dot" /> CX SWITCH · MARKET INTELLIGENCE</div>
         <div className="hf-number">{Object.keys(active).length.toString().padStart(2,"0")}</div>
         <div className="hf-label">ACTIVE POSITIONS</div>
-        <div className="hf-summary">{jarvis?.whatChanged || "Monitoring V29 setups across all markets for the nearest directional trigger."}</div>
+        <div className="hf-summary">V29 is monitoring {PAIRS.length} markets. Select a token below to see its current setup conditions and how close it is to a valid ENTRY_1 alert.</div>
         <div className="hf-pills"><span>{PAIRS.length} MARKETS</span><span>30s DATA REFRESH</span><span>V29 SIMPLE · SIGNAL LOGIC UNCHANGED</span></div>
       </div>
       <HuggingFaceCore activePositions={Object.keys(active).length} lastCron={system?.lastCronRun ? ago(system.lastCronRun) : "—"} />
