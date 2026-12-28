@@ -44,7 +44,21 @@ function managementAdvice(h:any,m:any){
     return{managementState:"EXIT",status:"failed",recommendation:"🔴 EXIT TRADE",reason:"V29 SIMPLE fixed stop reached. Close the full position.",exitPrice:hold.exitPrice,nextAction:"EXIT FULL POSITION"};
   if(hold.reason==="tp_hit")
     return{managementState:"EXIT",status:"healthy",recommendation:"🟢 TARGET HIT",reason:"V29 SIMPLE single full target reached. Close the full position.",exitPrice:hold.exitPrice,nextAction:"CLOSE FULL POSITION"};
-  return{managementState:"STAY",status:"healthy",recommendation:"🟢 STAY IN TRADE",reason:"V29 SIMPLE thesis remains active. No partial profit-taking or indicator-based exit.",nextAction:`HOLD · SL ${h.stop} · TARGET ${h.tp2??h.target}`};
+  // ENTRY_2 and ADD are continuation confirmations only for the matching active trade.
+  // They never create positions, alter fixed exits, or trigger Telegram entry alerts.
+  const continuationEvents=(Array.isArray(m?.strategyActivity)?m.strategyActivity:[]).filter((item:any)=>{
+    const match=String(item).match(/^(ENTRY_2|ADD)\s+(LONG|SHORT)\b/);
+    return !!match&&match[2]===h.direction;
+  });
+  const continuationConfirmation=continuationEvents.some((item:string)=>item.startsWith("ADD "))
+    ?"ADD"
+    :continuationEvents.some((item:string)=>item.startsWith("ENTRY_2 "))?"ENTRY_2":null;
+  const continuationReason=continuationConfirmation==="ADD"
+    ?" ADD confirms a direction-matched trendline breakout; positive continuation evidence."
+    :continuationConfirmation==="ENTRY_2"
+      ?" ENTRY_2 confirms a direction-matched trendline retest with Stoch RSI turning; positive continuation evidence."
+      :"";
+  return{managementState:"STAY",status:"healthy",recommendation:"🟢 STAY IN TRADE",continuationConfirmation,reason:"V29 SIMPLE thesis remains active. No partial profit-taking or indicator-based exit."+continuationReason,nextAction:`HOLD · SL ${h.stop} · TARGET ${h.tp2??h.target}`};
 }
 
 function latestAlertMomentum(pair:string,history:any[],market:any,activePosition?:any){
