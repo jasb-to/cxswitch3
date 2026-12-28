@@ -47,7 +47,7 @@ function managementAdvice(h:any,m:any){
   // ENTRY_2 and ADD are continuation confirmations only for the matching active trade.
   // They never create positions, alter fixed exits, or trigger Telegram entry alerts.
   const continuationEvents=(Array.isArray(m?.strategyActivity)?m.strategyActivity:[]).filter((item:any)=>{
-    const match=String(item).match(/^(ENTRY_2|ADD)\\s+(LONG|SHORT)\\b/);
+    const match=String(item).match(/^(ENTRY_2|ADD)\s+(LONG|SHORT)\b/);
     return !!match&&match[2]===h.direction;
   });
   const continuationConfirmation=continuationEvents.some((item:string)=>item.startsWith("ADD "))
