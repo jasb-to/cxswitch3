@@ -332,6 +332,44 @@ export async function getSignalHistory():Promise<SignalHistoryEntry[]>{
   }
   return recent.slice(-SIGNAL_HISTORY_MAX);
 }
+export async function getDashboardSignalHistory():Promise<SignalHistoryEntry[]>{
+  const recent=await getSignalHistory();
+  try{
+    const {data,error}=await getSignalHistoryClient().from("trade_history")
+      .select("id,pair,direction,type,entry,stop,initial_stop,tp1,tp2,status,reason,signal_timestamp,exit_price,record")
+      .order("signal_timestamp",{ascending:false}).limit(SIGNAL_HISTORY_MAX);
+    if(error)throw new Error(error.message);
+    const merged=new Map<string,SignalHistoryEntry>();
+    for(const entry of recent)merged.set(entry.id,entry);
+    for(const row of data??[]){
+      const record=(row.record&&typeof row.record==="object"?row.record:{}) as Partial<SignalHistoryEntry>;
+      const archived:SignalHistoryEntry={
+        ...record,
+        id:String(row.id),
+        pair:String(row.pair),
+        direction:row.direction as "LONG"|"SHORT",
+        type:row.type as SignalHistoryEntry["type"],
+        entry:Number(row.entry??record.entry??0),
+        stop:Number(row.stop??row.initial_stop??record.stop??0),
+        target:Number(row.tp2??row.tp1??record.target??record.tp2??record.tp1??0),
+        tp1:row.tp1==null?record.tp1:Number(row.tp1),
+        tp2:row.tp2==null?record.tp2:Number(row.tp2),
+        timestamp:Number(row.signal_timestamp??record.timestamp??0),
+        rr:Number(record.rr??0),
+        status:String(row.status??record.status??"EXPIRED") as HistoryStatus,
+        exitReason:row.reason??record.exitReason,
+        exitPrice:row.exit_price==null?record.exitPrice:Number(row.exit_price),
+        version:Number(record.version??29)
+      };
+      if(archived.id&&archived.pair&&Number.isFinite(archived.timestamp))merged.set(archived.id,archived);
+    }
+    return [...merged.values()].sort((a,b)=>b.timestamp-a.timestamp).slice(0,SIGNAL_HISTORY_MAX);
+  }catch(error){
+    console.warn("[HISTORY] Dashboard archive read failed; showing recent KV history only:",String(error));
+    return recent.slice().sort((a,b)=>b.timestamp-a.timestamp).slice(0,SIGNAL_HISTORY_MAX);
+  }
+}
+
 export async function setSignalHistory(history:SignalHistoryEntry[]):Promise<void>{
   const active=history.filter(entry=>entry.status==="ACTIVE").sort((a,b)=>b.timestamp-a.timestamp);
   const closed=history.filter(entry=>entry.status!=="ACTIVE").sort((a,b)=>b.timestamp-a.timestamp);
