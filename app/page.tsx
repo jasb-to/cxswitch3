@@ -110,7 +110,7 @@ export default function Dashboard(){
      <span className="rounded border border-orange-500/25 bg-orange-500/[0.07] px-2 py-1 text-[8px] font-bold tracking-wider text-orange-300">NOT A TRADE SIGNAL</span>
     </div>
     <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-     {PAIRS.map(pair=>{const x=market[pair]?.progressiveAssessment;const direction=x?.direction||"MIXED";const stage=x?.stage||"WAITING";const tone=direction==="BULLISH"?"text-green-300":direction==="BEARISH"?"text-red-300":"text-white/55";const border=direction==="BULLISH"?"border-green-500/20":direction==="BEARISH"?"border-red-500/20":"border-white/[0.08]";return <div key={pair} className={`rounded-md border ${border} bg-black/25 px-2 py-1.5`}>
+     {PAIRS.map(pair=>{const x=market[pair]?.progressiveAssessment;const direction=x?.direction||"MIXED";const stage=x?.stage||"WAITING";const tone=direction==="BULLISH"?"text-green-300":direction==="BEARISH"?"text-red-300":"text-white/55";const tileTone=direction==="BULLISH"?"border-green-500/35 bg-green-500/[0.09] shadow-[inset_0_0_0_1px_rgba(34,197,94,0.04)]":direction==="BEARISH"?"border-red-500/35 bg-red-500/[0.09] shadow-[inset_0_0_0_1px_rgba(239,68,68,0.04)]":"border-white/[0.08] bg-black/25";return <div key={pair} className={`rounded-md border ${tileTone} px-2 py-1.5`}>
       <div className="flex items-center justify-between gap-1.5">
        <span className="text-[9px] font-black tracking-wide text-white/85">{pair}</span>
        <span className={`text-[8px] font-bold ${tone}`}>{direction}</span>
