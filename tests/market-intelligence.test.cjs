@@ -96,5 +96,8 @@ test("JARVIS and market context are observational and cannot veto V29", () => {
   assert.doesNotMatch(cron, /reason=jarvis_veto|status:"jarvis_veto"/);
   assert.match(cron, /marketIntelligence:macroMarketContext/);
   assert.match(cron, /marketContext:assetContext/);
+  assert.match(cron, /try\{\s*assetContext=buildAssetMarketContext/);
+  assert.match(cron, /catch\(contextError\)/);
+  assert.match(cron, /catch\(reviewError\)/);
   assert.match(telegram, /MARKET CONTEXT · ADVISORY ONLY/);
 });
