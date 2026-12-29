@@ -727,9 +727,9 @@ export function generateSignal(pair:string,candles1h:Candle[],candles4h:Candle[]
  if(direction&&!stochTurning)debug.push("[WAIT] 4H Stoch RSI %K has not turned in the trade direction on the latest closed candle");
  if(direction&&!structuralReady)debug.push("[WAIT] No valid pivot rejection or MACD exhaustion in the last 3 closed 4H candles");
  if(activePairPosition)debug.push("[SUPPRESSED] active_position_exists");
- if(!trendline)debug.push("[WAIT] No valid 4H swing trendline (need at least 3 confirmed pivots)");
- if(trendline&&!nearTrendline&&!beyondTrendline)debug.push("[WAIT] Price is not at the June V28 trendline entry area");
- if(!direction||!extreme||!stochTurning||!structuralReady||!nearTrendline||activePairPosition){
+ if(!trendline)debug.push("[CONTEXT] No valid 4H swing trendline available");
+ else debug.push("[CONTEXT] 4H trendline distance="+(trendlineDistancePct===null?"N/A":trendlineDistancePct.toFixed(2)+"%")+" — observational only, not an ENTRY_1 gate");
+ if(!direction||!extreme||!stochTurning||!structuralReady||activePairPosition){
    const market=getMarketSnapshot(pair,candles1h,candles4h,candles15m);
    market.trendlinePrice=trendline?.price??market.trendlinePrice??null;
    market.trendlineDistancePct=trendlineDistancePct;
