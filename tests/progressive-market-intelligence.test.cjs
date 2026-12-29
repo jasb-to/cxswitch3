@@ -112,3 +112,24 @@ test("a resistance break is detected as soon as price clears the prior level", (
   assert.equal(result.direction, "BULLISH");
   assert.ok(result.bullishEvidence.includes("resistance_break"));
 });
+
+test("evidence fading is compared with the latest distinct 4H bar, not the entire history", () => {
+  const result = evaluateProgressiveMarketIntelligence({
+    asset: { dailyCondition: "STABLE" },
+    macro: { regime: "MIXED" },
+    previous: [
+      { asset_context: { latestCandleTimestamp: 300, dailyCondition: "STABLE" }, macro_context: { regime: "MIXED" } },
+      { asset_context: { latestCandleTimestamp: 200, lowerHighsLowerLows: true }, macro_context: { regime: "MIXED" } }
+    ]
+  });
+  assert.ok(!result.evidenceChanges.includes("FADED: BEARISH structure"));
+});
+test("directional evidence changes are shown when momentum flips sides", () => {
+  const result = evaluateProgressiveMarketIntelligence({
+    asset: { fourHourMomentumPct: 0.8 },
+    macro: { regime: "MIXED" },
+    previous: [{ asset_context: { latestCandleTimestamp: 300, fourHourMomentumPct: -0.8 }, macro_context: { regime: "MIXED" } }]
+  });
+  assert.ok(result.evidenceChanges.includes("NEW: BULLISH momentum"));
+  assert.ok(result.evidenceChanges.includes("FADED: BEARISH momentum"));
+});
