@@ -6,8 +6,8 @@ const state = fs.readFileSync("lib/state.ts", "utf8");
 const cron = fs.readFileSync("app/api/cron/route.ts", "utf8");
 const audit = fs.readFileSync("supabase/queries/trade_history_expectancy.sql", "utf8");
 
-test("hot KV history is capped at 50 while retaining active signals first", () => {
-  assert.match(state, /const SIGNAL_HISTORY_MAX = 50/);
+test("hot KV history is capped at 100 while retaining active signals first", () => {
+  assert.match(state, /const SIGNAL_HISTORY_MAX = 100/);
   assert.match(state, /history\.filter\(entry=>entry\.status==="ACTIVE"\)/);
   assert.match(state, /const bounded=\[\.\.\.active\.slice\(0,SIGNAL_HISTORY_MAX\),\.\.\.closed\.slice/);
   assert.match(state, /redis\.set\(SIGNAL_HISTORY_KEY,bounded\)/);
