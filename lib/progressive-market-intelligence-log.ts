@@ -80,10 +80,10 @@ export async function replayProgressiveMarketIntelligence(): Promise<{
   const db=getClient();
   const {data,error}=await db.from("market_context_observations")
     .select("symbol,observed_at,price,asset_context,macro_context")
-    .order("observed_at",{ascending:true}).limit(10000);
+    .order("observed_at",{ascending:false}).limit(10000);
   if(error)throw new Error("Could not load replay observations: "+error.message);
   const bySymbol=new Map<string,any[]>();
-  for(const row of data??[]){
+  for(const row of [...(data??[])].reverse()){
     const key=String(row.symbol??"");
     if(!key)continue;
     const list=bySymbol.get(key)??[];list.push(row);bySymbol.set(key,list);
