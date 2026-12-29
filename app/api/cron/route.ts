@@ -428,7 +428,7 @@ export async function GET(request:Request){
   // Deduplicate by the closed 4H candle so repeated cron scans do not inflate history.
   const activityBarTimestamp=Number(c4.at(-1)?.timestamp??0);
   for(const activityLine of Array.isArray(snapshot.strategyActivity)?snapshot.strategyActivity:[]){
-    const activityMatch=/^(ENTRY_2|ADD)\\s+(LONG|SHORT)\\b/.exec(String(activityLine));
+    const activityMatch=/^(ENTRY_2|ADD)\s+(LONG|SHORT)\b/.exec(String(activityLine));
     if(!activityMatch||!Number.isFinite(activityBarTimestamp)||activityBarTimestamp<=0)continue;
     try{
       await appendStrategyActivityHistory({
