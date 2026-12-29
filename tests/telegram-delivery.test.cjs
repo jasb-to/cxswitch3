@@ -7,11 +7,8 @@ const root = path.resolve(__dirname, "..");
 const telegram = fs.readFileSync(path.join(root, "lib/telegram.ts"), "utf8");
 const cron = fs.readFileSync(path.join(root, "app/api/cron/route.ts"), "utf8");
 
-test("Telegram sender permits only ENTRY_1 and ENTRY_2 alert types", () => {
-  assert.match(
-    telegram,
-    /type!=="ENTRY_1"&&type!=="ENTRY_2"/
-  );
+test("Telegram sender permits only trade-ready ENTRY_1 alerts", () => {
+  assert.match(telegram, /type!=="ENTRY_1"/);
 });
 
 test("cron forwards the generated signal type without remapping it", () => {
@@ -36,7 +33,7 @@ test("ambiguous Telegram outcomes retain the claim to avoid duplicate messages",
 test("protected test endpoint can exercise each alert type without creating trades", () => {
   const endpoint = fs.readFileSync(path.join(root, "app/api/cron/test-telegram/route.ts"), "utf8");
   assert.match(endpoint, /requestedType === "all"/);
-  assert.match(endpoint, /ALERT_TYPES = \["ENTRY_1", "ENTRY_2"\]/);
+  assert.match(endpoint, /ALERT_TYPES = \["ENTRY_1"\]/);
   assert.doesNotMatch(endpoint, /ADD/);
   assert.match(endpoint, /sendAlert\(/);
   assert.match(endpoint, /testOnly: true/);
