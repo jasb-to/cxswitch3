@@ -87,7 +87,9 @@ test("dashboard keeps V29 setup watch inside a simplified Position & Forecast Ov
   assert.ok(!dashboard.includes("Historical intelligence replay"));
   assert.ok(!dashboard.includes("Progressive market intelligence"));
   assert.ok(!dashboard.includes("Strategy & indicators"));
-  assert.ok(dashboard.includes("history.slice().sort((a,b)=>b.timestamp-a.timestamp).slice(0,25)"));
+  assert.ok(dashboard.includes("latestTradeHistory=sortedHistory.filter(h=>h.status!==\"OBSERVATION\").slice(0,25)"));
+  assert.ok(dashboard.includes("setupActivityHistory=sortedHistory.filter(h=>h.status===\"OBSERVATION\")"));
+  assert.ok(dashboard.includes("historyRows.map((h,i)=>"));
   assert.doesNotMatch(dashboard, /RISK MODEL|2× ATR STOP|5× ATR SINGLE TARGET/);
   assert.doesNotMatch(telegram, /TP2 HIT/);
   assert.match(telegram, /TARGET HIT —/);
