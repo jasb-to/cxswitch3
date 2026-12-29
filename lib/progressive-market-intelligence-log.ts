@@ -23,7 +23,7 @@ export async function recordProgressiveMarketAssessment(input: {
     .select("asset_context,macro_context")
     .eq("symbol", input.symbol)
     .order("observed_at", { ascending: false })
-    .limit(24);
+    .limit(200);
   if (readError) throw new Error("Could not load progressive evidence history: " + readError.message);
 
   const previousRows = (data ?? []).filter((row: any) => {
