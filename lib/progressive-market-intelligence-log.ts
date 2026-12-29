@@ -51,3 +51,20 @@ export async function recordProgressiveMarketAssessment(input: {
   if (writeError) throw new Error("Could not persist progressive assessment: " + writeError.message);
   return assessment;
 }
+
+
+export async function getLatestProgressiveAssessments(): Promise<Record<string, ProgressiveAssessment>> {
+  const db = getClient();
+  const { data, error } = await db
+    .from("market_intelligence_assessments")
+    .select("symbol,assessment")
+    .order("observed_at", { ascending: false });
+  if (error) throw new Error("Could not load progressive market assessments: " + error.message);
+  const result: Record<string, ProgressiveAssessment> = {};
+  for (const row of data ?? []) {
+    if (row?.symbol && row?.assessment && !result[row.symbol]) {
+      result[row.symbol] = row.assessment as ProgressiveAssessment;
+    }
+  }
+  return result;
+}
