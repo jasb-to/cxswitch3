@@ -243,7 +243,8 @@ export function buildAssetMarketContext(
     sweepText,
     levels.support === null ? "support unavailable" : "nearest support " + levels.support + " (" + pct(supportDistance) + " away)",
     levels.resistance === null ? "resistance unavailable" : "nearest resistance " + levels.resistance + " (" + pct(resistanceDistance) + " away)",
-    btcMomentum === null ? "BTC 4H momentum unavailable" : "BTC 4H momentum " + pct(btcMomentum)
+    btcMomentum === null ? "BTC 4H momentum unavailable" : "BTC 4H momentum " + pct(btcMomentum),
+    btcLowerHighsLowerLows ? "BTC 4H structure shows lower highs/lower lows" : "BTC 4H has no confirmed lower-high/lower-low sequence"
   ].join("; ");
 
   return {
