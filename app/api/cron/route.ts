@@ -9,6 +9,7 @@ import { sendAlert, sendManagementAlert } from "@/lib/telegram";
 import { narratePairState, runJarvis, reviewFiredSignal } from "@/lib/jarvis";
 import { runReadOnlyResearchObservers } from "@/lib/read-only-research";
 import { fetchMacroMarketContext, buildAssetMarketContext } from "@/lib/market-intelligence";
+import { appendMarketContextObservation } from "@/lib/market-context-observation-log";
 
 export const dynamic="force-dynamic";
 export const revalidate=0;
@@ -449,6 +450,26 @@ export async function GET(request:Request){
     }
   }
   dispatchPairSignal=signal;
+  // Append-only sidecar record for every successfully evaluated market on this cron scan.
+  // Failures are isolated: observation persistence can never gate V29 or Telegram delivery.
+  try{
+    await appendMarketContextObservation({
+      runId:String(started),
+      symbol:pair,
+      observedAt:new Date(started).toISOString(),
+      price,
+      marketRegime:macroMarketContext.regime,
+      signalDirection:signal?.direction??null,
+      signalType:signal?.type??null,
+      signalEntry:signal?.entry??null,
+      signalStop:signal?.stop??null,
+      signalTarget:signal?.tp2??null,
+      macroContext:macroMarketContext,
+      assetContext:assetContext??{}
+    });
+  }catch(observationError){
+    console.warn(`[MARKET INTELLIGENCE] ${pair} observation write failed; V29 continues unchanged:`,String(observationError));
+  }
   if(signal){snapshot.strategyStatus=`FIRED — ${signal.type} ${signal.direction}`;console.log(`[SIGNAL DECISION] ${pair} status=fired type=${signal.type} direction=${signal.direction} id=${signal.id}`);}
   else {const blocked=dbg.find((x:string)=>x.startsWith("[SIGNAL BLOCKED]"))||dbg.find((x:string)=>x.startsWith("[WAIT]"))||gateDebug;snapshot.strategyStatus=fillSuppressionStatus?`WAIT — ${fillSuppressionStatus}`:blocked?`WAIT — ${blocked.replace(/^\[[^\]]+\]\s*/, "")}`:"WAIT — no Signal object returned";console.log(`[SIGNAL DECISION] ${pair} status=not_fired reason=${snapshot.strategyStatus}`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${snapshot.alignedDirection||"NONE"} status=suppressed reason=no_signal_object detail=${snapshot.strategyStatus}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=no_signal_object detail=${snapshot.strategyStatus}`);}
   if(!signal){
