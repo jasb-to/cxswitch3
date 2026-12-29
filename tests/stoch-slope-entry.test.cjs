@@ -38,7 +38,7 @@ test("ENTRY_1 retains the existing directional extremes and adds slope confirmat
   );
   assert.match(evaluate, /stochTurning=!!direction&&!!previousSt&&isStochSlopeAligned\(direction,st\.k,previousSt\.k\)/);
   assert.match(evaluate, /ready=!!direction&&extreme&&stochTurning&&structuralReady&&!active/);
-  assert.match(generate, /!direction\|\|!extreme\|\|!stochTurning\|\|!structuralReady\\|\\|activePairPosition/);
+  assert.match(generate, /!direction\|\|!extreme\|\|!stochTurning\|\|!structuralReady\|\|activePairPosition/);\n  assert.doesNotMatch(generate, /!nearTrendline/);
   assert.match(generate, /4H Stoch RSI %K has not turned in the trade direction/);
   assert.match(generate, /previousK=/);
   assert.match(generate, /structuralTrigger/);
