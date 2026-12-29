@@ -56,3 +56,13 @@ test("conflicting evidence remains mixed rather than forcing a direction", () =>
   assert.equal(result.direction, "MIXED");
   assert.equal(result.stage, "NEUTRAL");
 });
+
+test("bullish higher-high and higher-low structure contributes independent evidence", () => {
+  const result = evaluateProgressiveMarketIntelligence({
+    asset: { higherHighsHigherLows: true, fourHourMomentumPct: 0.5 },
+    macro: { regime: "RISK_ON" }
+  });
+  assert.equal(result.direction, "BULLISH");
+  assert.equal(result.bullishScore, 4.5);
+  assert.equal(result.stage, "DEVELOPING");
+});
