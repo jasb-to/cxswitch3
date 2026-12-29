@@ -3,10 +3,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-test("dashboard excludes historical closed trades at or before the symbol reset", () => {
+test("dashboard keeps historical trades visible after a manual symbol reset", () => {
   const page = fs.readFileSync(path.join(__dirname, "../app/page.tsx"), "utf8");
-  assert.match(page, /h\.timestamp>\(cardResets\[pair\]\?\?0\)/);
-  assert.match(page, /setCardResets\(d\.cardResets\|\|\{\}\)/);
+  assert.doesNotMatch(page, /h\\.timestamp>\\(cardResets\\[pair\\]\\?\\?0\\)/);
+  assert.match(page, /history\\.slice\\(\\)\\.sort\\(\\(a,b\\)=>b\\.timestamp-a\\.timestamp\\)\\.slice\\(0,25\\)/);
+  assert.doesNotMatch(page, /setCardResets\\(d\\.cardResets/);
 });
 
 test("signals API exposes persisted per-symbol reset timestamps", () => {
