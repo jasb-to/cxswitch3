@@ -80,14 +80,14 @@ test("V29 cron has no live momentum veto, hysteresis commit or recent-exit coold
 });
 
 test("dashboard keeps V29 setup watch inside a simplified Position & Forecast Overlay", () => {
-  assert.match(dashboard, /Position &amp; Forecast Overlay/);
-  assert.match(dashboard, /TOKEN MARKET READ · V29 SETUP WATCH/);
-  assert.match(dashboard, /Progressive market read/);
-  assert.doesNotMatch(dashboard, /Global market context · advisory only/);
-  assert.doesNotMatch(dashboard, /Historical intelligence replay/);
-  assert.doesNotMatch(dashboard, /Progressive market intelligence/);
-  assert.doesNotMatch(dashboard, /Strategy & indicators/);
-  assert.match(dashboard, /history\\.slice\\(\\)\\.sort/);
+  assert.ok(dashboard.includes("Position &amp; Forecast Overlay"));
+  assert.ok(dashboard.includes("TOKEN MARKET READ · V29 SETUP WATCH"));
+  assert.ok(dashboard.includes("Progressive market read"));
+  assert.ok(!dashboard.includes("Global market context · advisory only"));
+  assert.ok(!dashboard.includes("Historical intelligence replay"));
+  assert.ok(!dashboard.includes("Progressive market intelligence"));
+  assert.ok(!dashboard.includes("Strategy & indicators"));
+  assert.ok(dashboard.includes("history.slice().sort((a,b)=>b.timestamp-a.timestamp).slice(0,25)"));
   assert.doesNotMatch(dashboard, /RISK MODEL|2× ATR STOP|5× ATR SINGLE TARGET/);
   assert.doesNotMatch(telegram, /TP2 HIT/);
   assert.match(telegram, /TARGET HIT —/);
