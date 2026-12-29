@@ -64,7 +64,7 @@ function latestAlertMomentum(pair:string,history:any[],market:any,activePosition
 }
 
 export async function GET(){
-  const activeSignals=await getActiveSignals(),recentSignalHistory=await getSignalHistory(),signalHistory=await getDashboardSignalHistory(),persistedLatest=await getLatestAlerts(),cardResets=await getCardResets(),marketData=await getMarketData(),lastCronRun=await getLastCronRun(),jarvisSnapshot=await getJarvisSnapshot(),progressiveAssessments=await getLatestProgressiveAssessments().catch((error):Record<string,ProgressiveAssessment>=>{console.warn("[PROGRESSIVE INTELLIGENCE] dashboard read failed:",String(error));return {}; }),now=Date.now();
+  const activeSignals=await getActiveSignals(),recentSignalHistory=await getSignalHistory(),signalHistory=await getDashboardSignalHistory(recentSignalHistory),persistedLatest=await getLatestAlerts(),cardResets=await getCardResets(),marketData=await getMarketData(),lastCronRun=await getLastCronRun(),jarvisSnapshot=await getJarvisSnapshot(),progressiveAssessments=await getLatestProgressiveAssessments().catch((error):Record<string,ProgressiveAssessment>=>{console.warn("[PROGRESSIVE INTELLIGENCE] dashboard read failed:",String(error));return {}; }),now=Date.now();
   const historyById=new Map(recentSignalHistory.map((h:any)=>[h.id,h]));
   const activeForDisplay=activeSignals.map((s:any)=>{
     const historical:any=historyById.get(s.id)??recentSignalHistory.filter((h:any)=>h.pair===s.pair&&h.direction===s.direction&&h.status==="ACTIVE").sort((a:any,b:any)=>b.timestamp-a.timestamp)[0];
