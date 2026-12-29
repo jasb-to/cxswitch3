@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export interface MarketContextObservation {
   runId: string;
@@ -15,13 +15,13 @@ export interface MarketContextObservation {
   assetContext: object;
 }
 
-let client: ReturnType<typeof createClient> | null = null;
-function getClient() {
+let client: SupabaseClient<any> | null = null;
+function getClient(): SupabaseClient<any> {
   if (client) return client;
   const url = process.env.SUPABASE_URL?.trim().replace(/\/$/, "");
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) throw new Error("Market-context observation log requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY");
-  client = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  client = createClient<any>(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   return client;
 }
 
