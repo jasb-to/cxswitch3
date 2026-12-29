@@ -360,7 +360,7 @@ export async function getDashboardSignalHistory(recentOverride?:SignalHistoryEnt
         status:String(row.status??record.status??"EXPIRED") as HistoryStatus,
         exitReason:row.reason??record.exitReason,
         exitPrice:row.exit_price==null?record.exitPrice:Number(row.exit_price),
-        version:Number(record.version??29)
+        version:Number(record.version??0)
       };
       if(archived.id&&archived.pair&&Number.isFinite(archived.timestamp))merged.set(archived.id,archived);
     }
