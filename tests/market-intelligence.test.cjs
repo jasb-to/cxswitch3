@@ -85,3 +85,13 @@ test("BTC 4H momentum and lower-high/lower-low structure are reported separately
   assert.ok(result.btcFourHourMomentumPct < 0);
   assert.equal(typeof result.btcLowerHighsLowerLows, "boolean");
 });
+
+
+test("JARVIS and market context are observational and cannot veto V29", () => {
+  const cron = fs.readFileSync("app/api/cron/route.ts", "utf8");
+  const telegram = fs.readFileSync("lib/telegram.ts", "utf8");
+  assert.doesNotMatch(cron, /reason=jarvis_veto|status:"jarvis_veto"/);
+  assert.match(cron, /marketIntelligence:macroMarketContext/);
+  assert.match(cron, /marketContext:assetContext/);
+  assert.match(telegram, /MARKET CONTEXT · ADVISORY ONLY/);
+});
