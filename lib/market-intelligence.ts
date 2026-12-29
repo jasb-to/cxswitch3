@@ -200,7 +200,7 @@ export function buildAssetMarketContext(
   const latestCloseLocation = closeLocation(latest);
   const previousCloseLocation = closeLocation(previous);
   const priorVolumes = candles.slice(-21, -1).map(c => c.volume).filter(v => finite(v) && v > 0);
-  const averagePriorVolume = priorVolumes.length ? priorVolumes.reduce((sum,v)=>sum+v,0) / priorVolumes.length : null;
+  const averagePriorVolume = priorVolumes.length >= 10 ? priorVolumes.reduce((sum,v)=>sum+v,0) / priorVolumes.length : null;
   const relativeVolume = latest && averagePriorVolume && averagePriorVolume > 0 ? latest.volume / averagePriorVolume : null;
   const volumeCondition: AssetMarketContext["volumeCondition"] = relativeVolume === null ? "UNAVAILABLE" :
     relativeVolume >= 1.5 ? "EXPANDING" : relativeVolume <= 0.7 ? "QUIET" : "NORMAL";
