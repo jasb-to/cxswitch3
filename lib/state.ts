@@ -333,8 +333,8 @@ export async function getSignalHistory():Promise<SignalHistoryEntry[]>{
   }
   return recent.slice(-SIGNAL_HISTORY_MAX);
 }
-export async function getDashboardSignalHistory():Promise<SignalHistoryEntry[]>{
-  const recent=await getSignalHistory();
+export async function getDashboardSignalHistory(recentOverride?:SignalHistoryEntry[]):Promise<SignalHistoryEntry[]>{
+  const recent=recentOverride??await getSignalHistory();
   try{
     const {data,error}=await getSignalHistoryClient().from("trade_history")
       .select("id,pair,direction,type,entry,stop,initial_stop,tp1,tp2,status,reason,signal_timestamp,exit_price,record")
