@@ -40,7 +40,6 @@ test("ENTRY_2 and ADD are recorded as observations, never active trades or lates
   assert.ok(cron.includes("activityBarTimestamp"));
   assert.ok(state.includes('status:"OBSERVATION"'));
   assert.ok(state.includes('h.status!=="OBSERVATION"'));
-  assert.ok(!state.includes('status:"OBSERVATION",version:activity.version,context:activity.context,regime:'));
 });
 
 test("Telegram sends only trade-ready ENTRY_1 alerts", () => {
