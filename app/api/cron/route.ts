@@ -4,7 +4,7 @@ import { getCandles, getCurrentPrice, krakenPairFormat, markKrakenOhlcPairSucces
 import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, getStochHistoryPointCount } from "@/lib/strategy";
 import type { Signal } from "@/lib/strategy";
 import { CXSWITCH_VERSION } from "@/lib/version";
-import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, getMarketData, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
+import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, getMarketData, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout, appendStrategyActivityHistory } from "@/lib/state";
 import { sendAlert, sendManagementAlert } from "@/lib/telegram";
 import { narratePairState, runJarvis, reviewFiredSignal } from "@/lib/jarvis";
 import { runReadOnlyResearchObservers } from "@/lib/read-only-research";
@@ -424,6 +424,27 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.filter(x=>x.startsWith("[SWINGS]")||x.startsWith("[TL]")||x.startsWith("[TL POINTS]")).forEach(x=>console.log(x));
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
+  // ENTRY_2 and ADD are setup-context observations, never positions or Telegram alerts.
+  // Deduplicate by the closed 4H candle so repeated cron scans do not inflate history.
+  const activityBarTimestamp=Number(c4.at(-1)?.timestamp??0);
+  for(const activityLine of Array.isArray(snapshot.strategyActivity)?snapshot.strategyActivity:[]){
+    const activityMatch=/^(ENTRY_2|ADD)\s+(LONG|SHORT)\b/.exec(String(activityLine));
+    if(!activityMatch||!Number.isFinite(activityBarTimestamp)||activityBarTimestamp<=0)continue;
+    try{
+      await appendStrategyActivityHistory({
+        id:`${pair}_${activityMatch[1]}_${activityMatch[2]}_${activityBarTimestamp}`,
+        pair,
+        direction:activityMatch[2] as "LONG"|"SHORT",
+        type:activityMatch[1] as "ENTRY_2"|"ADD",
+        price,
+        timestamp:started,
+        version:CXSWITCH_VERSION,
+        context:{closed4hTimestamp:activityBarTimestamp,description:String(activityLine)}
+      });
+    }catch(activityHistoryError){
+      console.warn(`[HISTORY] ${pair} ${activityMatch[1]} observation could not be stored; V29 continues:`,String(activityHistoryError));
+    }
+  }
   let signal=result.signal;
   let fillSuppressionStatus:string|null=null;
   // The research replay enters at the next 4H candle open. Reprice the alert

@@ -50,7 +50,8 @@ function getSignalHistoryClient(): any {
   signalHistoryClient = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   return signalHistoryClient;
 }
-const SIGNAL_HISTORY_MAX = 50;
+const SIGNAL_HISTORY_MAX = 100;
+const DASHBOARD_HISTORY_MAX = 150;
 const HISTORY_CACHE_MIGRATED_KEY = "cxswitch:signal_history_cache_v1";
 async function getSignalHistoryEntry(id: string): Promise<SignalHistoryEntry | undefined> {
   const { data, error } = await getSignalHistoryClient().from("signal_history_log")
@@ -73,7 +74,7 @@ export interface ActiveTrade {
   holdAdvice?: { status: "healthy" | "warning" | "failed"; reason: string; newStop?: number; checkedAt: number };
 }
 
-export type HistoryStatus = "ACTIVE" | "TP_HIT" | "SL_HIT" | "FAILED" | "EXPIRED";
+export type HistoryStatus = "ACTIVE" | "TP_HIT" | "SL_HIT" | "FAILED" | "EXPIRED" | "OBSERVATION";
 export interface SignalHistoryEntry {
   id: string; pair: string; direction: "LONG" | "SHORT"; type: "ENTRY_1" | "ENTRY_2" | "ADD" | "REVERSAL_SHORT" | "REVERSAL_LONG";
   regime?: string;
@@ -311,7 +312,7 @@ export async function getSignalHistory():Promise<SignalHistoryEntry[]>{
     const migrated=await redis.get<boolean>(HISTORY_CACHE_MIGRATED_KEY);
     if(!recent.length&&!migrated){
       const {data,error}=await getSignalHistoryClient().from("signal_history_log")
-        .select("record").order("signal_timestamp",{ascending:false}).limit(SIGNAL_HISTORY_MAX);
+        .select("record").order("signal_timestamp",{ascending:false}).limit(DASHBOARD_HISTORY_MAX);
       if(error)throw new Error(`Recent signal-history bootstrap failed: ${error.message}`);
       recent=(data??[]).map((row:any)=>row.record as SignalHistoryEntry).reverse();
       await redis.set(SIGNAL_HISTORY_KEY,recent);
@@ -332,6 +333,44 @@ export async function getSignalHistory():Promise<SignalHistoryEntry[]>{
   }
   return recent.slice(-SIGNAL_HISTORY_MAX);
 }
+export async function getDashboardSignalHistory(recentOverride?:SignalHistoryEntry[]):Promise<SignalHistoryEntry[]>{
+  const recent=recentOverride??await getSignalHistory();
+  try{
+    const {data,error}=await getSignalHistoryClient().from("trade_history")
+      .select("id,pair,direction,type,entry,stop,initial_stop,tp1,tp2,status,reason,signal_timestamp,exit_price,record")
+      .order("signal_timestamp",{ascending:false}).limit(SIGNAL_HISTORY_MAX);
+    if(error)throw new Error(error.message);
+    const merged=new Map<string,SignalHistoryEntry>();
+    for(const entry of recent)merged.set(entry.id,entry);
+    for(const row of data??[]){
+      const record=(row.record&&typeof row.record==="object"?row.record:{}) as Partial<SignalHistoryEntry>;
+      const archived:SignalHistoryEntry={
+        ...record,
+        id:String(row.id),
+        pair:String(row.pair),
+        direction:row.direction as "LONG"|"SHORT",
+        type:row.type as SignalHistoryEntry["type"],
+        entry:Number(row.entry??record.entry??0),
+        stop:Number(row.stop??row.initial_stop??record.stop??0),
+        target:Number(row.tp2??row.tp1??record.target??record.tp2??record.tp1??0),
+        tp1:row.tp1==null?record.tp1:Number(row.tp1),
+        tp2:row.tp2==null?record.tp2:Number(row.tp2),
+        timestamp:Number(row.signal_timestamp??record.timestamp??0),
+        rr:Number(record.rr??0),
+        status:String(row.status??record.status??"EXPIRED") as HistoryStatus,
+        exitReason:row.reason??record.exitReason,
+        exitPrice:row.exit_price==null?record.exitPrice:Number(row.exit_price),
+        version:Number(record.version??0)
+      };
+      if(archived.id&&archived.pair&&Number.isFinite(archived.timestamp))merged.set(archived.id,archived);
+    }
+    return [...merged.values()].sort((a,b)=>b.timestamp-a.timestamp).slice(0,DASHBOARD_HISTORY_MAX);
+  }catch(error){
+    console.warn("[HISTORY] Dashboard archive read failed; showing recent KV history only:",String(error));
+    return recent.slice().sort((a,b)=>b.timestamp-a.timestamp).slice(0,SIGNAL_HISTORY_MAX);
+  }
+}
+
 export async function setSignalHistory(history:SignalHistoryEntry[]):Promise<void>{
   const active=history.filter(entry=>entry.status==="ACTIVE").sort((a,b)=>b.timestamp-a.timestamp);
   const closed=history.filter(entry=>entry.status!=="ACTIVE").sort((a,b)=>b.timestamp-a.timestamp);
@@ -429,9 +468,25 @@ export async function getLatestAlerts():Promise<Record<string,SignalHistoryEntry
   for(const [pair,alert] of Object.entries(latest)) if(!resets[pair] || alert.timestamp>resets[pair]) visible[pair]=alert;
   if(Object.keys(visible).length)return visible;
   const history=await getSignalHistory();const derived:Record<string,SignalHistoryEntry>={};
-  for(const h of history) if((!resets[h.pair]||h.timestamp>resets[h.pair])&&(!derived[h.pair]||h.timestamp>derived[h.pair].timestamp)) derived[h.pair]=h;
+  for(const h of history) if(h.status!=="OBSERVATION"&&(!resets[h.pair]||h.timestamp>resets[h.pair])&&(!derived[h.pair]||h.timestamp>derived[h.pair].timestamp)) derived[h.pair]=h;
   if(Object.keys(derived).length) await redis.set(LATEST_ALERTS_KEY,{...latest,...derived});
   return derived;
+}
+
+export async function appendStrategyActivityHistory(activity:{id:string;pair:string;direction:"LONG"|"SHORT";type:"ENTRY_2"|"ADD";price:number;timestamp:number;version:number;context?:any}):Promise<void>{
+  return runSignalHistoryMutation(async()=>{
+    const history=await getSignalHistory();
+    if(history.some(entry=>entry.id===activity.id))return;
+    if(!Number.isFinite(activity.price)||activity.price<=0)return;
+    const entry:SignalHistoryEntry={
+      id:activity.id,pair:activity.pair,direction:activity.direction,type:activity.type,
+      entry:activity.price,stop:0,target:0,rr:0,timestamp:activity.timestamp,
+      status:"OBSERVATION",version:activity.version,context:activity.context
+    };
+    history.push(entry);
+    await setSignalHistory(history);
+    console.log(`[HISTORY] Recorded ${activity.pair} ${activity.type} ${activity.direction} as non-trade observation`);
+  });
 }
 
 export async function appendSignalHistory(signal:Signal):Promise<void>{return runSignalHistoryMutation(async()=>{

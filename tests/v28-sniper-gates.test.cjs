@@ -79,14 +79,18 @@ test("V29 cron has no live momentum veto, hysteresis commit or recent-exit coold
   assert.doesNotMatch(cron, /recent_exit_cooldown/);
 });
 
-test("dashboard shows trendline distance but hides risk-model banner and legacy TP1/TP2 labels", () => {
-  assert.match(dashboard, /Strategy & indicators/);
-  assert.match(dashboard, /4H Stoch RSI K/);
-  assert.match(dashboard, /\["Target",money\(a\.tp2\?\?a\.target\)\]/);
-  assert.match(dashboard, /TRENDLINE DISTANCE/);
+test("dashboard keeps V29 setup watch inside a simplified Position & Forecast Overlay", () => {
+  assert.ok(dashboard.includes("Position &amp; Forecast Overlay"));
+  assert.ok(dashboard.includes("TOKEN MARKET READ · V29 SETUP WATCH"));
+  assert.ok(dashboard.includes("Progressive market read"));
+  assert.ok(!dashboard.includes("Global market context · advisory only"));
+  assert.ok(!dashboard.includes("Historical intelligence replay"));
+  assert.ok(!dashboard.includes("Progressive market intelligence"));
+  assert.ok(!dashboard.includes("Strategy & indicators"));
+  assert.ok(dashboard.includes("latestTradeHistory=sortedHistory.filter(h=>h.status!==\"OBSERVATION\").slice(0,25)"));
+  assert.ok(dashboard.includes("setupActivityHistory=sortedHistory.filter(h=>h.status===\"OBSERVATION\")"));
+  assert.ok(dashboard.includes("historyRows.map((h,i)=>"));
   assert.doesNotMatch(dashboard, /RISK MODEL|2× ATR STOP|5× ATR SINGLE TARGET/);
-  assert.doesNotMatch(dashboard, /TP1 \\{money|"TP1 "\+money|· TP2 "\+money/);
-  assert.match(dashboard, / · TARGET "\+money/);
   assert.doesNotMatch(telegram, /TP2 HIT/);
   assert.match(telegram, /TARGET HIT —/);
 });
@@ -105,17 +109,24 @@ test("V29 entry candle timestamp survives compact active-state persistence", () 
   assert.match(management, /s\.entryCandleTimestamp\?\?s\.context\?\.closed4hTimestamp/);
 });
 
-test("V29 research replay matches production entry, fill and fixed-exit rules", () => {
-  assert.match(replay, /function dailyDirection\(candles\)/);
-  assert.match(replay, /k < 20/);
-  assert.match(replay, /k > 80/);
-  assert.match(replay, /entry = next\.open/);
-  assert.match(replay, /entry - 2 \* volatility/);
-  assert.match(replay, /entry \+ TARGET_ATR_MULTIPLIER \* volatility/);
-  assert.match(replay, /if \(stopHit\)/);
-  assert.match(replay, /else if \(targetHit\)/);
-  assert.match(workflow, /Run Kraken V29 minimal EMA\/Stoch historical replay/);
-  assert.match(workflow, /artifacts\/minimal-ema-stoch-replay\.json/);
+test("V29 replay mirrors the production entry, next-open fill and fixed 2x/5x ATR exits", () => {
+  assert.ok(replay.includes("export function evaluateV29Entry"));
+  assert.ok(replay.includes("filter(bars => bars.length === 6)"));
+  assert.ok(replay.includes("currentK < 20"));
+  assert.ok(replay.includes("currentK > 80"));
+  assert.ok(replay.includes("currentK > previousK"));
+  assert.ok(replay.includes("currentK < previousK"));
+  assert.ok(replay.includes("const structuralReady = !!pivot || !!macd;"));
+  assert.ok(replay.includes("fillPrice = next.open"));
+  assert.ok(replay.includes("const STOP_ATR_MULTIPLIER = 2;"));
+  assert.ok(replay.includes("const TARGET_ATR_MULTIPLIER = 5;"));
+  assert.ok(replay.includes("perPairOutOfSample"));
+  assert.ok(replay.includes(".sort((a, b) => a.entryTimestamp - b.entryTimestamp)"));
+  assert.ok(replay.includes("not portfolio returns or portfolio drawdown"));
+  assert.ok(replay.includes("if (stopHit)"));
+  assert.ok(replay.includes("else if (targetHit)"));
+  assert.ok(workflow.includes("Run exact production V29 historical replay"));
+  assert.ok(workflow.includes("artifacts/minimal-ema-stoch-replay.json"));
 });
 
 test("application identifies itself as V29 and publishes its 5x ATR target", () => {

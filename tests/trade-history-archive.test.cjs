@@ -6,12 +6,24 @@ const state = fs.readFileSync("lib/state.ts", "utf8");
 const cron = fs.readFileSync("app/api/cron/route.ts", "utf8");
 const audit = fs.readFileSync("supabase/queries/trade_history_expectancy.sql", "utf8");
 
-test("hot KV history is capped at 50 while retaining active signals first", () => {
-  assert.match(state, /const SIGNAL_HISTORY_MAX = 50/);
+test("hot KV history is capped at 100 while retaining active signals first", () => {
+  assert.match(state, /const SIGNAL_HISTORY_MAX = 100/);
   assert.match(state, /history\.filter\(entry=>entry\.status==="ACTIVE"\)/);
   assert.match(state, /const bounded=\[\.\.\.active\.slice\(0,SIGNAL_HISTORY_MAX\),\.\.\.closed\.slice/);
   assert.match(state, /redis\.set\(SIGNAL_HISTORY_KEY,bounded\)/);
   assert.match(state, /return recent\.slice\(-SIGNAL_HISTORY_MAX\)/);
+});
+
+test("dashboard history merges archived trades with recent KV observations without mutating the archive", () => {
+  assert.ok(state.includes("export async function getDashboardSignalHistory(recentOverride?:SignalHistoryEntry[])"));
+  assert.ok(state.includes('from("trade_history")'));
+  assert.ok(state.includes("DASHBOARD_HISTORY_MAX = 150"));
+  assert.ok(state.includes("merged.set(entry.id,entry)"));
+  assert.ok(state.includes("merged.set(archived.id,archived)"));
+  assert.ok(state.includes('status:"OBSERVATION"'));
+  const route = fs.readFileSync("app/api/signals/route.ts", "utf8");
+  assert.ok(route.includes("getDashboardSignalHistory"));
+  assert.ok(route.includes("recentSignalHistory"));
 });
 
 test("closed trades are durably upserted before removal from KV and retries are idempotent", () => {
