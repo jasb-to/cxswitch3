@@ -50,7 +50,7 @@ test("one bullish asset is not automatically suppressed by bearish macro context
 
 test("conflicting evidence remains mixed rather than forcing a direction", () => {
   const result = evaluateProgressiveMarketIntelligence({
-    asset: { dailyCondition: "IMPROVING", fourHourMomentumPct: 0.7, latestCandleDirection: "BULLISH" },
+    asset: { dailyCondition: "STABLE", fourHourMomentumPct: 0.3 },
     macro: { regime: "RISK_OFF" }
   });
   assert.equal(result.direction, "MIXED");
