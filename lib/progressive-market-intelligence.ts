@@ -90,20 +90,22 @@ function evidenceFor(snapshot: EvidenceSnapshot, macro: MacroEvidence, previous:
   if(snapshot.sweptPreviousHighAndRejected===true)add(bearish,"liquidity_rejection",1);
 
   // Compare price with the prior confirmed swing level to detect breaks and failed retests.
-  const prior=previous[0]?.asset_context??{};
   const price=snapshot.currentPrice;
-  const priorPrice=prior.currentPrice;
-  if(finite(price)&&finite(priorPrice)){
-    if(finite(prior.nearestResistance)&&priorPrice<=prior.nearestResistance&&price>prior.nearestResistance*1.001)
-      add(bullish,"resistance_break",1.5);
-    if(finite(prior.nearestSupport)&&priorPrice>=prior.nearestSupport&&price<prior.nearestSupport*0.999)
-      add(bearish,"support_break",1.5);
-    if(finite(prior.nearestResistance)&&priorPrice>prior.nearestResistance&&price<prior.nearestResistance&&
-       (priorPrice-prior.nearestResistance)/prior.nearestResistance<0.015)
-      add(bearish,"failed_resistance_retest",1.5);
-    if(finite(prior.nearestSupport)&&priorPrice<prior.nearestSupport&&price>prior.nearestSupport&&
-       (prior.nearestSupport-priorPrice)/prior.nearestSupport<0.015)
-      add(bullish,"successful_support_reclaim",1.5);
+  if(finite(price)){
+    const resistanceCandidates=previous.map(row=>row.asset_context??{}).filter(row=>finite(row.nearestResistance)&&finite(row.currentPrice)&&row.currentPrice<=row.nearestResistance);
+    const supportCandidates=previous.map(row=>row.asset_context??{}).filter(row=>finite(row.nearestSupport)&&finite(row.currentPrice)&&row.currentPrice>=row.nearestSupport);
+    for(const candidate of resistanceCandidates){
+      const level=Number(candidate.nearestResistance);
+      const crossedAbove=previous.some(row=>finite(row.asset_context?.currentPrice)&&row.asset_context.currentPrice>level*1.001);
+      if(price>level*1.001&&previous[0]?.asset_context?.currentPrice<=level*1.001)add(bullish,"resistance_break",1.5);
+      if(crossedAbove&&price<level&&(level-price)/level<=0.015)add(bearish,"failed_resistance_retest",1.5);
+    }
+    for(const candidate of supportCandidates){
+      const level=Number(candidate.nearestSupport);
+      const crossedBelow=previous.some(row=>finite(row.asset_context?.currentPrice)&&row.asset_context.currentPrice<level*0.999);
+      if(price<level*0.999&&previous[0]?.asset_context?.currentPrice>=level*0.999)add(bearish,"support_break",1.5);
+      if(crossedBelow&&price>level&&(price-level)/level<=0.015)add(bullish,"successful_support_reclaim",1.5);
+    }
   }
   if(macro.regime==="RISK_ON")add(bullish,"macro",1);
   if(macro.regime==="RISK_OFF")add(bearish,"macro",1);
@@ -127,7 +129,7 @@ export function evaluateProgressiveMarketIntelligence(input:{asset:EvidenceSnaps
   const gap=Math.abs(bullishScore-bearishScore);
   const direction:MarketDirection=gap<1||Math.max(bullishScore,bearishScore)<1.5?"MIXED":bullishScore>bearishScore?"BULLISH":"BEARISH";
   const currentKeys=new Set([...Object.keys(current.bullish),...Object.keys(current.bearish)]);
-  const priorKeys=new Set(previous.length?[...Object.keys(previous[0].bullish??{}),...Object.keys(previous[0].bearish??{})]:[]);
+  const priorKeys=new Set(previous.flatMap(row=>[...Object.keys(row.bullish??{}),...Object.keys(row.bearish??{})]));
   const evidenceChanges:string[]=[];
   for(const key of currentKeys)if(!priorKeys.has(key))evidenceChanges.push("NEW: "+key.replaceAll("_"," "));
   for(const key of priorKeys)if(!currentKeys.has(key))evidenceChanges.push("FADED: "+key.replaceAll("_"," "));
