@@ -47,6 +47,7 @@ export interface AssetMarketContext {
   btcFourHourMomentumPct: number | null;
   btcLowerHighsLowerLows: boolean;
   contextSummary: string;
+  latestCandleTimestamp: number | null;
 }
 
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -266,6 +267,7 @@ export function buildAssetMarketContext(
     nearestSupport: levels.support, nearestSupportDistancePct: supportDistance,
     nearestResistance: levels.resistance, nearestResistanceDistancePct: resistanceDistance,
     lowerHighsLowerLows, higherHighsHigherLows, bounceAssessment, btcFourHourMomentumPct: btcMomentum,
-    btcLowerHighsLowerLows, contextSummary
+    btcLowerHighsLowerLows, contextSummary,
+    latestCandleTimestamp: finite(latest?.timestamp) ? latest.timestamp : null
   };
 }
