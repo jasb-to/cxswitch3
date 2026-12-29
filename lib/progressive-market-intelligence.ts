@@ -7,6 +7,7 @@ export interface EvidenceSnapshot {
   fourHourMomentumPct?: number | null;
   latestCandleDirection?: string;
   lowerHighsLowerLows?: boolean;
+  higherHighsHigherLows?: boolean;
   btcFourHourMomentumPct?: number | null;
   btcLowerHighsLowerLows?: boolean;
   [key: string]: unknown;
@@ -58,8 +59,7 @@ function evidenceFor(snapshot: EvidenceSnapshot, macro: MacroEvidence) {
   if (bearMomentum || bearCandle) bearish.momentum = Math.min(1.75, bearMomentum + bearCandle);
 
   if (snapshot.lowerHighsLowerLows === true) bearish.structure = 2;
-  // The inverse structure is not inferred from absence of bearish structure.
-  // Higher-high/higher-low detection will be added as a distinct measured feature.
+  if (snapshot.higherHighsHigherLows === true) bullish.structure = 2;
 
   if (macro.regime === "RISK_ON") bullish.macro = 1;
   if (macro.regime === "RISK_OFF") bearish.macro = 1;
