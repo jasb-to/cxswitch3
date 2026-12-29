@@ -117,10 +117,10 @@ test("V29 replay mirrors the production entry, next-open fill and fixed 2x/5x AT
   assert.match(replay, /pivot \\|\\| macd/);
   assert.match(replay, /fillPrice = next\\.open/);
   assert.match(replay, /2 \\* volatility/);
-  assert.match(replay, /TARGET_ATR_MULTIPLIER = 5/);
+  assert.ok(replay.includes("const TARGET_ATR_MULTIPLIER = 5;"));
   assert.match(replay, /if \\(stopHit\\)/);
   assert.match(replay, /else if \\(targetHit\\)/);
-  assert.match(workflow, /Run exact production V29 historical replay/);
+  assert.ok(workflow.includes("Run exact production V29 historical replay"));
   assert.match(workflow, /artifacts\\/minimal-ema-stoch-replay\\.json/);
 });
 
