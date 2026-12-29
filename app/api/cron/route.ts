@@ -401,12 +401,13 @@ export async function GET(request:Request){
     console.warn(`[MARKET CONTEXT] ${pair} unavailable; V29 continues without context:`,String(contextError));
   }
   snapshot.marketIntelligence=macroMarketContext;
-  snapshot.marketContext=assetContext;
   const trendlinePrice=Number(snapshot.trendlinePrice);
   const liveTrendlineDistancePct=Number.isFinite(trendlinePrice)&&trendlinePrice>0?Math.abs(price-trendlinePrice)/trendlinePrice*100:null;
   snapshot.trendlineDistancePct=liveTrendlineDistancePct;
   snapshot.distToTrendline=liveTrendlineDistancePct;
   snapshot.trendlineDistancePrice=price;
+  const progressiveContext={...(assetContext??{}),trendlineDistancePct:liveTrendlineDistancePct,dailyDirection:snapshot.dailyDirection,currentPrice:price,latestCandleTimestamp:c4.at(-1)?.timestamp??null};
+  snapshot.marketContext=progressiveContext;
   snapshot.momentumCandles4h=c4.slice(-220);
   stateMarket=snapshot;
   const canonicalDailyDirection=String(snapshot.dailyDirection||"NEUTRAL");
@@ -458,7 +459,7 @@ export async function GET(request:Request){
     progressiveAssessment=await recordProgressiveMarketAssessment({
       symbol:pair,
       observedAt:new Date(started).toISOString(),
-      assetContext:assetContext??{},
+      assetContext:progressiveContext,
       macroContext:macroMarketContext
     });
     console.log(`[PROGRESSIVE INTELLIGENCE] ${pair} ${progressiveAssessment.direction} ${progressiveAssessment.stage} bull=${progressiveAssessment.bullishScore} bear=${progressiveAssessment.bearishScore}`);
@@ -478,7 +479,7 @@ export async function GET(request:Request){
       signalStop:signal?.stop??null,
       signalTarget:signal?.tp2??null,
       macroContext:macroMarketContext,
-      assetContext:{...(assetContext??{}),progressiveAssessment}
+      assetContext:{...progressiveContext,progressiveAssessment}
     });
   }catch(observationError){
     console.warn(`[MARKET INTELLIGENCE] ${pair} observation write failed; V29 continues unchanged:`,String(observationError));
