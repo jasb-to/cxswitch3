@@ -143,10 +143,10 @@ export default function Dashboard(){
         <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">{positionForecastRead(m).checks.map((line,i)=><div key={i} className="border-l border-orange-500/30 pl-2 text-[8px] leading-4 text-white/55">{line}</div>)}</div>
         <div className="mt-3 border-t border-white/[0.06] pt-2 text-[7px] leading-4 text-white/30">Live market snapshot only. Trendline proximity is context, not an ENTRY_1 gate. Telegram is sent only when the full V29 ENTRY_1 conditions are met.</div>
        </div>
-       {(()=>{const x=m?.progressiveAssessment;const direction=x?.direction||"MIXED";const stage=x?.stage||"WAITING";const tone=direction==="BULLISH"?"text-green-300":direction==="BEARISH"?"text-red-300":"text-white/55";return <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-black/25 px-3 py-2">
+       {(()=>{const x=m?.progressiveAssessment;const direction=x?.direction||"MIXED";const stage=x?.stage||"WAITING";const changes=x?.evidenceChanges??[];const tone=direction==="BULLISH"?"text-green-300":direction==="BEARISH"?"text-red-300":"text-white/55";return <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-black/25 px-3 py-2">
         <div><div className="text-[7px] uppercase tracking-widest text-white/30">Progressive market read</div><div className={`mt-1 text-[9px] font-black ${tone}`}>{direction} <span className="text-white/30">·</span> {stage}</div></div>
         <div className="text-[7px] text-white/30">{x?.observedAt?ago(new Date(x.observedAt).getTime()):"Awaiting assessment"}</div>
-        {x?.evidenceChanges?.length>0&&<details className="w-full border-t border-white/[0.06] pt-2 text-[8px] text-white/45"><summary className="cursor-pointer select-none">Latest evidence update</summary><div className="mt-1 leading-4">{x.evidenceChanges.slice(0,4).join(" · ")}</div></details>}
+        {changes.length>0&&<details className="w-full border-t border-white/[0.06] pt-2 text-[8px] text-white/45"><summary className="cursor-pointer select-none">Latest evidence update</summary><div className="mt-1 leading-4">{changes.slice(0,4).join(" · ")}</div></details>}
        </div>})()}
       </div>
      </>;})()}
