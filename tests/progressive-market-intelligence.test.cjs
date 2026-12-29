@@ -12,7 +12,7 @@ require.extensions[".ts"] = (module, filename) => {
   module._compile(output, filename);
 };
 
-const { evaluateProgressiveMarketIntelligence } = require("../lib/progressive-market-intelligence.ts");
+const { evaluateProgressiveMarketIntelligence, resolveClosed4hBarTimestamp } = require("../lib/progressive-market-intelligence.ts");
 
 test("early bearish pressure can reach WATCH before a structure break", () => {
   const result = evaluateProgressiveMarketIntelligence({
@@ -144,4 +144,10 @@ test("a family absent on the latest closed bar is marked as faded", () => {
     ]
   });
   assert.ok(result.evidenceChanges.includes("FADED: BEARISH structure"));
+});
+
+test("legacy observation timestamps resolve to the preceding closed UTC 4H candle", () => {
+  assert.equal(resolveClosed4hBarTimestamp(null, "2026-12-29T14:50:00.000Z"), Date.UTC(2026, 11, 29, 8));
+  assert.equal(resolveClosed4hBarTimestamp(null, "2026-12-29T16:10:00.000Z"), Date.UTC(2026, 11, 29, 12));
+  assert.equal(resolveClosed4hBarTimestamp(123456, "2026-12-29T14:50:00.000Z"), 123456);
 });
