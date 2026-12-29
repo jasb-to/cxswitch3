@@ -30,7 +30,6 @@ function positionForecastRead(m?:Market){
  const near=typeof m.entry1NearTL==="boolean"?m.entry1NearTL:dist!==null?Math.abs(dist)<1.2:null;
  const structure=m.structureShift?.reason||m.entry1StructuralLocation||"No specific pivot/structure note supplied by the latest scan.";
  const readiness=String(m.entry1Decision||m.strategyStatus||"WAIT — awaiting V29 evaluation");
- const triggerCount=daily==="LONG"?m.entry1TriggersLong:daily==="SHORT"?m.entry1TriggersShort:undefined;
  const checks=[
   "1D EMA8/21: "+daily,
   "4H tactical context: "+fourH,
@@ -41,7 +40,7 @@ function positionForecastRead(m?:Market){
   "Structural / exhaustion context: "+(m.entry1Exhaustion||structure)
  ];
  const headline=daily==="UNCONFIRMED"?"No completed daily direction yet":(daily+" bias · "+(extreme==="IN "+(daily==="LONG"?"LONG":"SHORT")+" EXTREME"?"Stoch extreme reached":"waiting for Stoch extreme"));
- const detail=triggerCount===undefined?"Watching the next closed 4H candle and V29's remaining confirmation checks.":String(triggerCount)+" directional trigger check(s) currently counted by the V29 scan.";
+ const detail="Watching the next closed 4H candle and V29's remaining confirmation checks.";
  return{headline,detail,checks};
 }
 function directionClass(d:string){return d==="LONG"||d.includes("BULLISH")||d.startsWith("BULL")?"text-green-400":d==="SHORT"||d.includes("BEARISH")||d.startsWith("BEAR")?"text-red-400":"text-white/45"}
