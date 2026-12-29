@@ -40,6 +40,15 @@ export interface ProgressiveAssessment {
 }
 type Previous = { asset_context?: EvidenceSnapshot; macro_context?: MacroEvidence };
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const FOUR_HOURS_MS=4*60*60*1000;
+// Legacy observation rows predate latestCandleTimestamp. Their last completed
+// Kraken 4H candle is the UTC 4H bucket immediately before the observation bucket.
+export function resolveClosed4hBarTimestamp(exactTimestamp: unknown, observedAt: string | number): number | null {
+  if(finite(exactTimestamp))return exactTimestamp;
+  const observedMs=typeof observedAt==="number"?observedAt:Date.parse(observedAt);
+  if(!Number.isFinite(observedMs))return null;
+  return Math.floor(observedMs/FOUR_HOURS_MS)*FOUR_HOURS_MS-FOUR_HOURS_MS;
+}
 const side = (value: unknown): "BULLISH" | "BEARISH" | null => {
   const v=String(value??"").toUpperCase();
   return v==="LONG"||v==="BULL"||v==="BULLISH"?"BULLISH":v==="SHORT"||v==="BEAR"||v==="BEARISH"?"BEARISH":null;
