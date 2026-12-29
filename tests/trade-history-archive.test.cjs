@@ -20,7 +20,7 @@ test("dashboard history merges archived trades with recent KV observations witho
   assert.ok(state.includes("DASHBOARD_HISTORY_MAX = 150"));
   assert.ok(state.includes("merged.set(entry.id,entry)"));
   assert.ok(state.includes("merged.set(archived.id,archived)"));
-  assert.ok(state.includes("status:"OBSERVATION""));
+  assert.ok(state.includes('status:"OBSERVATION"'));
   const route = fs.readFileSync("app/api/signals/route.ts", "utf8");
   assert.ok(route.includes("getDashboardSignalHistory"));
   assert.ok(route.includes("recentSignalHistory"));
