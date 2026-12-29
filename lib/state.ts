@@ -437,7 +437,7 @@ export async function getLatestAlerts():Promise<Record<string,SignalHistoryEntry
 export async function appendSignalHistory(signal:Signal):Promise<void>{return runSignalHistoryMutation(async()=>{
   const history=await getSignalHistory();
   if(history.some(entry=>entry.id===signal.id)){console.log(`[HISTORY] Signal ${signal.id} already recorded in recent KV`);return;}
-  const entry:SignalHistoryEntry={id:signal.id,pair:signal.pair,direction:signal.direction,type:signal.type,entry:signal.entry,stop:signal.stop,initialStop:signal.stop,target:signal.tp2 ?? 0,tp1:signal.tp1,tp2:signal.tp2,timestamp:signal.timestamp,rr:signal.rr,status:"ACTIVE",version:signal.version,context:signal.context,regime:signal.context?.regime??signal.context?.marketIntelligence?.regime};
+  const entry:SignalHistoryEntry={id:signal.id,pair:signal.pair,direction:signal.direction,type:signal.type,entry:signal.entry,stop:signal.stop,initialStop:signal.stop,target:signal.tp2 ?? 0,tp1:signal.tp1,tp2:signal.tp2,timestamp:signal.timestamp,rr:signal.rr,status:"ACTIVE",version:signal.version,context:signal.context,regime:signal.context?.regime??(signal.context as any)?.marketIntelligence?.regime};
   history.push(entry);
   await setSignalHistory(history);
   const latest=await redis.get<Record<string,SignalHistoryEntry>>(LATEST_ALERTS_KEY)||{};
