@@ -32,7 +32,7 @@ test("Layerbase cutover keeps the hot history cache bounded and bootstraps it on
   assert.ok(state.includes('from("cxswitch_kv")'));
   assert.ok(state.includes('.select("key,value,expires_at").in("key", keys)'));
   assert.ok(state.includes("source active_signals is missing or invalid"));
-  assert.ok(state.includes("SIGNAL_HISTORY_MAX = 50"));
+  assert.ok(state.includes("SIGNAL_HISTORY_MAX = 100"));
   assert.ok(state.includes('from("signal_history_log")'), "legacy SQL history is used only for one-time cache bootstrap");
   assert.ok(state.includes("HISTORY_CACHE_MIGRATED_KEY"));
   assert.ok(state.includes("Supabase -> Layerbase completed"));
@@ -95,7 +95,7 @@ test("Telegram send is bounded and ambiguous delivery keeps the dedupe claim", (
 });
 
 test("dashboard restores active-trade context from history rather than active KV", () => {
-  assert.ok(signals.includes("const historyById=new Map(signalHistory.map((h:any)=>[h.id,h]))"));
+  assert.ok(signals.includes("const historyById=new Map(recentSignalHistory.map((h:any)=>[h.id,h]))"));
   assert.ok(signals.includes("context:s.context??historical?.context"));
   assert.ok(signals.includes("const enrichedActive=activeForDisplay.map((s:any)=>"));
 });

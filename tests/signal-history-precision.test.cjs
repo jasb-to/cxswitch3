@@ -29,7 +29,7 @@ test.skip("Signal keeps raw entry, stop and targets; Telegram formats display pr
 });
 
 test("recent signal history stays capped in KV while terminal trades are archived in SQL", () => {
-  assert.match(state, /const SIGNAL_HISTORY_MAX = 50/);
+  assert.match(state, /const SIGNAL_HISTORY_MAX = 100/);
   assert.match(state, /const bounded=\[\.\.\.active\.slice\(0,SIGNAL_HISTORY_MAX\),\.\.\.closed\.slice/);
   assert.match(state, /redis\.set\(SIGNAL_HISTORY_KEY,bounded\)/);
   assert.match(state, /from\("trade_history"\)\.upsert\(row,\{onConflict:"id"\}\)/);
