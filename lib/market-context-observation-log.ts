@@ -11,8 +11,8 @@ export interface MarketContextObservation {
   signalEntry: number | null;
   signalStop: number | null;
   signalTarget: number | null;
-  macroContext: Record<string, unknown>;
-  assetContext: Record<string, unknown>;
+  macroContext: object;
+  assetContext: object;
 }
 
 let client: ReturnType<typeof createClient> | null = null;
