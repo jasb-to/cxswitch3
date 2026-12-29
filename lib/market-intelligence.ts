@@ -29,8 +29,10 @@ export interface AssetMarketContext {
   fourHourEma21: number | null;
   priceVsFourHourEma8Pct: number | null;
   latestCandleDirection: "BULLISH" | "BEARISH" | "DOJI" | "UNAVAILABLE";
+  previousCandleDirection: "BULLISH" | "BEARISH" | "DOJI" | "UNAVAILABLE";
   latestCandleCloseLocationPct: number | null;
   previousCandleCloseLocationPct: number | null;
+  latestCandleCloseChangePct: number | null;
   relativeVolume4h: number | null;
   volumeCondition: "EXPANDING" | "NORMAL" | "QUIET" | "UNAVAILABLE";
   sweptPreviousLowAndReclaimed: boolean;
@@ -199,6 +201,7 @@ export function buildAssetMarketContext(
   const latest = candles.at(-1), previous = candles.at(-2);
   const latestCloseLocation = closeLocation(latest);
   const previousCloseLocation = closeLocation(previous);
+  const latestCloseChange = latest && previous ? percentChange(latest.close, previous.close) : null;
   const priorVolumes = candles.slice(-21, -1).map(c => c.volume).filter(v => finite(v) && v > 0);
   const averagePriorVolume = priorVolumes.length >= 10 ? priorVolumes.reduce((sum,v)=>sum+v,0) / priorVolumes.length : null;
   const relativeVolume = latest && averagePriorVolume && averagePriorVolume > 0 ? latest.volume / averagePriorVolume : null;
@@ -235,7 +238,7 @@ export function buildAssetMarketContext(
   const contextSummary = [
     "Daily " + completedDailyDirection + " / developing " + developingDailyDirection + " (" + dailyCondition.toLowerCase() + ")",
     "4H momentum " + pct(momentum),
-    candleText,
+    candleText + " (close-to-close " + pct(latestCloseChange) + ") after previous " + candleDirection(previous).toLowerCase() + " candle closing at " + (previousCloseLocation === null ? "unavailable" : previousCloseLocation.toFixed(0) + "% of range"),
     volumeText + " (" + volumeCondition.toLowerCase() + ")",
     sweepText,
     levels.support === null ? "support unavailable" : "nearest support " + levels.support + " (" + pct(supportDistance) + " away)",
@@ -247,8 +250,9 @@ export function buildAssetMarketContext(
     completedDailyDirection, developingDailyDirection, dailyCondition, dailyEma8Live, dailyEma21Live,
     livePriceVsDailyEma8Pct: liveVsEma8, dailyEmaSpreadPct: dailySpreadPct,
     fourHourMomentumPct: momentum, fourHourEma8, fourHourEma21, priceVsFourHourEma8Pct: priceVs4hEma8,
-    latestCandleDirection: candleDirection(latest), latestCandleCloseLocationPct: latestCloseLocation,
-    previousCandleCloseLocationPct: previousCloseLocation, relativeVolume4h: relativeVolume, volumeCondition,
+    latestCandleDirection: candleDirection(latest), previousCandleDirection: candleDirection(previous),
+    latestCandleCloseLocationPct: latestCloseLocation, previousCandleCloseLocationPct: previousCloseLocation,
+    latestCandleCloseChangePct: latestCloseChange, relativeVolume4h: relativeVolume, volumeCondition,
     sweptPreviousLowAndReclaimed: sweptLow, sweptPreviousHighAndRejected: sweptHigh,
     nearestSupport: levels.support, nearestSupportDistancePct: supportDistance,
     nearestResistance: levels.resistance, nearestResistanceDistancePct: resistanceDistance,
