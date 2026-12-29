@@ -92,18 +92,25 @@ function evidenceFor(snapshot: EvidenceSnapshot, macro: MacroEvidence, previous:
   // Compare price with the prior confirmed swing level to detect breaks and failed retests.
   const price=snapshot.currentPrice;
   if(finite(price)){
-    const resistanceCandidates=previous.map(row=>row.asset_context??{}).filter(row=>finite(row.nearestResistance)&&finite(row.currentPrice)&&row.currentPrice<=row.nearestResistance);
-    const supportCandidates=previous.map(row=>row.asset_context??{}).filter(row=>finite(row.nearestSupport)&&finite(row.currentPrice)&&row.currentPrice>=row.nearestSupport);
+    const resistanceCandidates=previous.flatMap(row=>{
+      const asset=row.asset_context??{},level=asset.nearestResistance,priorPrice=asset.currentPrice;
+      return finite(level)&&finite(priorPrice)&&priorPrice<=level?[{level,priorPrice}]:[];
+    });
+    const supportCandidates=previous.flatMap(row=>{
+      const asset=row.asset_context??{},level=asset.nearestSupport,priorPrice=asset.currentPrice;
+      return finite(level)&&finite(priorPrice)&&priorPrice>=level?[{level,priorPrice}]:[];
+    });
+    const latestPreviousPrice=previous[0]?.asset_context?.currentPrice;
     for(const candidate of resistanceCandidates){
-      const level=Number(candidate.nearestResistance);
-      const crossedAbove=previous.some(row=>finite(row.asset_context?.currentPrice)&&row.asset_context.currentPrice>level*1.001);
-      if(price>level*1.001&&previous[0]?.asset_context?.currentPrice<=level*1.001)add(bullish,"resistance_break",1.5);
+      const level=candidate.level;
+      const crossedAbove=previous.some(row=>{const p=row.asset_context?.currentPrice;return finite(p)&&p>level*1.001;});
+      if(price>level*1.001&&finite(latestPreviousPrice)&&latestPreviousPrice<=level*1.001)add(bullish,"resistance_break",1.5);
       if(crossedAbove&&price<level&&(level-price)/level<=0.015)add(bearish,"failed_resistance_retest",1.5);
     }
     for(const candidate of supportCandidates){
-      const level=Number(candidate.nearestSupport);
-      const crossedBelow=previous.some(row=>finite(row.asset_context?.currentPrice)&&row.asset_context.currentPrice<level*0.999);
-      if(price<level*0.999&&previous[0]?.asset_context?.currentPrice>=level*0.999)add(bearish,"support_break",1.5);
+      const level=candidate.level;
+      const crossedBelow=previous.some(row=>{const p=row.asset_context?.currentPrice;return finite(p)&&p<level*0.999;});
+      if(price<level*0.999&&finite(latestPreviousPrice)&&latestPreviousPrice>=level*0.999)add(bearish,"support_break",1.5);
       if(crossedBelow&&price>level&&(price-level)/level<=0.015)add(bullish,"successful_support_reclaim",1.5);
     }
   }
