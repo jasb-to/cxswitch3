@@ -66,3 +66,36 @@ test("bullish higher-high and higher-low structure contributes independent evide
   assert.equal(result.bullishScore, 4.5);
   assert.equal(result.stage, "DEVELOPING");
 });
+
+test("trendline proximity starts bearish pressure before a formal break", () => {
+  const result = evaluateProgressiveMarketIntelligence({
+    asset: { dailyDirection: "SHORT", trendlineDistancePct: 0.45, fourHourMomentumPct: -0.1 },
+    macro: { regime: "MIXED" }
+  });
+  assert.equal(result.direction, "BEARISH");
+  assert.equal(result.stage, "WATCH");
+  assert.ok(result.bearishEvidence.includes("trendline_pressure"));
+});
+
+test("a failed resistance retest adds bearish evidence without waiting for another indicator", () => {
+  const result = evaluateProgressiveMarketIntelligence({
+    asset: { currentPrice: 99, dailyDirection: "SHORT" },
+    macro: { regime: "MIXED" },
+    previous: [{ asset_context: { currentPrice: 101, nearestResistance: 100 }, macro_context: { regime: "MIXED" } }]
+  });
+  assert.equal(result.direction, "BEARISH");
+  assert.ok(result.bearishEvidence.includes("failed_resistance_retest"));
+});
+
+test("repeated scans of the same closed 4H candle do not manufacture persistence", () => {
+  const previous = Array.from({ length: 4 }, () => ({
+    asset_context: { latestCandleTimestamp: 123456, dailyCondition: "DETERIORATING", fourHourMomentumPct: -0.8 },
+    macro_context: { regime: "MIXED" }
+  }));
+  const result = evaluateProgressiveMarketIntelligence({
+    asset: { dailyCondition: "DETERIORATING", fourHourMomentumPct: -0.8, latestCandleTimestamp: 123456 },
+    macro: { regime: "MIXED" },
+    previous
+  });
+  assert.equal(result.bearishScore, 3);
+});
