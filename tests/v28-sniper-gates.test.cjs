@@ -107,17 +107,21 @@ test("V29 entry candle timestamp survives compact active-state persistence", () 
   assert.match(management, /s\.entryCandleTimestamp\?\?s\.context\?\.closed4hTimestamp/);
 });
 
-test("V29 research replay matches production entry, fill and fixed-exit rules", () => {
-  assert.match(replay, /function dailyDirection\(candles\)/);
-  assert.match(replay, /k < 20/);
-  assert.match(replay, /k > 80/);
-  assert.match(replay, /entry = next\.open/);
-  assert.match(replay, /entry - 2 \* volatility/);
-  assert.match(replay, /entry \+ TARGET_ATR_MULTIPLIER \* volatility/);
-  assert.match(replay, /if \(stopHit\)/);
-  assert.match(replay, /else if \(targetHit\)/);
-  assert.match(workflow, /Run Kraken V29 minimal EMA\/Stoch historical replay/);
-  assert.match(workflow, /artifacts\/minimal-ema-stoch-replay\.json/);
+test("V29 replay mirrors the production entry, next-open fill and fixed 2x/5x ATR exits", () => {
+  assert.match(replay, /export function evaluateV29Entry/);
+  assert.match(replay, /filter\\(bars => bars\\.length === 6\\)/);
+  assert.match(replay, /currentK < 20/);
+  assert.match(replay, /currentK > 80/);
+  assert.match(replay, /currentK > previousK/);
+  assert.match(replay, /currentK < previousK/);
+  assert.match(replay, /pivot \\|\\| macd/);
+  assert.match(replay, /fillPrice = next\\.open/);
+  assert.match(replay, /2 \\* volatility/);
+  assert.match(replay, /TARGET_ATR_MULTIPLIER = 5/);
+  assert.match(replay, /if \\(stopHit\\)/);
+  assert.match(replay, /else if \\(targetHit\\)/);
+  assert.match(workflow, /Run exact production V29 historical replay/);
+  assert.match(workflow, /artifacts\\/minimal-ema-stoch-replay\\.json/);
 });
 
 test("application identifies itself as V29 and publishes its 5x ATR target", () => {
