@@ -15,7 +15,7 @@ test("hot KV history is capped at 100 while retaining active signals first", () 
 });
 
 test("dashboard history merges archived trades with recent KV observations without mutating the archive", () => {
-  assert.ok(state.includes("export async function getDashboardSignalHistory()"));
+  assert.ok(state.includes("export async function getDashboardSignalHistory(recentOverride?:SignalHistoryEntry[])"));
   assert.ok(state.includes('from("trade_history")'));
   assert.ok(state.includes("DASHBOARD_HISTORY_MAX = 150"));
   assert.ok(state.includes("merged.set(entry.id,entry)"));
