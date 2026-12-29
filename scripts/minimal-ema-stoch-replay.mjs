@@ -211,8 +211,8 @@ function metrics(trades, bps) {
     profitFactor: gl ? +(gw / gl).toFixed(3) : gw ? "Infinity" : null,
     averageWinPct: wins.length ? +mean(wins).toFixed(3) : null,
     averageLossPct: losses.length ? +mean(losses).toFixed(3) : null,
-    maxDrawdownTradePct: +maxDrawdown.toFixed(2),
-    netTradeReturnPct: +rs.reduce((s, x) => s + x, 0).toFixed(2)
+    maxCumulativeTradeReturnDrawdownPct: +maxDrawdown.toFixed(2),
+    sumOfTradeReturnsPct: +rs.reduce((s, x) => s + x, 0).toFixed(2)
   };
 }
 
@@ -283,7 +283,7 @@ async function main() {
   }
   if (runs.length < 5) throw new Error(`Only ${runs.length} pairs; need at least five`);
   const all = runs.flatMap(r => r.baseline.trades).sort((a, b) => a.entryTimestamp - b.entryTimestamp);
-  const oos = runs.flatMap(r => r.baseline.trades.filter(t => t.entryTimestamp >= r.baseline.splitTimestamp));
+  const oos = runs.flatMap(r => r.baseline.trades.filter(t => t.entryTimestamp >= r.baseline.splitTimestamp)).sort((a, b) => a.entryTimestamp - b.entryTimestamp);
   const report = {
     generatedAt: new Date().toISOString(),
     source: "Kraken public Spot OHLC, closed 4H bars; up to 720 candles per pair",
@@ -294,11 +294,16 @@ async function main() {
       nonGatingContext: "Trendline, BTC/macro context, progressive intelligence, ENTRY_2 and ADD do not gate the V29 ENTRY_1 replay."
     },
     coverage: runs.map(r => ({ pair: r.baseline.pair, bars: r.baseline.bars, from: r.baseline.from, to: r.baseline.to, trades: r.baseline.trades.length })),
+    perPairOutOfSample: runs.map(r => {
+      const pairTrades = r.baseline.trades.filter(t => t.entryTimestamp >= r.baseline.splitTimestamp).sort((a, b) => a.entryTimestamp - b.entryTimestamp);
+      return { pair: r.baseline.pair, sampleTrades: pairTrades.length, results: COST_BPS.map(bps => ({ roundTripCostBps: bps, metrics: metrics(pairTrades, bps) })) };
+    }),
     methodology: {
       warmup: "At least 25 completed UTC daily bars; Stoch RSI and MACD must also have sufficient history.",
       fill: "Next 4H candle open after the signal candle closes.",
       costs: "0, 10, 20 and 40 round-trip basis points deducted per completed trade.",
       outOfSample: "Last 30% of each pair's post-warmup period; fixed V29 rules, no parameter optimisation.",
+      aggregation: "Combined trade metrics use chronological order. Expectancy and profit factor are per-trade percentage statistics. Sum-of-trade-return and cumulative-return drawdown figures are unweighted, non-compounded diagnostics, not portfolio returns or portfolio drawdown.",
       concurrency: "At most one open position per pair; isolated per-pair results, not a portfolio-level capital allocation simulation.",
       execution: "OHLC-only. Stop is prioritised if stop and target are both touched in the same 4H candle. Does not simulate alert-dispatch latency, spread, partial fills or exchange execution.",
       limitations: "Kraken spot history is used for the 10 supported markets in this replay. LIGHTER is not included if Kraken has no matching spot market. Results are historical research, not a forecast or guarantee."
