@@ -15,7 +15,7 @@ This layer is deterministic, observational context. It MUST NOT suppress, delay,
 - Developing daily EMA context only uses UTC days containing all six closed 4H candles; incomplete daily candles are excluded.
 - 4H momentum and EMA positioning are descriptive measurements, not trade conditions.
 - Latest closed 4H candle direction and close location show where price finished within its high/low range.
-- Relative volume compares the latest closed 4H candle with the average volume of up to the preceding 20 closed 4H candles.
+- Relative volume compares the latest closed 4H candle with the average of the preceding 20 closed 4H candles; it remains unavailable until at least 10 prior volume observations exist.
 - A liquidity sweep is explicitly defined as a latest-candle break and reclaim/rejection of the preceding 20-candle range high or low. It is a simple proxy, not order-book or exchange-wide liquidity data.
 - Nearest confirmed 4H swing support/resistance and distance from current price are recorded when available.
 - BTC 4H momentum and lower-high/lower-low structure are included as wider-market price context.
