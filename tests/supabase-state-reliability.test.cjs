@@ -95,7 +95,7 @@ test("Telegram send is bounded and ambiguous delivery keeps the dedupe claim", (
 });
 
 test("dashboard restores active-trade context from history rather than active KV", () => {
-  assert.ok(signals.includes("const historyById=new Map(signalHistory.map((h:any)=>[h.id,h]))"));
+  assert.ok(signals.includes("const historyById=new Map(recentSignalHistory.map((h:any)=>[h.id,h]))"));
   assert.ok(signals.includes("context:s.context??historical?.context"));
   assert.ok(signals.includes("const enrichedActive=activeForDisplay.map((s:any)=>"));
 });
