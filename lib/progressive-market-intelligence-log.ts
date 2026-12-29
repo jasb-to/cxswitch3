@@ -91,12 +91,13 @@ export async function replayProgressiveMarketIntelligence(): Promise<{
   const groups=new Map<string,{r4:number[];r24:number[]}>();
   let observationCount=0;
   for(const rows of bySymbol.values()){
-    const bars:any[]=[];const seen=new Set<number>();
+    const byClosedBar=new Map<number,any>(),withoutBarTimestamp:any[]=[];
     for(const row of rows){
       const ts=row.asset_context?.latestCandleTimestamp;
-      if(typeof ts==="number"&&Number.isFinite(ts)){if(seen.has(ts))continue;seen.add(ts);}
-      bars.push(row);
+      if(typeof ts==="number"&&Number.isFinite(ts))byClosedBar.set(ts,row);
+      else withoutBarTimestamp.push(row);
     }
+    const bars=[...byClosedBar.values(),...withoutBarTimestamp].sort((a,b)=>String(a.observed_at).localeCompare(String(b.observed_at)));
     observationCount+=bars.length;
     for(let i=0;i<bars.length;i++){
       const row=bars[i],price=Number(row.price);
