@@ -47,7 +47,8 @@ export async function sendAlert(signal:any){
     " | token 4H "+showPct(context.fourHourMomentumPct)+
     " | rel vol "+(typeof context.relativeVolume4h==="number"?showNumber(context.relativeVolume4h)+"x":"—")+
     " | "+String(context.latestCandleDirection||"UNAVAILABLE")+" candle, close "+showNumber(context.latestCandleCloseLocationPct,0)+"% of range"+
-    " | "+sweep:"";
+    " | prev "+String(context.previousCandleDirection||"UNAVAILABLE")+" close "+showNumber(context.previousCandleCloseLocationPct,0)+"%"+
+    " | close Δ "+showPct(context.latestCandleCloseChangePct)+" | "+sweep:"";
   const lines=[
     `${emoji} CX SWITCH V${CXSWITCH_VERSION} SIMPLE — ${type}`,
     ...(signal.testOnly===true?["🧪 TEST ONLY — NOT A TRADING SIGNAL",""]:[]),
