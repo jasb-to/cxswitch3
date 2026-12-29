@@ -2,9 +2,9 @@ name: CXSwitch CI
 
 on:
   push:
-    branches: [fix/v28-entry-exit-consistency, fix/dashboard-momentum-hold-label, reset/original-v28-clean-rebuild]
+    branches: [fix/v28-entry-exit-consistency, fix/dashboard-momentum-hold-label, reset/original-v28-clean-rebuild, feat/market-context-observability-v2, feat/progressive-market-intelligence, fix/dashboard-simplification-v29-audit]
   pull_request:
-    branches: [main]
+    branches: [main, feat/market-context-observability-v2]
 
 permissions:
   contents: read
@@ -30,12 +30,12 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run regression suite
         run: pnpm test
-      - name: Run Kraken V29 minimal EMA/Stoch historical replay
+      - name: Run exact production V29 historical replay
         run: node scripts/minimal-ema-stoch-replay.mjs
-      - name: Upload V29 minimal strategy replay report
+      - name: Upload production V29 strategy replay report
         uses: actions/upload-artifact@v4
         with:
-          name: v29-minimal-ema-stoch-replay-report
+          name: production-v29-replay-report
           path: artifacts/minimal-ema-stoch-replay.json
           if-no-files-found: error
       - name: Run legacy V28 comparison replay

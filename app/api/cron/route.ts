@@ -4,11 +4,13 @@ import { getCandles, getCurrentPrice, krakenPairFormat, markKrakenOhlcPairSucces
 import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, getStochHistoryPointCount } from "@/lib/strategy";
 import type { Signal } from "@/lib/strategy";
 import { CXSWITCH_VERSION } from "@/lib/version";
-import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, getMarketData, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout } from "@/lib/state";
+import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, getMarketData, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout, appendStrategyActivityHistory } from "@/lib/state";
 import { sendAlert, sendManagementAlert } from "@/lib/telegram";
 import { narratePairState, runJarvis, reviewFiredSignal } from "@/lib/jarvis";
 import { runReadOnlyResearchObservers } from "@/lib/read-only-research";
 import { fetchMacroMarketContext, buildAssetMarketContext } from "@/lib/market-intelligence";
+import { appendMarketContextObservation } from "@/lib/market-context-observation-log";
+import { recordProgressiveMarketAssessment } from "@/lib/progressive-market-intelligence-log";
 
 export const dynamic="force-dynamic";
 export const revalidate=0;
@@ -390,15 +392,22 @@ export async function GET(request:Request){
   const snapshot:any=result.market||getMarketSnapshot(pair,c1,c4,c15);
   snapshot.currentPrice=price;
   const btcReferenceCandles=candleByPair.get("BTC")?.c4??[];
-  const assetContext=buildAssetMarketContext(c4,price,String(snapshot.dailyDirection||"NEUTRAL"),btcReferenceCandles,Number(snapshot.stochK4h));
+  let assetContext:any=null;
+  try{
+    assetContext=buildAssetMarketContext(c4,price,String(snapshot.dailyDirection||"NEUTRAL"),btcReferenceCandles,Number(snapshot.stochK4h));
+    console.log(`[MARKET CONTEXT] ${pair} | ${assetContext.contextSummary}`);
+  }catch(contextError){
+    // Advisory calculations are isolated from signal generation and dispatch.
+    console.warn(`[MARKET CONTEXT] ${pair} unavailable; V29 continues without context:`,String(contextError));
+  }
   snapshot.marketIntelligence=macroMarketContext;
-  snapshot.marketContext=assetContext;
-  console.log(`[MARKET CONTEXT] ${pair} | ${assetContext.contextSummary}`);
   const trendlinePrice=Number(snapshot.trendlinePrice);
   const liveTrendlineDistancePct=Number.isFinite(trendlinePrice)&&trendlinePrice>0?Math.abs(price-trendlinePrice)/trendlinePrice*100:null;
   snapshot.trendlineDistancePct=liveTrendlineDistancePct;
   snapshot.distToTrendline=liveTrendlineDistancePct;
   snapshot.trendlineDistancePrice=price;
+  const progressiveContext={...(assetContext??{}),trendlineDistancePct:liveTrendlineDistancePct,dailyDirection:snapshot.dailyDirection,currentPrice:price,latestCandleTimestamp:c4.at(-1)?.timestamp??null};
+  snapshot.marketContext=progressiveContext;
   snapshot.momentumCandles4h=c4.slice(-220);
   stateMarket=snapshot;
   const canonicalDailyDirection=String(snapshot.dailyDirection||"NEUTRAL");
@@ -415,6 +424,27 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.filter(x=>x.startsWith("[SWINGS]")||x.startsWith("[TL]")||x.startsWith("[TL POINTS]")).forEach(x=>console.log(x));
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
+  // ENTRY_2 and ADD are setup-context observations, never positions or Telegram alerts.
+  // Deduplicate by the closed 4H candle so repeated cron scans do not inflate history.
+  const activityBarTimestamp=Number(c4.at(-1)?.timestamp??0);
+  for(const activityLine of Array.isArray(snapshot.strategyActivity)?snapshot.strategyActivity:[]){
+    const activityMatch=/^(ENTRY_2|ADD)\s+(LONG|SHORT)\b/.exec(String(activityLine));
+    if(!activityMatch||!Number.isFinite(activityBarTimestamp)||activityBarTimestamp<=0)continue;
+    try{
+      await appendStrategyActivityHistory({
+        id:`${pair}_${activityMatch[1]}_${activityMatch[2]}_${activityBarTimestamp}`,
+        pair,
+        direction:activityMatch[2] as "LONG"|"SHORT",
+        type:activityMatch[1] as "ENTRY_2"|"ADD",
+        price,
+        timestamp:started,
+        version:CXSWITCH_VERSION,
+        context:{closed4hTimestamp:activityBarTimestamp,description:String(activityLine)}
+      });
+    }catch(activityHistoryError){
+      console.warn(`[HISTORY] ${pair} ${activityMatch[1]} observation could not be stored; V29 continues:`,String(activityHistoryError));
+    }
+  }
   let signal=result.signal;
   let fillSuppressionStatus:string|null=null;
   // The research replay enters at the next 4H candle open. Reprice the alert
@@ -443,6 +473,38 @@ export async function GET(request:Request){
     }
   }
   dispatchPairSignal=signal;
+  // Append-only sidecar record for every successfully evaluated market on this cron scan.
+  // Failures are isolated: observation persistence can never gate V29 or Telegram delivery.
+  let progressiveAssessment:any=null;
+  try{
+    progressiveAssessment=await recordProgressiveMarketAssessment({
+      symbol:pair,
+      observedAt:new Date(started).toISOString(),
+      assetContext:progressiveContext,
+      macroContext:macroMarketContext
+    });
+    console.log(`[PROGRESSIVE INTELLIGENCE] ${pair} ${progressiveAssessment.direction} ${progressiveAssessment.stage} bull=${progressiveAssessment.bullishScore} bear=${progressiveAssessment.bearishScore}`);
+  }catch(progressiveError){
+    console.warn(`[PROGRESSIVE INTELLIGENCE] ${pair} assessment failed; V29 continues unchanged:`,String(progressiveError));
+  }
+  try{
+    await appendMarketContextObservation({
+      runId:String(started),
+      symbol:pair,
+      observedAt:new Date(started).toISOString(),
+      price,
+      marketRegime:macroMarketContext.regime,
+      signalDirection:signal?.direction??null,
+      signalType:signal?.type??null,
+      signalEntry:signal?.entry??null,
+      signalStop:signal?.stop??null,
+      signalTarget:signal?.tp2??null,
+      macroContext:macroMarketContext,
+      assetContext:{...progressiveContext,progressiveAssessment}
+    });
+  }catch(observationError){
+    console.warn(`[MARKET INTELLIGENCE] ${pair} observation write failed; V29 continues unchanged:`,String(observationError));
+  }
   if(signal){snapshot.strategyStatus=`FIRED — ${signal.type} ${signal.direction}`;console.log(`[SIGNAL DECISION] ${pair} status=fired type=${signal.type} direction=${signal.direction} id=${signal.id}`);}
   else {const blocked=dbg.find((x:string)=>x.startsWith("[SIGNAL BLOCKED]"))||dbg.find((x:string)=>x.startsWith("[WAIT]"))||gateDebug;snapshot.strategyStatus=fillSuppressionStatus?`WAIT — ${fillSuppressionStatus}`:blocked?`WAIT — ${blocked.replace(/^\[[^\]]+\]\s*/, "")}`:"WAIT — no Signal object returned";console.log(`[SIGNAL DECISION] ${pair} status=not_fired reason=${snapshot.strategyStatus}`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${snapshot.alignedDirection||"NONE"} status=suppressed reason=no_signal_object detail=${snapshot.strategyStatus}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=no_signal_object detail=${snapshot.strategyStatus}`);}
   if(!signal){
@@ -480,16 +542,18 @@ export async function GET(request:Request){
   if(!claimed){console.log(`[PAIR] ${pair} — ${signal.type} blocked: lifecycle alert already claimed (${alertKey})`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${signal.direction} status=suppressed reason=lifecycle_alert_already_claimed key=${alertKey}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=lifecycle_alert_already_claimed`);alerts.push({pair,direction:signal.direction,type:signal.type,status:"telegram_deduped_blocked"});return;}
   telegramClaimed=true;claimedTelegramKey=alertKey;
   dispatchStage="jarvis_review";
-  const jarvisReview=await reviewFiredSignal(signal,snapshot);
-  if(jarvisReview?.verdict==="VETO"){
-    await releaseTelegramAlert(alertKey);telegramClaimed=false;
-    console.log(`[ALERT DISPATCH] pair=${pair} direction=${signal.direction} status=suppressed reason=jarvis_veto`);
-    console.log(`[STATE ADD] pair=${pair} status=skipped reason=jarvis_veto`);
-    console.log(`[JARVIS] ${pair} — ${signal.type} ${signal.direction} vetoed: ${jarvisReview.reason}`);
-    alerts.push({pair,direction:signal.direction,type:signal.type,status:"jarvis_veto",reason:jarvisReview.reason});
-    return;
-  }
-  // No live-momentum veto: the tested strategy is based on the closed 4H Stoch extreme.
+  let jarvisReview:any=null;
+  try{jarvisReview=await reviewFiredSignal(signal,snapshot);}
+  catch(reviewError){console.warn(`[JARVIS] ${pair} advisory review unavailable; V29 alert continues:`,String(reviewError));}
+  // Advisory snapshots are attached for forward evaluation and display only.
+  // Neither JARVIS nor market context is permitted to veto, delay, resize, or alter V29.
+  (signal as any).context={
+    ...((signal as any).context??{}),
+    marketIntelligence:macroMarketContext,
+    marketContext:assetContext
+  };
+  console.log(`[MARKET CONTEXT] ${pair} attached to signal history; observational only`);
+  // No live-momentum veto: V29 remains the sole authority for entry decisions.
   dispatchStage="telegram_send";telegramSendStarted=true;
   try{
     

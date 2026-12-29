@@ -53,8 +53,8 @@ test("stop-hit Telegram alerts require the original stop threshold to be reached
   assert.match(route, /kind:"STOP_HIT",price:exitPrice,stop,reason:"sl_hit"/);
 });
 
-test("Telegram entry sender permits only ENTRY_1 and ENTRY_2", () => {
-  assert.match(telegram, /type!=="ENTRY_1"&&type!=="ENTRY_2"/);
+test("Telegram entry sender permits only trade-ready ENTRY_1", () => {
+  assert.match(telegram, /type!=="ENTRY_1"/);
   assert.match(route, /signalType:signal\.type/);
 });
 

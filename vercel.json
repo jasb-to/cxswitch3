@@ -3,7 +3,9 @@
   "installCommand": "corepack enable && corepack prepare pnpm@9.15.9 --activate && pnpm install --frozen-lockfile",
   "git": {
     "deploymentEnabled": {
-      "main": true
+      "main": true,
+      "feat/market-context-observability-v2": true,
+      "fix/dashboard-simplification-v29-audit": true
     }
   },
   "trailingSlash": false
