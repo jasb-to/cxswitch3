@@ -2,7 +2,7 @@ name: CXSwitch CI
 
 on:
   push:
-    branches: [fix/v28-entry-exit-consistency, fix/dashboard-momentum-hold-label, reset/original-v28-clean-rebuild, feat/market-context-observability-v2, feat/progressive-market-intelligence, fix/dashboard-simplification-v29-audit]
+    branches: [main, fix/v28-entry-exit-consistency, fix/dashboard-momentum-hold-label, reset/original-v28-clean-rebuild, feat/market-context-observability-v2, feat/progressive-market-intelligence]
   pull_request:
     branches: [main, feat/market-context-observability-v2]
 
