@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { evaluateProgressiveMarketIntelligence, type EvidenceSnapshot, type MacroEvidence, type ProgressiveAssessment } from "./progressive-market-intelligence";
+import { evaluateProgressiveMarketIntelligence, resolveClosed4hBarTimestamp, type EvidenceSnapshot, type MacroEvidence, type ProgressiveAssessment } from "./progressive-market-intelligence";
 
 let client: SupabaseClient<any> | null = null;
 function getClient(): SupabaseClient<any> {
@@ -20,20 +20,17 @@ export async function recordProgressiveMarketAssessment(input: {
   const db = getClient();
   const { data, error: readError } = await db
     .from("market_context_observations")
-    .select("asset_context,macro_context")
+    .select("observed_at,asset_context,macro_context")
     .eq("symbol", input.symbol)
     .order("observed_at", { ascending: false })
     .limit(200);
   if (readError) throw new Error("Could not load progressive evidence history: " + readError.message);
 
-  const previousRows = (data ?? []).filter((row: any) => {
-    const currentBar = input.assetContext.latestCandleTimestamp;
-    const priorBar = row.asset_context?.latestCandleTimestamp;
-    return !Number.isFinite(currentBar) || !Number.isFinite(priorBar) || priorBar !== currentBar;
-  }).map((row: any) => ({
-      asset_context: row.asset_context ?? {},
-      macro_context: row.macro_context ?? {}
-    }));
+  const currentBar=input.assetContext.latestCandleTimestamp;
+  const previousRows=(data??[]).map((row:any)=>{
+    const priorBar=resolveClosed4hBarTimestamp(row.asset_context?.latestCandleTimestamp,row.observed_at);
+    return {asset_context:{...(row.asset_context??{}),latestCandleTimestamp:priorBar},macro_context:row.macro_context??{}};
+  }).filter((row:any)=>!Number.isFinite(currentBar)||row.asset_context.latestCandleTimestamp!==currentBar);
   const assessment = evaluateProgressiveMarketIntelligence({
     asset: input.assetContext,
     macro: input.macroContext,
@@ -83,9 +80,10 @@ export async function replayProgressiveMarketIntelligence(): Promise<{
     .order("observed_at",{ascending:false}).limit(10000);
   if(error)throw new Error("Could not load replay observations: "+error.message);
   const bySymbol=new Map<string,any[]>();
-  for(const row of [...(data??[])].reverse()){
-    const key=String(row.symbol??"");
+  for(const raw of [...(data??[])].reverse()){
+    const key=String(raw.symbol??"");
     if(!key)continue;
+    const row={...raw,asset_context:{...(raw.asset_context??{}),latestCandleTimestamp:resolveClosed4hBarTimestamp(raw.asset_context?.latestCandleTimestamp,raw.observed_at)}};
     const list=bySymbol.get(key)??[];list.push(row);bySymbol.set(key,list);
   }
   const groups=new Map<string,{r4:number[];r24:number[]}>();
