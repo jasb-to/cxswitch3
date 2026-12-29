@@ -42,10 +42,12 @@ export interface AssetMarketContext {
   nearestResistance: number | null;
   nearestResistanceDistancePct: number | null;
   lowerHighsLowerLows: boolean;
+  higherHighsHigherLows: boolean;
   bounceAssessment: "COUNTERTREND_BOUNCE" | "RECOVERY_ATTEMPT" | "WEAKENING" | "NO_BOUNCE" | "UNAVAILABLE";
   btcFourHourMomentumPct: number | null;
   btcLowerHighsLowerLows: boolean;
   contextSummary: string;
+  latestCandleTimestamp: number | null;
 }
 
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -74,6 +76,12 @@ function lowerHighsAndLows(candles: Candle[]): boolean {
   return recent.length >= 4 &&
     recent[3].high < recent[2].high && recent[2].high < recent[1].high &&
     recent[3].low < recent[2].low && recent[2].low < recent[1].low;
+}
+function higherHighsAndLows(candles: Candle[]): boolean {
+  const recent = candles.slice(-4);
+  return recent.length >= 4 &&
+    recent[3].high > recent[2].high && recent[2].high > recent[1].high &&
+    recent[3].low > recent[2].low && recent[2].low > recent[1].low;
 }
 
 export async function fetchMacroMarketContext(previous?: MacroMarketContext | null): Promise<MacroMarketContext> {
@@ -218,6 +226,7 @@ export function buildAssetMarketContext(
   const resistanceDistance = levels.resistance !== null && currentPrice > 0 ? (levels.resistance-currentPrice)/currentPrice*100 : null;
 
   const lowerHighsLowerLows = lowerHighsAndLows(candles);
+  const higherHighsHigherLows = higherHighsAndLows(candles);
   const btcCloses = btcCandles4h.filter(c=>finite(c.close)&&c.close>0).map(c=>c.close);
   const btcMomentum = btcCloses.length >= 4 ? percentChange(btcCloses.at(-1)!,btcCloses.at(-4)!) : null;
   const btcLowerHighsLowerLows = lowerHighsAndLows(btcCandles4h.filter(c=>finite(c.high)&&finite(c.low)));
@@ -257,7 +266,8 @@ export function buildAssetMarketContext(
     sweptPreviousLowAndReclaimed: sweptLow, sweptPreviousHighAndRejected: sweptHigh,
     nearestSupport: levels.support, nearestSupportDistancePct: supportDistance,
     nearestResistance: levels.resistance, nearestResistanceDistancePct: resistanceDistance,
-    lowerHighsLowerLows, bounceAssessment, btcFourHourMomentumPct: btcMomentum,
-    btcLowerHighsLowerLows, contextSummary
+    lowerHighsLowerLows, higherHighsHigherLows, bounceAssessment, btcFourHourMomentumPct: btcMomentum,
+    btcLowerHighsLowerLows, contextSummary,
+    latestCandleTimestamp: finite(latest?.timestamp) ? latest.timestamp : null
   };
 }
