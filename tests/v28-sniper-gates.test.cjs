@@ -118,6 +118,9 @@ test("V29 replay mirrors the production entry, next-open fill and fixed 2x/5x AT
   assert.ok(replay.includes("fillPrice = next.open"));
   assert.ok(replay.includes("const STOP_ATR_MULTIPLIER = 2;"));
   assert.ok(replay.includes("const TARGET_ATR_MULTIPLIER = 5;"));
+  assert.ok(replay.includes("perPairOutOfSample"));
+  assert.ok(replay.includes(".sort((a, b) => a.entryTimestamp - b.entryTimestamp)"));
+  assert.ok(replay.includes("not portfolio returns or portfolio drawdown"));
   assert.ok(replay.includes("if (stopHit)"));
   assert.ok(replay.includes("else if (targetHit)"));
   assert.ok(workflow.includes("Run exact production V29 historical replay"));
