@@ -88,7 +88,7 @@ function stochK(closes) {
   }
   const smoothed = [];
   for (let i = 2; i < raw.length; i++) smoothed.push(mean(raw.slice(i - 2, i + 1)));
-  return smoothed.length ? Math.round(smoothed.at(-1) * 10) / 10 : 50;
+  return smoothed.length >= 3 ? Math.round(smoothed.at(-1) * 10) / 10 : 50;
 }
 
 function atr(candles, period = 14) {
