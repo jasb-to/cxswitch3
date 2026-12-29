@@ -390,10 +390,16 @@ export async function GET(request:Request){
   const snapshot:any=result.market||getMarketSnapshot(pair,c1,c4,c15);
   snapshot.currentPrice=price;
   const btcReferenceCandles=candleByPair.get("BTC")?.c4??[];
-  const assetContext=buildAssetMarketContext(c4,price,String(snapshot.dailyDirection||"NEUTRAL"),btcReferenceCandles,Number(snapshot.stochK4h));
+  let assetContext:any=null;
+  try{
+    assetContext=buildAssetMarketContext(c4,price,String(snapshot.dailyDirection||"NEUTRAL"),btcReferenceCandles,Number(snapshot.stochK4h));
+    console.log(`[MARKET CONTEXT] ${pair} | ${assetContext.contextSummary}`);
+  }catch(contextError){
+    // Advisory calculations are isolated from signal generation and dispatch.
+    console.warn(`[MARKET CONTEXT] ${pair} unavailable; V29 continues without context:`,String(contextError));
+  }
   snapshot.marketIntelligence=macroMarketContext;
   snapshot.marketContext=assetContext;
-  console.log(`[MARKET CONTEXT] ${pair} | ${assetContext.contextSummary}`);
   const trendlinePrice=Number(snapshot.trendlinePrice);
   const liveTrendlineDistancePct=Number.isFinite(trendlinePrice)&&trendlinePrice>0?Math.abs(price-trendlinePrice)/trendlinePrice*100:null;
   snapshot.trendlineDistancePct=liveTrendlineDistancePct;
@@ -480,7 +486,9 @@ export async function GET(request:Request){
   if(!claimed){console.log(`[PAIR] ${pair} — ${signal.type} blocked: lifecycle alert already claimed (${alertKey})`);console.log(`[ALERT DISPATCH] pair=${pair} direction=${signal.direction} status=suppressed reason=lifecycle_alert_already_claimed key=${alertKey}`);console.log(`[STATE ADD] pair=${pair} status=skipped reason=lifecycle_alert_already_claimed`);alerts.push({pair,direction:signal.direction,type:signal.type,status:"telegram_deduped_blocked"});return;}
   telegramClaimed=true;claimedTelegramKey=alertKey;
   dispatchStage="jarvis_review";
-  const jarvisReview=await reviewFiredSignal(signal,snapshot);
+  let jarvisReview:any=null;
+  try{jarvisReview=await reviewFiredSignal(signal,snapshot);}
+  catch(reviewError){console.warn(`[JARVIS] ${pair} advisory review unavailable; V29 alert continues:`,String(reviewError));}
   // Advisory snapshots are attached for forward evaluation and display only.
   // Neither JARVIS nor market context is permitted to veto, delay, resize, or alter V29.
   (signal as any).context={
