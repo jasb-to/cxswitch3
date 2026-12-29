@@ -48,7 +48,9 @@ test("Telegram sends only trade-ready ENTRY_1 alerts", () => {
 });
 
 test("trade history shows the latest 25 records without hiding manual-reset history", () => {
-  assert.ok(page.includes("history.slice().sort((a,b)=>b.timestamp-a.timestamp).slice(0,25)"));
+  assert.ok(page.includes("latestTradeHistory=sortedHistory.filter(h=>h.status!==\"OBSERVATION\").slice(0,25)"));
+  assert.ok(page.includes("setupActivityHistory=sortedHistory.filter(h=>h.status===\"OBSERVATION\")"));
+  assert.ok(page.includes("historyRows.map((h,i)=>"));
   assert.ok(!page.includes("history.filter(h=>{const pair=h.pair;return h.timestamp>(cardResets[pair]??0)}"));
   assert.ok(page.includes('h.status==="OBSERVATION"?"OBSERVATION · NO TRADE"'));
 });
