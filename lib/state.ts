@@ -51,6 +51,7 @@ function getSignalHistoryClient(): any {
   return signalHistoryClient;
 }
 const SIGNAL_HISTORY_MAX = 100;
+const DASHBOARD_HISTORY_MAX = 150;
 const HISTORY_CACHE_MIGRATED_KEY = "cxswitch:signal_history_cache_v1";
 async function getSignalHistoryEntry(id: string): Promise<SignalHistoryEntry | undefined> {
   const { data, error } = await getSignalHistoryClient().from("signal_history_log")
@@ -311,7 +312,7 @@ export async function getSignalHistory():Promise<SignalHistoryEntry[]>{
     const migrated=await redis.get<boolean>(HISTORY_CACHE_MIGRATED_KEY);
     if(!recent.length&&!migrated){
       const {data,error}=await getSignalHistoryClient().from("signal_history_log")
-        .select("record").order("signal_timestamp",{ascending:false}).limit(SIGNAL_HISTORY_MAX);
+        .select("record").order("signal_timestamp",{ascending:false}).limit(DASHBOARD_HISTORY_MAX);
       if(error)throw new Error(`Recent signal-history bootstrap failed: ${error.message}`);
       recent=(data??[]).map((row:any)=>row.record as SignalHistoryEntry).reverse();
       await redis.set(SIGNAL_HISTORY_KEY,recent);
@@ -363,7 +364,7 @@ export async function getDashboardSignalHistory():Promise<SignalHistoryEntry[]>{
       };
       if(archived.id&&archived.pair&&Number.isFinite(archived.timestamp))merged.set(archived.id,archived);
     }
-    return [...merged.values()].sort((a,b)=>b.timestamp-a.timestamp).slice(0,SIGNAL_HISTORY_MAX);
+    return [...merged.values()].sort((a,b)=>b.timestamp-a.timestamp).slice(0,DASHBOARD_HISTORY_MAX);
   }catch(error){
     console.warn("[HISTORY] Dashboard archive read failed; showing recent KV history only:",String(error));
     return recent.slice().sort((a,b)=>b.timestamp-a.timestamp).slice(0,SIGNAL_HISTORY_MAX);
