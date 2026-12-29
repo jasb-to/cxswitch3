@@ -50,7 +50,7 @@ function getSignalHistoryClient(): any {
   signalHistoryClient = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   return signalHistoryClient;
 }
-const SIGNAL_HISTORY_MAX = 50;
+const SIGNAL_HISTORY_MAX = 100;
 const HISTORY_CACHE_MIGRATED_KEY = "cxswitch:signal_history_cache_v1";
 async function getSignalHistoryEntry(id: string): Promise<SignalHistoryEntry | undefined> {
   const { data, error } = await getSignalHistoryClient().from("signal_history_log")
@@ -73,7 +73,7 @@ export interface ActiveTrade {
   holdAdvice?: { status: "healthy" | "warning" | "failed"; reason: string; newStop?: number; checkedAt: number };
 }
 
-export type HistoryStatus = "ACTIVE" | "TP_HIT" | "SL_HIT" | "FAILED" | "EXPIRED";
+export type HistoryStatus = "ACTIVE" | "TP_HIT" | "SL_HIT" | "FAILED" | "EXPIRED" | "OBSERVATION";
 export interface SignalHistoryEntry {
   id: string; pair: string; direction: "LONG" | "SHORT"; type: "ENTRY_1" | "ENTRY_2" | "ADD" | "REVERSAL_SHORT" | "REVERSAL_LONG";
   regime?: string;
@@ -429,9 +429,25 @@ export async function getLatestAlerts():Promise<Record<string,SignalHistoryEntry
   for(const [pair,alert] of Object.entries(latest)) if(!resets[pair] || alert.timestamp>resets[pair]) visible[pair]=alert;
   if(Object.keys(visible).length)return visible;
   const history=await getSignalHistory();const derived:Record<string,SignalHistoryEntry>={};
-  for(const h of history) if((!resets[h.pair]||h.timestamp>resets[h.pair])&&(!derived[h.pair]||h.timestamp>derived[h.pair].timestamp)) derived[h.pair]=h;
+  for(const h of history) if(h.status!=="OBSERVATION"&&(!resets[h.pair]||h.timestamp>resets[h.pair])&&(!derived[h.pair]||h.timestamp>derived[h.pair].timestamp)) derived[h.pair]=h;
   if(Object.keys(derived).length) await redis.set(LATEST_ALERTS_KEY,{...latest,...derived});
   return derived;
+}
+
+export async function appendStrategyActivityHistory(activity:{id:string;pair:string;direction:"LONG"|"SHORT";type:"ENTRY_2"|"ADD";price:number;timestamp:number;version:number;context?:any}):Promise<void>{
+  return runSignalHistoryMutation(async()=>{
+    const history=await getSignalHistory();
+    if(history.some(entry=>entry.id===activity.id))return;
+    if(!Number.isFinite(activity.price)||activity.price<=0)return;
+    const entry:SignalHistoryEntry={
+      id:activity.id,pair:activity.pair,direction:activity.direction,type:activity.type,
+      entry:activity.price,stop:0,target:0,rr:0,timestamp:activity.timestamp,
+      status:"OBSERVATION",version:activity.version,context:activity.context
+    };
+    history.push(entry);
+    await setSignalHistory(history);
+    console.log(`[HISTORY] Recorded ${activity.pair} ${activity.type} ${activity.direction} as non-trade observation`);
+  });
 }
 
 export async function appendSignalHistory(signal:Signal):Promise<void>{return runSignalHistoryMutation(async()=>{
