@@ -481,15 +481,15 @@ export async function GET(request:Request){
   telegramClaimed=true;claimedTelegramKey=alertKey;
   dispatchStage="jarvis_review";
   const jarvisReview=await reviewFiredSignal(signal,snapshot);
-  if(jarvisReview?.verdict==="VETO"){
-    await releaseTelegramAlert(alertKey);telegramClaimed=false;
-    console.log(`[ALERT DISPATCH] pair=${pair} direction=${signal.direction} status=suppressed reason=jarvis_veto`);
-    console.log(`[STATE ADD] pair=${pair} status=skipped reason=jarvis_veto`);
-    console.log(`[JARVIS] ${pair} — ${signal.type} ${signal.direction} vetoed: ${jarvisReview.reason}`);
-    alerts.push({pair,direction:signal.direction,type:signal.type,status:"jarvis_veto",reason:jarvisReview.reason});
-    return;
-  }
-  // No live-momentum veto: the tested strategy is based on the closed 4H Stoch extreme.
+  // Advisory snapshots are attached for forward evaluation and display only.
+  // Neither JARVIS nor market context is permitted to veto, delay, resize, or alter V29.
+  (signal as any).context={
+    ...((signal as any).context??{}),
+    marketIntelligence:macroMarketContext,
+    marketContext:assetContext
+  };
+  console.log(`[MARKET CONTEXT] ${pair} attached to signal history; observational only`);
+  // No live-momentum veto: V29 remains the sole authority for entry decisions.
   dispatchStage="telegram_send";telegramSendStarted=true;
   try{
     
