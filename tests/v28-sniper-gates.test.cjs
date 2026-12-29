@@ -108,20 +108,20 @@ test("V29 entry candle timestamp survives compact active-state persistence", () 
 });
 
 test("V29 replay mirrors the production entry, next-open fill and fixed 2x/5x ATR exits", () => {
-  assert.match(replay, /export function evaluateV29Entry/);
-  assert.match(replay, /filter\\(bars => bars\\.length === 6\\)/);
-  assert.match(replay, /currentK < 20/);
-  assert.match(replay, /currentK > 80/);
-  assert.match(replay, /currentK > previousK/);
-  assert.match(replay, /currentK < previousK/);
-  assert.match(replay, /pivot \\|\\| macd/);
-  assert.match(replay, /fillPrice = next\\.open/);
-  assert.match(replay, /2 \\* volatility/);
+  assert.ok(replay.includes("export function evaluateV29Entry"));
+  assert.ok(replay.includes("filter(bars => bars.length === 6)"));
+  assert.ok(replay.includes("currentK < 20"));
+  assert.ok(replay.includes("currentK > 80"));
+  assert.ok(replay.includes("currentK > previousK"));
+  assert.ok(replay.includes("currentK < previousK"));
+  assert.ok(replay.includes("const structuralReady = !!pivot || !!macd;"));
+  assert.ok(replay.includes("fillPrice = next.open"));
+  assert.ok(replay.includes("const STOP_ATR_MULTIPLIER = 2;"));
   assert.ok(replay.includes("const TARGET_ATR_MULTIPLIER = 5;"));
-  assert.match(replay, /if \\(stopHit\\)/);
-  assert.match(replay, /else if \\(targetHit\\)/);
+  assert.ok(replay.includes("if (stopHit)"));
+  assert.ok(replay.includes("else if (targetHit)"));
   assert.ok(workflow.includes("Run exact production V29 historical replay"));
-  assert.match(workflow, /artifacts\\/minimal-ema-stoch-replay\\.json/);
+  assert.ok(workflow.includes("artifacts/minimal-ema-stoch-replay.json"));
 });
 
 test("application identifies itself as V29 and publishes its 5x ATR target", () => {
