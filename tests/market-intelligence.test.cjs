@@ -33,6 +33,9 @@ test("market context measures closed-candle close location and relative volume w
   const result = buildAssetMarketContext(candles, 105, "LONG", candles, 15);
 
   assert.equal(result.latestCandleDirection, "BULLISH");
+  assert.equal(result.previousCandleDirection, "BULLISH");
+  assert.ok(result.latestCandleCloseChangePct > 0);
+  assert.ok(result.previousCandleCloseLocationPct > 0);
   assert.ok(Math.abs(result.latestCandleCloseLocationPct - (16 / 19) * 100) < 0.001);
   assert.equal(result.relativeVolume4h, 2);
   assert.equal(result.volumeCondition, "EXPANDING");
