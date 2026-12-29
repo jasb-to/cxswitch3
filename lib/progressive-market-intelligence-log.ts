@@ -73,3 +73,57 @@ export async function getLatestProgressiveAssessments(): Promise<Record<string, 
   }
   return result;
 }
+
+export async function replayProgressiveMarketIntelligence(): Promise<{
+  observations: number; markets: number; results: Array<{direction:string;stage:string;samples:number;avgNext4hPct:number|null;avgNext24hPct:number|null;positiveNext4hPct:number|null;positiveNext24hPct:number|null}>;
+}> {
+  const db=getClient();
+  const {data,error}=await db.from("market_context_observations")
+    .select("symbol,observed_at,price,asset_context,macro_context")
+    .order("observed_at",{ascending:true}).limit(10000);
+  if(error)throw new Error("Could not load replay observations: "+error.message);
+  const bySymbol=new Map<string,any[]>();
+  for(const row of data??[]){
+    const key=String(row.symbol??"");
+    if(!key)continue;
+    const list=bySymbol.get(key)??[];list.push(row);bySymbol.set(key,list);
+  }
+  const groups=new Map<string,{r4:number[];r24:number[]}>();
+  let observationCount=0;
+  for(const rows of bySymbol.values()){
+    const bars:any[]=[];const seen=new Set<number>();
+    for(const row of rows){
+      const ts=row.asset_context?.latestCandleTimestamp;
+      if(typeof ts==="number"&&Number.isFinite(ts)){if(seen.has(ts))continue;seen.add(ts);}
+      bars.push(row);
+    }
+    observationCount+=bars.length;
+    for(let i=0;i<bars.length;i++){
+      const row=bars[i],price=Number(row.price);
+      if(!Number.isFinite(price)||price<=0)continue;
+      const previous=bars.slice(Math.max(0,i-4),i).reverse().map((x:any)=>({asset_context:x.asset_context??{},macro_context:x.macro_context??{}}));
+      const assessment=evaluateProgressiveMarketIntelligence({
+        asset:row.asset_context??{},macro:row.macro_context??{},previous,observedAt:row.observed_at
+      });
+      if(assessment.direction==="MIXED"||assessment.stage==="NEUTRAL")continue;
+      const key=assessment.direction+"|"+assessment.stage;
+      const group=groups.get(key)??{r4:[],r24:[]};
+      const addReturn=(offset:number,target:number[])=>{
+        const future=bars[i+offset];if(!future)return;
+        const futurePrice=Number(future.price);if(!Number.isFinite(futurePrice)||futurePrice<=0)return;
+        const raw=(futurePrice-price)/price*100;
+        target.push(assessment.direction==="BULLISH"?raw:-raw);
+      };
+      addReturn(1,group.r4);addReturn(6,group.r24);groups.set(key,group);
+    }
+  }
+  const avg=(xs:number[])=>xs.length?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length*1000)/1000:null;
+  const positive=(xs:number[])=>xs.length?Math.round(xs.filter(x=>x>0).length/xs.length*1000)/10:null;
+  return {
+    observations:observationCount,markets:bySymbol.size,
+    results:[...groups.entries()].map(([key,g])=>{
+      const [direction,stage]=key.split("|");
+      return {direction,stage,samples:Math.min(g.r4.length,g.r24.length),avgNext4hPct:avg(g.r4),avgNext24hPct:avg(g.r24),positiveNext4hPct:positive(g.r4),positiveNext24hPct:positive(g.r24)};
+    }).sort((a,b)=>a.direction.localeCompare(b.direction)||a.stage.localeCompare(b.stage))
+  };
+}
