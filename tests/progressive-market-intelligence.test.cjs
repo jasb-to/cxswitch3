@@ -81,7 +81,10 @@ test("a failed resistance retest adds bearish evidence without waiting for anoth
   const result = evaluateProgressiveMarketIntelligence({
     asset: { currentPrice: 99, dailyDirection: "SHORT" },
     macro: { regime: "MIXED" },
-    previous: [{ asset_context: { currentPrice: 101, nearestResistance: 100 }, macro_context: { regime: "MIXED" } }]
+    previous: [
+      { asset_context: { currentPrice: 101, nearestResistance: 110 }, macro_context: { regime: "MIXED" } },
+      { asset_context: { currentPrice: 99, nearestResistance: 100 }, macro_context: { regime: "MIXED" } }
+    ]
   });
   assert.equal(result.direction, "BEARISH");
   assert.ok(result.bearishEvidence.includes("failed_resistance_retest"));
@@ -98,4 +101,14 @@ test("repeated scans of the same closed 4H candle do not manufacture persistence
     previous
   });
   assert.equal(result.bearishScore, 3);
+});
+
+test("a resistance break is detected as soon as price clears the prior level", () => {
+  const result = evaluateProgressiveMarketIntelligence({
+    asset: { currentPrice: 102, dailyDirection: "LONG" },
+    macro: { regime: "MIXED" },
+    previous: [{ asset_context: { currentPrice: 99, nearestResistance: 100 }, macro_context: { regime: "MIXED" } }]
+  });
+  assert.equal(result.direction, "BULLISH");
+  assert.ok(result.bullishEvidence.includes("resistance_break"));
 });
