@@ -133,3 +133,15 @@ test("directional evidence changes are shown when momentum flips sides", () => {
   assert.ok(result.evidenceChanges.includes("NEW: BULLISH momentum"));
   assert.ok(result.evidenceChanges.includes("FADED: BEARISH momentum"));
 });
+
+test("a family absent on the latest closed bar is marked as faded", () => {
+  const result = evaluateProgressiveMarketIntelligence({
+    asset: { dailyCondition: "STABLE" },
+    macro: { regime: "MIXED" },
+    previous: [
+      { asset_context: { latestCandleTimestamp: 300, lowerHighsLowerLows: true }, macro_context: { regime: "MIXED" } },
+      { asset_context: { latestCandleTimestamp: 200, lowerHighsLowerLows: true }, macro_context: { regime: "MIXED" } }
+    ]
+  });
+  assert.ok(result.evidenceChanges.includes("FADED: BEARISH structure"));
+});
