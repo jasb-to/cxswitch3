@@ -135,11 +135,20 @@ export function evaluateProgressiveMarketIntelligence(input:{asset:EvidenceSnaps
   const bearishScore=scoreWithPersistence(current.bearish,previous,"bearish");
   const gap=Math.abs(bullishScore-bearishScore);
   const direction:MarketDirection=gap<1||Math.max(bullishScore,bearishScore)<1.5?"MIXED":bullishScore>bearishScore?"BULLISH":"BEARISH";
-  const currentKeys=new Set([...Object.keys(current.bullish),...Object.keys(current.bearish)]);
-  const priorKeys=new Set(previous.flatMap(row=>[...Object.keys(row.bullish??{}),...Object.keys(row.bearish??{})]));
+  // Changes are measured against the most recent distinct closed 4H bar.
+  // Persistence scoring above still uses the prior three distinct bars.
+  const latestPrevious=previous[0]??{bullish:{},bearish:{}};
+  const currentKeys=new Set([
+    ...Object.keys(current.bullish).map(key=>"BULLISH:"+key),
+    ...Object.keys(current.bearish).map(key=>"BEARISH:"+key)
+  ]);
+  const priorKeys=new Set([
+    ...Object.keys(latestPrevious.bullish??{}).map(key=>"BULLISH:"+key),
+    ...Object.keys(latestPrevious.bearish??{}).map(key=>"BEARISH:"+key)
+  ]);
   const evidenceChanges:string[]=[];
-  for(const key of currentKeys)if(!priorKeys.has(key))evidenceChanges.push("NEW: "+key.replaceAll("_"," "));
-  for(const key of priorKeys)if(!currentKeys.has(key))evidenceChanges.push("FADED: "+key.replaceAll("_"," "));
+  for(const key of currentKeys)if(!priorKeys.has(key))evidenceChanges.push("NEW: "+key.replace(":"," ").replaceAll("_"," "));
+  for(const key of priorKeys)if(!currentKeys.has(key))evidenceChanges.push("FADED: "+key.replace(":"," ").replaceAll("_"," "));
   return {
     direction,stage:direction==="MIXED"?"NEUTRAL":stageFor(Math.max(bullishScore,bearishScore)),
     bullishScore,bearishScore,confidenceGap:Math.round(gap*100)/100,
