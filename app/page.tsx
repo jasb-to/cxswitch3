@@ -100,6 +100,30 @@ export default function Dashboard(){
 
     </div>
   </section>
+  <section className="mx-auto max-w-7xl px-5 pt-4 pb-2">
+   <div className="rounded-2xl border border-white/[0.09] bg-[#0b0b0b] p-4">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+     <div>
+      <div className="text-sm font-semibold tracking-wide">Progressive market intelligence</div>
+      <div className="mt-1 text-[9px] text-white/40">Live evidence assessments · refreshed with each market scan · advisory only</div>
+     </div>
+     <span className="rounded border border-orange-500/25 bg-orange-500/[0.07] px-2 py-1 text-[8px] font-bold tracking-wider text-orange-300">NOT A TRADE SIGNAL</span>
+    </div>
+    <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+     {PAIRS.map(pair=>{const x=market[pair]?.progressiveAssessment;const direction=x?.direction||"MIXED";const stage=x?.stage||"WAITING";const tone=direction==="BULLISH"?"text-green-300":direction==="BEARISH"?"text-red-300":"text-white/55";const border=direction==="BULLISH"?"border-green-500/20":direction==="BEARISH"?"border-red-500/20":"border-white/[0.08]";return <div key={pair} className={`rounded-lg border ${border} bg-black/25 px-3 py-3`}>
+      <div className="flex items-center justify-between gap-2">
+       <span className="text-[10px] font-black tracking-wide text-white/85">{pair}</span>
+       <span className={`text-[9px] font-bold ${tone}`}>{direction}</span>
+      </div>
+      <div className={`mt-2 text-[8px] font-black tracking-[0.14em] ${stage==="CONFIRMED"?"text-orange-300":"text-white/50"}`}>{stage}</div>
+      <div className="mt-2 flex items-center justify-between gap-2">
+       <span className="text-[8px] tabular-nums text-white/55">B {typeof x?.bullishScore==="number"?x.bullishScore.toFixed(1):"—"} · S {typeof x?.bearishScore==="number"?x.bearishScore.toFixed(1):"—"}</span>
+       <span className="text-[8px] tabular-nums text-white/30">{x?.observedAt?ago(new Date(x.observedAt).getTime()):"—"}</span>
+      </div>
+     </div>})}
+    </div>
+   </div>
+  </section>
   <section className="mx-auto max-w-7xl px-5 py-6">
    <div className="mb-4 flex items-end justify-between gap-3"><div><div className="text-[9px] uppercase tracking-[0.18em] text-white/30">Market intelligence</div><h1 className="mt-1 text-lg font-semibold">Token watchlist <span className="text-orange-400">/</span> V29 SIMPLE</h1></div><div className="text-[9px] text-white/30">Updated {lastFetch?new Date(lastFetch).toLocaleTimeString():"—"} · candles refresh 60s</div></div>
    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[270px_minmax(0,1fr)]">
