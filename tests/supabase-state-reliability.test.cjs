@@ -32,7 +32,7 @@ test("Layerbase cutover keeps the hot history cache bounded and bootstraps it on
   assert.ok(state.includes('from("cxswitch_kv")'));
   assert.ok(state.includes('.select("key,value,expires_at").in("key", keys)'));
   assert.ok(state.includes("source active_signals is missing or invalid"));
-  assert.ok(state.includes("SIGNAL_HISTORY_MAX = 50"));
+  assert.ok(state.includes("SIGNAL_HISTORY_MAX = 100"));
   assert.ok(state.includes('from("signal_history_log")'), "legacy SQL history is used only for one-time cache bootstrap");
   assert.ok(state.includes("HISTORY_CACHE_MIGRATED_KEY"));
   assert.ok(state.includes("Supabase -> Layerbase completed"));
