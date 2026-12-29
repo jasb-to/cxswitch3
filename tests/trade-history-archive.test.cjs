@@ -14,6 +14,18 @@ test("hot KV history is capped at 100 while retaining active signals first", () 
   assert.match(state, /return recent\.slice\(-SIGNAL_HISTORY_MAX\)/);
 });
 
+test("dashboard history merges archived trades with recent KV observations without mutating the archive", () => {
+  assert.ok(state.includes("export async function getDashboardSignalHistory()"));
+  assert.ok(state.includes('from("trade_history")'));
+  assert.ok(state.includes("DASHBOARD_HISTORY_MAX = 150"));
+  assert.ok(state.includes("merged.set(entry.id,entry)"));
+  assert.ok(state.includes("merged.set(archived.id,archived)"));
+  assert.ok(state.includes("status:"OBSERVATION""));
+  const route = fs.readFileSync("app/api/signals/route.ts", "utf8");
+  assert.ok(route.includes("getDashboardSignalHistory"));
+  assert.ok(route.includes("recentSignalHistory"));
+});
+
 test("closed trades are durably upserted before removal from KV and retries are idempotent", () => {
   const archiveStart = state.indexOf("export async function archiveClosedSignalHistory");
   const archiveEnd = state.indexOf("export async function updateSignalHistoryStatus", archiveStart);
