@@ -85,7 +85,8 @@ test("dashboard keeps V29 setup watch inside a simplified Position & Forecast Ov
   assert.ok(dashboard.includes("Progressive market read"));
   assert.ok(!dashboard.includes("Global market context · advisory only"));
   assert.ok(!dashboard.includes("Historical intelligence replay"));
-  assert.ok(!dashboard.includes("Progressive market intelligence"));
+  assert.ok(dashboard.includes("Progressive market intelligence"));
+  assert.ok(dashboard.includes("grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6"));
   assert.ok(!dashboard.includes("Strategy & indicators"));
   assert.ok(dashboard.includes("latestTradeHistory=sortedHistory.filter(h=>h.status!==\"OBSERVATION\").slice(0,25)"));
   assert.ok(dashboard.includes("setupActivityHistory=sortedHistory.filter(h=>h.status===\"OBSERVATION\")"));
