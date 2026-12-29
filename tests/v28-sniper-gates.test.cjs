@@ -79,14 +79,16 @@ test("V29 cron has no live momentum veto, hysteresis commit or recent-exit coold
   assert.doesNotMatch(cron, /recent_exit_cooldown/);
 });
 
-test("dashboard shows trendline distance but hides risk-model banner and legacy TP1/TP2 labels", () => {
-  assert.match(dashboard, /Strategy & indicators/);
-  assert.match(dashboard, /4H Stoch RSI K/);
-  assert.match(dashboard, /\["Target",money\(a\.tp2\?\?a\.target\)\]/);
-  assert.match(dashboard, /TRENDLINE DISTANCE/);
+test("dashboard keeps V29 setup watch inside a simplified Position & Forecast Overlay", () => {
+  assert.match(dashboard, /Position &amp; Forecast Overlay/);
+  assert.match(dashboard, /TOKEN MARKET READ · V29 SETUP WATCH/);
+  assert.match(dashboard, /Progressive market read/);
+  assert.doesNotMatch(dashboard, /Global market context · advisory only/);
+  assert.doesNotMatch(dashboard, /Historical intelligence replay/);
+  assert.doesNotMatch(dashboard, /Progressive market intelligence/);
+  assert.doesNotMatch(dashboard, /Strategy & indicators/);
+  assert.match(dashboard, /history\\.slice\\(\\)\\.sort/);
   assert.doesNotMatch(dashboard, /RISK MODEL|2× ATR STOP|5× ATR SINGLE TARGET/);
-  assert.doesNotMatch(dashboard, /TP1 \\{money|"TP1 "\+money|· TP2 "\+money/);
-  assert.match(dashboard, / · TARGET "\+money/);
   assert.doesNotMatch(telegram, /TP2 HIT/);
   assert.match(telegram, /TARGET HIT —/);
 });
