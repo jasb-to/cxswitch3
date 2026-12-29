@@ -75,7 +75,7 @@ export async function getLatestProgressiveAssessments(): Promise<Record<string, 
 }
 
 export async function replayProgressiveMarketIntelligence(): Promise<{
-  observations: number; markets: number; results: Array<{direction:string;stage:string;samples:number;avgNext4hPct:number|null;avgNext24hPct:number|null;positiveNext4hPct:number|null;positiveNext24hPct:number|null}>;
+  observations: number; markets: number; results: Array<{direction:string;stage:string;samples4h:number;samples24h:number;avgNext4hPct:number|null;avgNext24hPct:number|null;positiveNext4hPct:number|null;positiveNext24hPct:number|null}>;
 }> {
   const db=getClient();
   const {data,error}=await db.from("market_context_observations")
@@ -123,7 +123,7 @@ export async function replayProgressiveMarketIntelligence(): Promise<{
     observations:observationCount,markets:bySymbol.size,
     results:[...groups.entries()].map(([key,g])=>{
       const [direction,stage]=key.split("|");
-      return {direction,stage,samples:Math.min(g.r4.length,g.r24.length),avgNext4hPct:avg(g.r4),avgNext24hPct:avg(g.r24),positiveNext4hPct:positive(g.r4),positiveNext24hPct:positive(g.r24)};
+      return {direction,stage,samples4h:g.r4.length,samples24h:g.r24.length,avgNext4hPct:avg(g.r4),avgNext24hPct:avg(g.r24),positiveNext4hPct:positive(g.r4),positiveNext24hPct:positive(g.r24)};
     }).sort((a,b)=>a.direction.localeCompare(b.direction)||a.stage.localeCompare(b.stage))
   };
 }
