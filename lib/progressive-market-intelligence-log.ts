@@ -23,16 +23,21 @@ export async function recordProgressiveMarketAssessment(input: {
     .select("asset_context,macro_context")
     .eq("symbol", input.symbol)
     .order("observed_at", { ascending: false })
-    .limit(4);
+    .limit(24);
   if (readError) throw new Error("Could not load progressive evidence history: " + readError.message);
 
+  const previousRows = (data ?? []).filter((row: any) => {
+    const currentBar = input.assetContext.latestCandleTimestamp;
+    const priorBar = row.asset_context?.latestCandleTimestamp;
+    return !Number.isFinite(currentBar) || !Number.isFinite(priorBar) || priorBar !== currentBar;
+  }).map((row: any) => ({
+      asset_context: row.asset_context ?? {},
+      macro_context: row.macro_context ?? {}
+    }));
   const assessment = evaluateProgressiveMarketIntelligence({
     asset: input.assetContext,
     macro: input.macroContext,
-    previous: (data ?? []).map((row: any) => ({
-      asset_context: row.asset_context ?? {},
-      macro_context: row.macro_context ?? {}
-    })),
+    previous: previousRows,
     observedAt: input.observedAt
   });
 
