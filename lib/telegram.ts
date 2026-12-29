@@ -48,7 +48,8 @@ export async function sendAlert(signal:any){
     " | rel vol "+(typeof context.relativeVolume4h==="number"?showNumber(context.relativeVolume4h)+"x":"—")+
     " | "+String(context.latestCandleDirection||"UNAVAILABLE")+" candle, close "+showNumber(context.latestCandleCloseLocationPct,0)+"% of range"+
     " | prev "+String(context.previousCandleDirection||"UNAVAILABLE")+" close "+showNumber(context.previousCandleCloseLocationPct,0)+"%"+
-    " | close Δ "+showPct(context.latestCandleCloseChangePct)+" | "+sweep:"";
+    " | close Δ "+showPct(context.latestCandleCloseChangePct)+
+    " | BTC structure "+(context.btcLowerHighsLowerLows?"lower highs/lower lows":"no confirmed LH/LL sequence")+" | "+sweep:"";
   const lines=[
     `${emoji} CX SWITCH V${CXSWITCH_VERSION} SIMPLE — ${type}`,
     ...(signal.testOnly===true?["🧪 TEST ONLY — NOT A TRADING SIGNAL",""]:[]),
