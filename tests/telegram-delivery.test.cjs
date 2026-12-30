@@ -39,3 +39,12 @@ test("protected test endpoint can exercise each alert type without creating trad
   assert.match(endpoint, /testOnly: true/);
   assert.match(endpoint, /messageId: delivery\.messageId/);
 });
+test("ENTRY_1 Telegram message contains trade essentials but omits verbose market commentary", () => {
+  assert.match(telegram, /\`Entry: \$\{formatPrice\(entry\)\} · MARKET\`/);
+  assert.match(telegram, /\`SL: \$\{formatPrice\(stop\)\}\`/);
+  assert.match(telegram, /\`Size: \$\{sizeText\}\`/);
+  assert.match(telegram, /JARVIS: \$\{jarvis\.verdict\}/);
+  assert.match(telegram, /reasonText/);
+  assert.doesNotMatch(telegram, /MARKET CONTEXT · ADVISORY ONLY/);
+  assert.doesNotMatch(telegram, /PRICE ACTION · BTC 4H/);
+});
