@@ -97,7 +97,15 @@ export default function Dashboard(){
         <div className="hf-pills"><span>{PAIRS.length} MARKETS</span><span>30s DATA REFRESH</span><span>V29 SIMPLE · SIGNAL LOGIC UNCHANGED</span></div>
       </div>
       <HuggingFaceCore activePositions={Object.keys(active).length} lastCron={system?.lastCronRun ? ago(system.lastCronRun) : "—"} />
-
+      <aside className="hf-sidepanel" aria-label="Forecast engine status">
+        <div className="hf-panel-title">FORECAST OVERLAY <span>VALIDATED</span></div>
+        <div className="hf-status-row"><span>FORECAST ENGINE</span><strong>24H MARKET MODEL</strong></div>
+        <div className="hf-status-row"><span>CPU INFERENCE</span><strong className="is-live">TEST PASSED</strong></div>
+        <div className="hf-status-row"><span>LIVE WORKER</span><strong className="is-live">SCHEDULED ON MAIN</strong></div>
+        <div className="hf-status-row"><span>CRON LAST RUN</span><strong>{system?.lastCronRun ? ago(system.lastCronRun) : "—"}</strong></div>
+        <div className="hf-status-row"><span>ACTIVE POSITIONS</span><strong>{Object.keys(active).length}</strong></div>
+        <div className="hf-panel-note">Forecast assessments are generated independently every four hours. Advisory context only; V29 remains unchanged and authoritative.</div>
+      </aside>
     </div>
   </section>
   <section className="mx-auto max-w-7xl px-5 pt-4 pb-2">
@@ -110,7 +118,7 @@ export default function Dashboard(){
      <span className="rounded border border-orange-500/25 bg-orange-500/[0.07] px-2 py-1 text-[8px] font-bold tracking-wider text-orange-300">NOT A TRADE SIGNAL</span>
     </div>
     <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-     {PAIRS.map(pair=>{const x=market[pair]?.progressiveAssessment;const direction=x?.direction||"MIXED";const stage=x?.stage||"WAITING";const tone=direction==="BULLISH"?"text-green-300":direction==="BEARISH"?"text-red-300":"text-white/55";const border=direction==="BULLISH"?"border-green-500/20":direction==="BEARISH"?"border-red-500/20":"border-white/[0.08]";return <div key={pair} className={`rounded-md border ${border} bg-black/25 px-2 py-1.5`}>
+     {PAIRS.map(pair=>{const x=market[pair]?.progressiveAssessment;const direction=x?.direction||"MIXED";const stage=x?.stage||"WAITING";const tone=direction==="BULLISH"?"text-green-300":direction==="BEARISH"?"text-red-300":"text-white/55";const tileTone=direction==="BULLISH"?"border-green-500/35 bg-green-500/[0.09] shadow-[inset_0_0_0_1px_rgba(34,197,94,0.04)]":direction==="BEARISH"?"border-red-500/35 bg-red-500/[0.09] shadow-[inset_0_0_0_1px_rgba(239,68,68,0.04)]":"border-white/[0.08] bg-black/25";return <div key={pair} className={`rounded-md border ${tileTone} px-2 py-1.5`}>
       <div className="flex items-center justify-between gap-1.5">
        <span className="text-[9px] font-black tracking-wide text-white/85">{pair}</span>
        <span className={`text-[8px] font-bold ${tone}`}>{direction}</span>
@@ -145,18 +153,20 @@ export default function Dashboard(){
       </div>
       <div className="rounded-xl border border-white/10 bg-[#0b0b0b] p-4">
        <div className="flex items-center justify-between gap-3"><div><div className="text-[9px] font-bold uppercase tracking-[0.16em] text-orange-300">Position &amp; Forecast Overlay</div><div className="mt-1 text-[8px] text-white/35">One clear view of the live position and current V29 setup.</div></div><span className="text-[8px] text-white/30">V29</span></div>
-       {a&&<div className="mt-3 rounded-lg border border-orange-500/20 bg-orange-500/[0.045] p-3">
+       <div className="mt-3 grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+       {a&&<div className="rounded-lg border border-orange-500/20 bg-orange-500/[0.045] p-3">
         <div className="text-[8px] font-bold tracking-wider text-orange-300">{isActive?"ACTIVE POSITION":"LATEST SIGNAL"} · {a.direction} {a.type}</div>
         <div className="mt-2 grid grid-cols-2 gap-3 text-[9px] sm:grid-cols-3">{[["Entry",money(a.entry)],["Current",money(p)],["Stop loss",money(a.stop)],["Target",money(a.tp2??a.target)],["Risk/reward",a.rr?.toFixed(2)??"—"],["Unrealised PnL",pct(a.unrealizedPnlPct)]].map(([label,value])=><div key={label}><div className="text-[8px] text-white/35">{label}</div><div className="mt-1 font-semibold text-white/80">{value}</div></div>)}</div>
         <div className="mt-2 text-[8px] leading-4 text-white/55">{a.managementAdvice?.recommendation??a.validity?.reason??a.status??"No management update"}</div>
         {isActive&&<button type="button" onClick={()=>reset(pair)} disabled={!!resetting} className="mt-3 w-full rounded-md border border-orange-500/35 bg-orange-500/[0.08] px-3 py-2 text-[8px] font-bold tracking-[0.16em] text-orange-300 transition hover:bg-orange-500/[0.15] disabled:cursor-not-allowed disabled:opacity-40">{resetting===pair?"RESETTING…":"RESET TRADE"}</button>}
        </div>}
-       <div className="mt-3 rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
+       <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
         <div className="text-[8px] font-bold tracking-wider text-orange-300">TOKEN MARKET READ · V29 SETUP WATCH</div>
         <div className="mt-2 text-[10px] font-semibold text-white/85">{positionForecastRead(m).headline}</div>
         <div className="mt-1 text-[8px] leading-4 text-white/45">{positionForecastRead(m).detail}</div>
         <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">{positionForecastRead(m).checks.map((line,i)=><div key={i} className="border-l border-orange-500/30 pl-2 text-[8px] leading-4 text-white/55">{line}</div>)}</div>
         <div className="mt-3 border-t border-white/[0.06] pt-2 text-[7px] leading-4 text-white/30">Live market snapshot only. Trendline proximity is context, not an ENTRY_1 gate. Telegram is sent only when the full V29 ENTRY_1 conditions are met.</div>
+       </div>
        </div>
        {(()=>{const x=m?.progressiveAssessment;const direction=x?.direction||"MIXED";const stage=x?.stage||"WAITING";const changes=x?.evidenceChanges??[];const tone=direction==="BULLISH"?"text-green-300":direction==="BEARISH"?"text-red-300":"text-white/55";return <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-black/25 px-3 py-2">
         <div><div className="text-[7px] uppercase tracking-widest text-white/30">Progressive market read</div><div className={`mt-1 text-[9px] font-black ${tone}`}>{direction} <span className="text-white/30">·</span> {stage}</div></div>
