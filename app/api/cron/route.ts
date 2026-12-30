@@ -233,7 +233,7 @@ export async function GET(request:Request){
  console.log("[PERF] startup getLastCronRun started");
  const last=await getLastCronRun();
  console.log(`[PERF] startup getLastCronRun completed in ${Date.now()-guardStarted}ms`);
- if(started-last<MIN_CRON_INTERVAL_MS){console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Guard: run skipped; previous run ${Math.round((started-last)/1000)}s ago`);return NextResponse.json({success:true,skipped:true,reason:"concurrency_guard"});}
+ if(started-last<MIN_CRON_INTERVAL_MS){console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Guard: run skipped; previous run ${Math.round((started-last)/1000)}s ago`);return;}
  const lockStarted=Date.now();
  console.log("[PERF] startup setLastCronRun started");
  await setLastCronRun(started);
@@ -358,7 +358,7 @@ export async function GET(request:Request){
    console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Done active=${active.length} marketData=0 new=0 alerts=${alerts.length}`);
    console.log(`[PERF] Total cron duration ${Date.now()-started}ms`);
    console.log("========================================");
-   return NextResponse.json({success:true,skipped:true,reason:"market_data_unavailable",activeSignals:active.length,marketData:0,newSignals:0,alerts});
+   return;
  }
 
  const preflightStarted=Date.now();
@@ -670,12 +670,12 @@ export async function GET(request:Request){
  console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Done active=${finalActive.length} marketData=${marketData.length} new=${newSignals.length} alerts=${entryAlertsSent} alertOutcomes=${alerts.length}`);
  console.log(`[PERF] Total cron duration ${Date.now()-started}ms`);
  console.log("========================================");
- return NextResponse.json({success:!stateDegraded,degraded:stateDegraded,version:CXSWITCH_VERSION,activeSignals:finalActive.length,marketData:marketData.length,newSignals:newSignals.length,alerts});
+ return;
  }catch(error){
    const message=String(error);
    const stateUnavailable=/Supabase KV|TimeoutError|AbortError|KV .*failed|state store/i.test(message);
    console.error(`[CRON] ${stateUnavailable?"Aborted safely because persistence is unavailable":"Execution failed"}: ${message}`,error);
-   return NextResponse.json({success:false,skipped:stateUnavailable,reason:stateUnavailable?"state_unavailable":"cron_failed",error:message},{status:stateUnavailable?200:500});
+   return;
  }finally{
    try{await releaseCronLock(lockToken);}
    catch(error){console.error("[CRON] Could not release distributed lock; TTL will clear it",error);}
