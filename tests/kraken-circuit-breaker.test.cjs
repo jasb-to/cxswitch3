@@ -34,6 +34,6 @@ test("Cron skips incomplete pairs and aborts marketData=0 before position manage
   assert.ok(management > guard, "position management is after market-data guard");
   assert.ok(evaluation > guard, "signal evaluation is after market-data guard");
   assert.match(cron.slice(guard, management), /market data unavailable, skipping signal evaluation/);
-  assert.match(cron.slice(guard, management), /status|marketData:0/);
+  assert.match(cron.slice(guard, management), /marketData=0/);
   assert.doesNotMatch(cron.slice(guard, management), /setActiveSignals\(/);
 });

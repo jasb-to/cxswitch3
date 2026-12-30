@@ -1,5 +1,5 @@
 // app/api/cron/route.ts — canonical CXSwitch execution loop
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { getCandles, getCurrentPrice, krakenPairFormat, markKrakenOhlcPairSuccess } from "@/lib/kraken";
 import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, getStochHistoryPointCount } from "@/lib/strategy";
 import type { Signal } from "@/lib/strategy";
@@ -226,13 +226,14 @@ export async function GET(request:Request){
    console.error("[CRON] Distributed lock unavailable; refusing to evaluate signals without a lock",error);
    return NextResponse.json({success:false,skipped:true,reason:"cron_lock_unavailable",error:String(error)});
  }
- try{
+ after(async()=>{
+   try{
  console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Request accepted at ${new Date(started).toISOString()}`);
  const guardStarted=Date.now();
  console.log("[PERF] startup getLastCronRun started");
  const last=await getLastCronRun();
  console.log(`[PERF] startup getLastCronRun completed in ${Date.now()-guardStarted}ms`);
- if(started-last<MIN_CRON_INTERVAL_MS){console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Guard: run skipped; previous run ${Math.round((started-last)/1000)}s ago`);return NextResponse.json({success:true,skipped:true,reason:"concurrency_guard"});}
+ if(started-last<MIN_CRON_INTERVAL_MS){console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Guard: run skipped; previous run ${Math.round((started-last)/1000)}s ago`);return;}
  const lockStarted=Date.now();
  console.log("[PERF] startup setLastCronRun started");
  await setLastCronRun(started);
@@ -288,28 +289,34 @@ export async function GET(request:Request){
  // This lets position management clear exited/expired positions before generateSignal
  // checks active_position_exists for that same pair.
  const candleByPair=new Map<string,{c1:any[];c4:any[];c15:any[];livePrice:number}>();
- // Process pairs sequentially to keep Kraken OHLC requests within public API rate limits.
- for (const pair of PAIRS) {
-   try{
-     const results=await Promise.allSettled([
-       getCandles(krakenPairFormat(pair+"/USD"),60),
-       getCandles(krakenPairFormat(pair+"/USD"),240),
-       getCandles(krakenPairFormat(pair+"/USD"),15),
-       getCurrentPrice(krakenPairFormat(pair+"/USD"))
-     ]);
-     const [oneHourResult,fourHourResult,fifteenMinuteResult,tickerResult]=results;
-     if(oneHourResult.status==="rejected")throw oneHourResult.reason;
-     if(fourHourResult.status==="rejected")throw fourHourResult.reason;
-     if(fifteenMinuteResult.status==="rejected")throw fifteenMinuteResult.reason;
-     if(tickerResult.status==="rejected")throw tickerResult.reason;
-     const c1=oneHourResult.value,c4=fourHourResult.value,c15=fifteenMinuteResult.value,livePrice=tickerResult.value;
-     if(!c1.length||!c4.length||!c15.length||!Number.isFinite(livePrice)||livePrice<=0)throw new Error("Kraken returned incomplete candles or an invalid live ticker price");
-     markKrakenOhlcPairSuccess(krakenPairFormat(pair+"/USD"));
-     candleByPair.set(pair,{c1,c4,c15,livePrice});
-   }catch(error){
-     console.error(`[PAIR] ${pair} — candle prefetch failed; pair skipped for this run`,error);
-     alerts.push({pair,status:"error",stage:"candle_prefetch",error:String(error)});
-   }
+ // Fetch in small bounded batches. The shared Kraken request-start queue still
+ // enforces the 250ms global pace and the transport caps in-flight requests at 8,
+ // while batching avoids paying four request round-trips for each market serially.
+ const PREFETCH_BATCH_SIZE=3;
+ for(let batchStart=0;batchStart<PAIRS.length;batchStart+=PREFETCH_BATCH_SIZE){
+   const batch=PAIRS.slice(batchStart,batchStart+PREFETCH_BATCH_SIZE);
+   await Promise.all(batch.map(async(pair)=>{
+     try{
+       const results=await Promise.allSettled([
+         getCandles(krakenPairFormat(pair+"/USD"),60),
+         getCandles(krakenPairFormat(pair+"/USD"),240),
+         getCandles(krakenPairFormat(pair+"/USD"),15),
+         getCurrentPrice(krakenPairFormat(pair+"/USD"))
+       ]);
+       const [oneHourResult,fourHourResult,fifteenMinuteResult,tickerResult]=results;
+       if(oneHourResult.status==="rejected")throw oneHourResult.reason;
+       if(fourHourResult.status==="rejected")throw fourHourResult.reason;
+       if(fifteenMinuteResult.status==="rejected")throw fifteenMinuteResult.reason;
+       if(tickerResult.status==="rejected")throw tickerResult.reason;
+       const c1=oneHourResult.value,c4=fourHourResult.value,c15=fifteenMinuteResult.value,livePrice=tickerResult.value;
+       if(!c1.length||!c4.length||!c15.length||!Number.isFinite(livePrice)||livePrice<=0)throw new Error("Kraken returned incomplete candles or an invalid live ticker price");
+       markKrakenOhlcPairSuccess(krakenPairFormat(pair+"/USD"));
+       candleByPair.set(pair,{c1,c4,c15,livePrice});
+     }catch(error){
+       console.error(`[PAIR] ${pair} — candle prefetch failed; pair skipped for this run`,error);
+       alerts.push({pair,status:"error",stage:"candle_prefetch",error:String(error)});
+     }
+   }));
  }
 
  const previousMarketRows=await getMarketData().catch(error=>{console.warn("[MARKET INTELLIGENCE] Previous snapshot unavailable:",String(error));return [];});
@@ -351,7 +358,7 @@ export async function GET(request:Request){
    console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Done active=${active.length} marketData=0 new=0 alerts=${alerts.length}`);
    console.log(`[PERF] Total cron duration ${Date.now()-started}ms`);
    console.log("========================================");
-   return NextResponse.json({success:true,skipped:true,reason:"market_data_unavailable",activeSignals:active.length,marketData:0,newSignals:0,alerts});
+   return;
  }
 
  const preflightStarted=Date.now();
@@ -663,14 +670,16 @@ export async function GET(request:Request){
  console.log(`[CRON V${CXSWITCH_VERSION} SIMPLE] Done active=${finalActive.length} marketData=${marketData.length} new=${newSignals.length} alerts=${entryAlertsSent} alertOutcomes=${alerts.length}`);
  console.log(`[PERF] Total cron duration ${Date.now()-started}ms`);
  console.log("========================================");
- return NextResponse.json({success:!stateDegraded,degraded:stateDegraded,version:CXSWITCH_VERSION,activeSignals:finalActive.length,marketData:marketData.length,newSignals:newSignals.length,alerts});
+ return;
  }catch(error){
    const message=String(error);
    const stateUnavailable=/Supabase KV|TimeoutError|AbortError|KV .*failed|state store/i.test(message);
    console.error(`[CRON] ${stateUnavailable?"Aborted safely because persistence is unavailable":"Execution failed"}: ${message}`,error);
-   return NextResponse.json({success:false,skipped:stateUnavailable,reason:stateUnavailable?"state_unavailable":"cron_failed",error:message},{status:stateUnavailable?200:500});
+   return;
  }finally{
    try{await releaseCronLock(lockToken);}
    catch(error){console.error("[CRON] Could not release distributed lock; TTL will clear it",error);}
  }
+   });
+ return NextResponse.json({success:true,accepted:true,runId:String(started)});
 }
