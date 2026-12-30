@@ -18,7 +18,7 @@ test("cron acknowledges the scheduler before running the long scan", () => {
     "the response must be returned after registering the background callback"
   );
   const callbackStart = handler.indexOf("after(async()=>{");
-  const callbackEnd = handler.indexOf("\\n   });\\n return NextResponse.json({success:true,accepted:true", callbackStart);
+  const callbackEnd = handler.indexOf("\n   });\n return NextResponse.json({success:true,accepted:true", callbackStart);
   assert.ok(callbackEnd > callbackStart, "background callback boundary must be present");
   assert.doesNotMatch(handler.slice(callbackStart, callbackEnd), /return NextResponse\\.json\\(/);
 });
