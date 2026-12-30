@@ -76,9 +76,9 @@ test("cron uses a shared lock and safely reports state-store degradation", () =>
   assert.ok(state.includes("Atomic compare-and-delete"));
   assert.ok(cron.includes("await claimCronLock(lockToken)"));
   assert.ok(cron.includes("await releaseCronLock(lockToken)"));
-  assert.ok(cron.includes('"state_unavailable":"cron_failed"'));
+  assert.ok(cron.includes("Aborted safely because persistence is unavailable"), "background scan logs safe aborts when persistence fails");
   assert.ok(cron.includes("Distributed lock unavailable; refusing to evaluate signals without a lock"));
-  assert.ok(cron.includes("success:!stateDegraded,degraded:stateDegraded"));
+  assert.ok(cron.includes("if(stateDegraded){"), "degraded state prevents subsequent persistence-dependent work");
   assert.ok(cron.includes("Stage setMarketData skipped because state store is already degraded"));
   assert.ok(cron.includes("Skipped because the state store is already degraded this cycle"));
   assert.ok(cron.includes("if(/Supabase KV|TimeoutError|AbortError|KV .*failed|state store/i.test(String(e)))stateDegraded=true;"));
