@@ -680,7 +680,6 @@ export async function GET(request:Request){
    try{await releaseCronLock(lockToken);}
    catch(error){console.error("[CRON] Could not release distributed lock; TTL will clear it",error);}
  }
-}
    });
  return NextResponse.json({success:true,accepted:true,runId:String(started)});
 }
