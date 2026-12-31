@@ -431,7 +431,7 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.filter(x=>x.startsWith("[SWINGS]")||x.startsWith("[TL]")||x.startsWith("[TL POINTS]")).forEach(x=>console.log(x));
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
-  // ENTRY_2 and ADD are setup-context observations, never positions or Telegram alerts.
+  // ENTRY_2 and ADD remain observations, never positions; only ENTRY_2 can confirm a matching active position.
   // Deduplicate by the closed 4H candle so repeated cron scans do not inflate history.
   const activityBarTimestamp=Number(c4.at(-1)?.timestamp??0);
   for(const activityLine of Array.isArray(snapshot.strategyActivity)?snapshot.strategyActivity:[]){
