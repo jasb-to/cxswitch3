@@ -33,23 +33,6 @@ export async function sendAlert(signal:any){
   const jarvis=signal.jarvis;
   const strategyReason=typeof signal.reason==="string"?signal.reason.trim():"";
   const reasonText=strategyReason ? "Reason: "+strategyReason : "";
-  const macro=signal.marketIntelligence;
-  const context=signal.marketContext;
-  const showNumber=(value:any,digits=2)=>typeof value==="number"&&Number.isFinite(value)?value.toFixed(digits):"—";
-  const showPct=(value:any)=>typeof value==="number"&&Number.isFinite(value)?(value>=0?"+":"")+value.toFixed(2)+"%":"—";
-  const macroLine=macro? "MARKET CONTEXT · ADVISORY ONLY: "+String(macro.regime||"UNAVAILABLE")+
-    " | BTC.D "+showNumber(macro.btcDominance)+"% (scan Δ "+showPct(macro.btcDominanceChangeSincePreviousScanPct)+")"+
-    " | USDT.D "+showNumber(macro.usdtDominance)+"% (scan Δ "+showPct(macro.usdtDominanceChangeSincePreviousScanPct)+")"+
-    " | market cap 24h "+showPct(macro.marketCapChange24hPct):"";
-  const sweep=context?.sweptPreviousLowAndReclaimed?"20-bar low swept/reclaimed":
-    context?.sweptPreviousHighAndRejected?"20-bar high swept/rejected":"no 20-bar sweep";
-  const assetLine=context?"PRICE ACTION · BTC 4H "+showPct(context.btcFourHourMomentumPct)+
-    " | token 4H "+showPct(context.fourHourMomentumPct)+
-    " | rel vol "+(typeof context.relativeVolume4h==="number"?showNumber(context.relativeVolume4h)+"x":"—")+
-    " | "+String(context.latestCandleDirection||"UNAVAILABLE")+" candle, close "+showNumber(context.latestCandleCloseLocationPct,0)+"% of range"+
-    " | prev "+String(context.previousCandleDirection||"UNAVAILABLE")+" close "+showNumber(context.previousCandleCloseLocationPct,0)+"%"+
-    " | close Δ "+showPct(context.latestCandleCloseChangePct)+
-    " | BTC structure "+(context.btcLowerHighsLowerLows?"lower highs/lower lows":"no confirmed LH/LL sequence")+" | "+sweep:"";
   const lines=[
     `${emoji} CX SWITCH V${CXSWITCH_VERSION} SIMPLE — ${type}`,
     ...(signal.testOnly===true?["🧪 TEST ONLY — NOT A TRADING SIGNAL",""]:[]),
@@ -60,8 +43,6 @@ export async function sendAlert(signal:any){
     ...(singleTarget?[]:[`TP2: ${formatPrice(tp2)}`]),
     `Size: ${sizeText}`,
     jarvis?.verdict ? `JARVIS: ${jarvis.verdict}` : "",
-    macroLine,
-    assetLine,
     reasonText
   ].filter(Boolean).join("\n");
 
