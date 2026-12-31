@@ -161,7 +161,7 @@ export async function sendEntry2ConfirmationAlert(input:{pair:string;direction:"
     `Entry: ${formatPrice(input.entry)} · Current: ${formatPrice(input.currentPrice)}`,
     "Confirmation only — no new entry or position increase.",
     "Follow the existing Active Position management status."
-  ].join("\\n");
+  ].join("\n");
   const response=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:lines}),signal:AbortSignal.timeout(6000)});
   const body=await response.text().catch(()=>"");
   let payload:any=null;
