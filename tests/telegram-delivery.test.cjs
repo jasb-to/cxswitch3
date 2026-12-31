@@ -39,3 +39,9 @@ test("protected test endpoint can exercise each alert type without creating trad
   assert.match(endpoint, /testOnly: true/);
   assert.match(endpoint, /messageId: delivery\.messageId/);
 });
+
+test("ENTRY_1 Telegram alerts omit market-context and price-action diagnostics", () => {
+  assert.doesNotMatch(telegram, /macroLine,\\s*assetLine,/);
+  assert.match(telegram, /JARVIS:/);
+  assert.match(telegram, /reasonText/);
+});
