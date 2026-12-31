@@ -150,6 +150,31 @@ export async function sendJarvisOpportunity(update:{
   }
 }
 
+export async function sendEntry2ConfirmationAlert(input:{pair:string;direction:"LONG"|"SHORT";entry:number;currentPrice:number}){
+  const token=process.env.TELEGRAM_BOT_TOKEN,chatId=process.env.TELEGRAM_CHAT_ID;
+  if(!token||!chatId)throw new Error("Telegram alerting is not configured: TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID missing");
+  const direction=input.direction==="LONG"?"📈":"📉";
+  const lines=[
+    "📊 CX SWITCH — ENTRY_2 CONFIRMATION",
+    `${direction} ${input.pair} — ${input.direction}`,
+    "Further confirmation detected for your existing position.",
+    `Entry: ${formatPrice(input.entry)} · Current: ${formatPrice(input.currentPrice)}`,
+    "Confirmation only — no new entry or position increase.",
+    "Follow the existing Active Position management status."
+  ].join("\\n");
+  const response=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:lines}),signal:AbortSignal.timeout(6000)});
+  const body=await response.text().catch(()=>"");
+  let payload:any=null;
+  try{payload=JSON.parse(body);}catch{}
+  if(!response.ok)throw new Error(`Telegram sendMessage failed (${response.status}): ${body.slice(0,300)}`);
+  if(!payload||typeof payload!=="object")throw new Error("Telegram sendMessage returned invalid JSON; delivery status ambiguous");
+  if(payload.ok!==true)throw new Error(`Telegram sendMessage rejected by API (${response.status}): ${String(payload.description||"ok=false").slice(0,300)}`);
+  const messageId=Number(payload.result?.message_id);
+  if(!Number.isSafeInteger(messageId)||messageId<=0)throw new Error("Telegram sendMessage response missing message_id; delivery status ambiguous");
+  console.log(`[TELEGRAM] accepted type=ENTRY_2_CONFIRMATION message_id=${messageId}`);
+  return {messageId};
+}
+
 export async function sendManagementAlert(update:{
   pair:string;
   direction:"LONG"|"SHORT";
