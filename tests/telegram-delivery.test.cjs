@@ -11,6 +11,20 @@ test("Telegram sender permits only trade-ready ENTRY_1 alerts", () => {
   assert.match(telegram, /type!=="ENTRY_1"/);
 });
 
+test("ENTRY_2 has a separate confirmation-only Telegram sender", () => {
+  assert.match(telegram, /sendEntry2ConfirmationAlert/);
+  assert.match(telegram, /ENTRY_2 CONFIRMATION/);
+  assert.match(telegram, /no new entry or position increase/i);
+  assert.match(telegram, /Only ENTRY_1 alerts are permitted/);
+});
+
+test("cron sends ENTRY_2 only for an existing same-direction active position and deduplicates by observation", () => {
+  assert.match(cron, /existing\\?\\.status===\\"ACTIVE\\"&&existing\\.direction===activityMatch\\[2\\]/);
+  assert.match(cron, /entry2-confirmation:/);
+  assert.match(cron, /sendEntry2ConfirmationAlert/);
+  assert.match(cron, /ADD remains observation-only and unchanged/);
+});
+
 test("cron forwards the generated signal type without remapping it", () => {
   assert.match(cron, /signalType:signal\.type/);
 });
