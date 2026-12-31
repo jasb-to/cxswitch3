@@ -46,7 +46,6 @@ function positionForecastRead(m?:Market){
 function marketStructureRead(m?:Market){
  if(!m)return{interpretation:"Waiting for the latest market snapshot.",checks:["Support / resistance: unavailable","Liquidity sweep: unavailable","Market structure: unavailable","Break / retest: not confirmed by the current snapshot"]};
  const c=m.marketContext??{};
- const price=typeof m.price==="number"?m.price:null;
  const fmt=(n:any)=>typeof n==="number"&&Number.isFinite(n)?money(n):"unavailable";
  const dist=(n:any)=>typeof n==="number"&&Number.isFinite(n)?Math.abs(n).toFixed(2)+"% away":"distance unavailable";
  const support=typeof c.nearestSupport==="number"?fmt(c.nearestSupport)+" · "+dist(c.nearestSupportDistancePct):"not identified";
