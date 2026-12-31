@@ -454,7 +454,7 @@ export async function GET(request:Request){
     }
     // ENTRY_2 is a confirmation for an existing same-direction position only.
     // It never creates or changes a position. ADD remains observation-only and unchanged.
-    if(activityMatch[1]==="ENTRY_2"&&existing?.status==="ACTIVE"&&existing.direction===activityMatch[2]&&existing.managementState!=="EXIT"){
+    if(activityMatch[1]==="ENTRY_2"&&existing?.status==="ACTIVE"&&existing.direction===activityMatch[2]){
       const confirmationKey=`entry2-confirmation:${activityId}`;
       try{
         if(await claimTelegramAlert(confirmationKey)){
