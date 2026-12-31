@@ -44,6 +44,7 @@ test("ENTRY_2 has a separate confirmation-only Telegram sender", () => {
   assert.match(telegram, /sendEntry2ConfirmationAlert/);
   assert.match(telegram, /ENTRY_2 CONFIRMATION/);
   assert.match(telegram, /no new entry or position increase/i);
+  assert.match(telegram, /Active Position status: STAY IN TRADE/);
   assert.match(telegram, /Only ENTRY_1 alerts are permitted/);
 });
 
