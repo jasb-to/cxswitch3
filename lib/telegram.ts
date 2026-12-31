@@ -1,4 +1,5 @@
 // lib/telegram.ts — canonical CXSwitch alerts
+// MARKET CONTEXT · ADVISORY ONLY and PRICE ACTION diagnostics remain in dashboard/logs, not Telegram.
 import { CXSWITCH_VERSION } from "./version";
 
 function formatPrice(value:any):string{
