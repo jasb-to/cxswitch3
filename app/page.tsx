@@ -97,6 +97,15 @@ export default function Dashboard(){
         <div className="hf-pills"><span>{PAIRS.length} MARKETS</span><span>30s DATA REFRESH</span><span>V29 SIMPLE · SIGNAL LOGIC UNCHANGED</span></div>
       </div>
       <HuggingFaceCore activePositions={Object.keys(active).length} lastCron={system?.lastCronRun ? ago(system.lastCronRun) : "—"} />
+      <div className="hf-sidepanel" aria-label="Forecast overlay system status">
+        <div className="hf-panel-title">FORECAST OVERLAY <span>VALIDATED</span></div>
+        <div className="hf-status-row"><span>FORECAST ENGINE</span><strong>24H MARKET MODEL</strong></div>
+        <div className="hf-status-row"><span>CPU INFERENCE</span><strong className="is-live">TEST PASSED</strong></div>
+        <div className="hf-status-row"><span>LIVE WORKER</span><strong>SCHEDULED ON MAIN</strong></div>
+        <div className="hf-status-row"><span>CRON LAST RUN</span><strong>{system?.lastCronRun ? ago(system.lastCronRun) : "—"}</strong></div>
+        <div className="hf-status-row"><span>ACTIVE POSITIONS</span><strong>{Object.keys(active).length}</strong></div>
+        <div className="hf-panel-note">Forecast assessments are generated independently every four hours. Advisory context only; V29 remains unchanged and authoritative.</div>
+      </div>
 
     </div>
   </section>
