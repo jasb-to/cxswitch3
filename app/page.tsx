@@ -43,6 +43,37 @@ function positionForecastRead(m?:Market){
  const detail="Watching the next closed 4H candle and V29's remaining confirmation checks.";
  return{headline,detail,checks};
 }
+function marketStructureRead(m?:Market){
+ if(!m)return{interpretation:"Waiting for the latest market snapshot.",checks:["Support / resistance: unavailable","Liquidity sweep: unavailable","Market structure: unavailable","Break / retest: not confirmed by the current snapshot"]};
+ const c=m.marketContext??{};
+ const fmt=(n:any)=>typeof n==="number"&&Number.isFinite(n)?money(n):"unavailable";
+ const dist=(n:any)=>typeof n==="number"&&Number.isFinite(n)?Math.abs(n).toFixed(2)+"% away":"distance unavailable";
+ const support=typeof c.nearestSupport==="number"?fmt(c.nearestSupport)+" · "+dist(c.nearestSupportDistancePct):"not identified";
+ const resistance=typeof c.nearestResistance==="number"?fmt(c.nearestResistance)+" · "+dist(c.nearestResistanceDistancePct):"not identified";
+ const sweptLow=c.sweptPreviousLowAndReclaimed===true;
+ const sweptHigh=c.sweptPreviousHighAndRejected===true;
+ const liquidity=sweptLow?"Sell-side liquidity sweep detected: price traded below the prior 20-bar low and closed back above it.":sweptHigh?"Buy-side liquidity sweep detected: price traded above the prior 20-bar high and closed back below it.":"No confirmed prior-range liquidity sweep in the latest 4H candle.";
+ const structure=c.higherHighsHigherLows===true?"Higher highs and higher lows · bullish 4H structure":c.lowerHighsLowerLows===true?"Lower highs and lower lows · bearish 4H structure":"No confirmed higher-high/higher-low or lower-high/lower-low sequence.";
+ const candle=c.latestCandleDirection&&c.latestCandleDirection!=="UNAVAILABLE"?c.latestCandleDirection.toLowerCase()+" 4H candle"+(typeof c.latestCandleCloseLocationPct==="number"?" · close at "+c.latestCandleCloseLocationPct.toFixed(0)+"% of candle range":""):"Latest 4H candle unavailable";
+ const volume=typeof c.relativeVolume4h==="number"?(c.relativeVolume4h.toFixed(2)+"× average volume · "+String(c.volumeCondition||"unclassified").toLowerCase()):"Relative volume unavailable";
+ let interpretation="The scan has not identified a dominant structure event; levels and the next completed 4H candle remain in focus.";
+ if(sweptLow)interpretation="Potential sell-side liquidity sweep and reclaim. The scan is looking for follow-through; this is advisory, not a V29 entry.";
+ else if(sweptHigh)interpretation="Potential buy-side liquidity sweep and rejection. The scan is looking for follow-through; this is advisory, not a V29 entry.";
+ else if(typeof c.nearestSupportDistancePct==="number"&&c.nearestSupportDistancePct<=1)interpretation="Price is close to the nearest confirmed swing support. Watch whether it holds or breaks on a completed 4H candle.";
+ else if(typeof c.nearestResistanceDistancePct==="number"&&c.nearestResistanceDistancePct<=1)interpretation="Price is close to the nearest confirmed swing resistance. Watch for rejection or a completed 4H close through the level.";
+ else if(c.bounceAssessment==="COUNTERTREND_BOUNCE")interpretation="A countertrend bounce is developing, but the broader 4H context has not confirmed a trend recovery.";
+ else if(c.bounceAssessment==="RECOVERY_ATTEMPT")interpretation="The scan sees a recovery attempt. It still needs structural follow-through.";
+ const checks=[
+  "Swing support: "+support,
+  "Swing resistance: "+resistance,
+  "Liquidity: "+liquidity,
+  "4H structure: "+structure,
+  "Latest price action: "+candle,
+  "Participation: "+volume,
+  "Break / retest: not confirmed by the current snapshot; the feed does not yet expose a validated break-and-retest flag."
+ ];
+ return{interpretation,checks};
+}
 function directionClass(d:string){return d==="LONG"||d.includes("BULLISH")||d.startsWith("BULL")?"text-green-400":d==="SHORT"||d.includes("BEARISH")||d.startsWith("BEAR")?"text-red-400":"text-white/45"}
 function strengthFrom4H(e?:Market["fourH513"]){return e?.label??"—"}
 function stoch4hStatus(m?:Market){if(typeof m?.stochK4h!=="number"||typeof m?.stochD4h!=="number")return"—";const bull=m.stochK4hPrev!=null&&m.stochD4hPrev!=null&&m.stochK4hPrev<=m.stochD4hPrev&&m.stochK4h>m.stochD4h;const bear=m.stochK4hPrev!=null&&m.stochD4hPrev!=null&&m.stochK4hPrev>=m.stochD4hPrev&&m.stochK4h<m.stochD4h;return m.stochK4h.toFixed(1)+" / "+m.stochD4h.toFixed(1)+" — "+(bull?"BULLISH CROSS":bear?"BEARISH CROSS":"WAITING")}
@@ -165,6 +196,7 @@ export default function Dashboard(){
         <div className="mt-2 text-[10px] font-semibold text-white/85">{positionForecastRead(m).headline}</div>
         <div className="mt-1 text-[8px] leading-4 text-white/45">{positionForecastRead(m).detail}</div>
         <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">{positionForecastRead(m).checks.map((line,i)=><div key={i} className="border-l border-orange-500/30 pl-2 text-[8px] leading-4 text-white/55">{line}</div>)}</div>
+        {(()=>{const read=marketStructureRead(m);return <div className="mt-3 rounded-md border border-orange-500/15 bg-orange-500/[0.025] p-2.5"><div className="text-[7px] font-bold uppercase tracking-[0.16em] text-orange-300">What the scan is seeing · advisory structure</div><div className="mt-1 text-[9px] leading-4 text-white/75">{read.interpretation}</div><div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">{read.checks.map((line,i)=><div key={i} className="border-l border-white/15 pl-2 text-[8px] leading-4 text-white/45">{line}</div>)}</div></div>})()}
         <div className="mt-3 border-t border-white/[0.06] pt-2 text-[7px] leading-4 text-white/30">Live market snapshot only. Trendline proximity is context, not an ENTRY_1 gate. Telegram is sent only when the full V29 ENTRY_1 conditions are met.</div>
        </div>
        {(()=>{const x=m?.progressiveAssessment;const direction=x?.direction||"MIXED";const stage=x?.stage||"WAITING";const changes=x?.evidenceChanges??[];const tone=direction==="BULLISH"?"text-green-300":direction==="BEARISH"?"text-red-300":"text-white/55";return <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-black/25 px-3 py-2">
