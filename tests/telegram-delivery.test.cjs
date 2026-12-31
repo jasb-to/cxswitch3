@@ -39,3 +39,18 @@ test("protected test endpoint can exercise each alert type without creating trad
   assert.match(endpoint, /testOnly: true/);
   assert.match(endpoint, /messageId: delivery\.messageId/);
 });
+
+test("ENTRY_2 has a separate confirmation-only Telegram sender", () => {
+  assert.match(telegram, /sendEntry2ConfirmationAlert/);
+  assert.match(telegram, /ENTRY_2 CONFIRMATION/);
+  assert.match(telegram, /no new entry or position increase/i);
+  assert.match(telegram, /Active Position status: STAY IN TRADE/);
+  assert.match(telegram, /Only ENTRY_1 alerts are permitted/);
+});
+
+test("cron sends ENTRY_2 only for an existing same-direction active position and deduplicates by observation", () => {
+  assert.equal(cron.includes('activityMatch[1]==="ENTRY_2"&&existing?.status==="ACTIVE"&&existing.direction===activityMatch[2]'), true);
+  assert.match(cron, /entry2-confirmation:/);
+  assert.match(cron, /sendEntry2ConfirmationAlert/);
+  assert.match(cron, /ADD remains observation-only and unchanged/);
+});

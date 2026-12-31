@@ -5,7 +5,7 @@ import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, get
 import type { Signal } from "@/lib/strategy";
 import { CXSWITCH_VERSION } from "@/lib/version";
 import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, getMarketData, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout, appendStrategyActivityHistory } from "@/lib/state";
-import { sendAlert, sendManagementAlert } from "@/lib/telegram";
+import { sendAlert, sendEntry2ConfirmationAlert, sendManagementAlert } from "@/lib/telegram";
 import { narratePairState, runJarvis, reviewFiredSignal } from "@/lib/jarvis";
 import { runReadOnlyResearchObservers } from "@/lib/read-only-research";
 import { fetchMacroMarketContext, buildAssetMarketContext } from "@/lib/market-intelligence";
@@ -431,15 +431,16 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.filter(x=>x.startsWith("[SWINGS]")||x.startsWith("[TL]")||x.startsWith("[TL POINTS]")).forEach(x=>console.log(x));
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
-  // ENTRY_2 and ADD are setup-context observations, never positions or Telegram alerts.
+  // ENTRY_2 and ADD remain observations, never positions; only ENTRY_2 can confirm a matching active position.
   // Deduplicate by the closed 4H candle so repeated cron scans do not inflate history.
   const activityBarTimestamp=Number(c4.at(-1)?.timestamp??0);
   for(const activityLine of Array.isArray(snapshot.strategyActivity)?snapshot.strategyActivity:[]){
     const activityMatch=/^(ENTRY_2|ADD)\s+(LONG|SHORT)\b/.exec(String(activityLine));
     if(!activityMatch||!Number.isFinite(activityBarTimestamp)||activityBarTimestamp<=0)continue;
+    const activityId=`${pair}_${activityMatch[1]}_${activityMatch[2]}_${activityBarTimestamp}`;
     try{
       await appendStrategyActivityHistory({
-        id:`${pair}_${activityMatch[1]}_${activityMatch[2]}_${activityBarTimestamp}`,
+        id:activityId,
         pair,
         direction:activityMatch[2] as "LONG"|"SHORT",
         type:activityMatch[1] as "ENTRY_2"|"ADD",
@@ -450,6 +451,29 @@ export async function GET(request:Request){
       });
     }catch(activityHistoryError){
       console.warn(`[HISTORY] ${pair} ${activityMatch[1]} observation could not be stored; V29 continues:`,String(activityHistoryError));
+    }
+    // ENTRY_2 is a confirmation for an existing same-direction position only.
+    // It never creates or changes a position. ADD remains observation-only and unchanged.
+    if(activityMatch[1]==="ENTRY_2"&&existing?.status==="ACTIVE"&&existing.direction===activityMatch[2]){
+      const confirmationKey=`entry2-confirmation:${activityId}`;
+      try{
+        if(await claimTelegramAlert(confirmationKey)){
+          try{
+            const delivery=await sendEntry2ConfirmationAlert({pair,direction:activityMatch[2] as "LONG"|"SHORT",entry:Number(existing.entry),currentPrice:price});
+            alerts.push({pair,direction:activityMatch[2],type:"ENTRY_2",status:"confirmation_sent",telegramMessageId:delivery.messageId});
+            console.log(`[ALERT DISPATCH] pair=${pair} type=ENTRY_2 status=confirmation_sent reason=active_position_confirmation`);
+          }catch(confirmationError){
+            if(isDefinitivelyRejectedBeforeDelivery(confirmationError)){
+              try{await releaseTelegramAlert(confirmationKey);}catch(releaseError){console.error(`[ALERT DISPATCH] pair=${pair} ENTRY_2 rejected confirmation claim could not be released: ${String(releaseError)}`);}
+            }else{
+              console.error(`[ALERT DISPATCH] pair=${pair} ENTRY_2 status=ambiguous_delivery; retaining confirmation claim`);
+            }
+            alerts.push({pair,direction:activityMatch[2],type:"ENTRY_2",status:"confirmation_failed",reason:String(confirmationError)});
+          }
+        }
+      }catch(claimError){
+        console.warn(`[ALERT DISPATCH] pair=${pair} ENTRY_2 confirmation claim failed; V29 continues:`,String(claimError));
+      }
     }
   }
   let signal=result.signal;
