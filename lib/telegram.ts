@@ -108,7 +108,7 @@ export async function sendEntry2Confirmation(update:{
     "",
     "ENTRY_2 confirmation: the existing position remains active.",
     "No new entry and no add-on order. Continue managing the original position under V29."
-  ].join("\\n");
+  ].join("\n");
   const response=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text}),signal:AbortSignal.timeout(6000)});
   const body=await response.text().catch(() => "");
   let payload:any=null;
