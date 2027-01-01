@@ -88,6 +88,38 @@ export async function sendAlert(signal:any){
   return {messageId};
 }
 
+export async function sendEntry2Confirmation(update:{
+  pair:string;
+  direction:"LONG"|"SHORT";
+  entryPrice:number;
+  confirmationPrice:number;
+}){
+  const token=process.env.TELEGRAM_BOT_TOKEN,chatId=process.env.TELEGRAM_CHAT_ID;
+  if(!token||!chatId)throw new Error("Telegram alerting is not configured: TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID missing");
+  if(!Number.isFinite(update.entryPrice)||update.entryPrice<=0||!Number.isFinite(update.confirmationPrice)||update.confirmationPrice<=0)
+    throw new Error("ENTRY_2 confirmation refused: invalid position or confirmation price");
+  const dir=update.direction==="LONG"?"📈":"📉";
+  const text=[
+    "🟢 CX SWITCH V"+CXSWITCH_VERSION+" — STAY IN TRADE",
+    "",
+    dir+" "+update.pair+" — "+update.direction,
+    "Original entry: "+formatPrice(update.entryPrice),
+    "Confirmation price: "+formatPrice(update.confirmationPrice),
+    "",
+    "ENTRY_2 confirmation: the existing position remains active.",
+    "No new entry and no add-on order. Continue managing the original position under V29."
+  ].join("\\n");
+  const response=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text}),signal:AbortSignal.timeout(6000)});
+  const body=await response.text().catch(() => "");
+  let payload:any=null;
+  try{payload=JSON.parse(body);}catch{}
+  if(!response.ok)throw new Error("Telegram ENTRY_2 confirmation failed ("+response.status+"): "+body.slice(0,300));
+  if(!payload||payload.ok!==true)throw new Error("Telegram ENTRY_2 confirmation rejected: "+String(payload?.description||"invalid response").slice(0,300));
+  const messageId=Number(payload.result?.message_id);
+  if(!Number.isSafeInteger(messageId)||messageId<=0)throw new Error("Telegram ENTRY_2 confirmation response missing message_id");
+  console.log("[TELEGRAM] accepted type=ENTRY_2_STAY_CONFIRMATION message_id="+messageId);
+  return {messageId};
+}
 export async function sendJarvisUpdate(update:{
   portfolioState:string;
   location:string;
