@@ -5,7 +5,7 @@ import { generateSignal, getMarketSnapshot, shouldHold, applyNext4HOpenFill, get
 import type { Signal } from "@/lib/strategy";
 import { CXSWITCH_VERSION } from "@/lib/version";
 import { getActiveSignals, setActiveSignals, getSignalHistory, appendSignalHistory, archiveClosedSignalHistory, updateHistoryMilestones, setMarketData, getLastCronRun, setLastCronRun, getExitAlertCooldowns, setExitAlertCooldowns, updateHistoryMilestonesBatch, getCardResets, getMarketData, claimTelegramAlert, releaseTelegramAlert, claimCronLock, releaseCronLock, getLastBreakout, setLastBreakout, clearLastBreakout, appendStrategyActivityHistory } from "@/lib/state";
-import { sendAlert, sendManagementAlert } from "@/lib/telegram";
+import { sendAlert, sendManagementAlert, sendEntry2Confirmation } from "@/lib/telegram";
 import { narratePairState, runJarvis, reviewFiredSignal } from "@/lib/jarvis";
 import { runReadOnlyResearchObservers } from "@/lib/read-only-research";
 import { fetchMacroMarketContext, buildAssetMarketContext } from "@/lib/market-intelligence";
@@ -431,7 +431,7 @@ export async function GET(request:Request){
   if(VERBOSE_CRON_LOGS)dbg.filter(x=>x.startsWith("[SWINGS]")||x.startsWith("[TL]")||x.startsWith("[TL POINTS]")).forEach(x=>console.log(x));
   if(VERBOSE_CRON_LOGS)dbg.forEach(x=>console.log(`[PAIR] ${pair} — ${x}`));
   marketData.push(snapshot);
-  // ENTRY_2 and ADD are setup-context observations, never positions or Telegram alerts.
+  // ENTRY_2 and ADD are setup-context observations, never positions. ENTRY_2 may send a same-direction stay confirmation; ADD remains Telegram-silent.
   // Deduplicate by the closed 4H candle so repeated cron scans do not inflate history.
   const activityBarTimestamp=Number(c4.at(-1)?.timestamp??0);
   for(const activityLine of Array.isArray(snapshot.strategyActivity)?snapshot.strategyActivity:[]){
@@ -450,6 +450,38 @@ export async function GET(request:Request){
       });
     }catch(activityHistoryError){
       console.warn(`[HISTORY] ${pair} ${activityMatch[1]} observation could not be stored; V29 continues:`,String(activityHistoryError));
+    }
+    // ENTRY_2 confirms an already-active same-direction position; it never opens, resizes, or adds.
+    // ADD remains observation-only and must never send a Telegram alert.
+    if(activityMatch[1]==="ENTRY_2"){
+      const openPosition=active.find((item:any)=>item.pair===pair&&item.direction===activityMatch[2]&&item.status==="ACTIVE");
+      if(openPosition){
+        const entry2AlertKey=pair+":"+activityMatch[2]+":ENTRY_2:"+activityBarTimestamp+":"+openPosition.id;
+        try{
+          const claimed=await claimTelegramAlert(entry2AlertKey);
+          if(claimed){
+            try{
+              const delivery=await sendEntry2Confirmation({pair,direction:activityMatch[2] as "LONG"|"SHORT",entryPrice:Number(openPosition.entry),confirmationPrice:price});
+              alerts.push({pair,direction:activityMatch[2],type:"ENTRY_2",status:"stay_confirmation_sent",telegramMessageId:delivery.messageId});
+              console.log("[TELEGRAM] "+pair+" "+activityMatch[2]+" ENTRY_2 stay confirmation sent; active entry remains "+openPosition.entry);
+            }catch(deliveryError){
+              if(isDefinitivelyRejectedBeforeDelivery(deliveryError)){
+                try{await releaseTelegramAlert(entry2AlertKey);}catch(releaseError){console.error("[TELEGRAM] "+pair+" ENTRY_2 rejected delivery claim could not be released:",String(releaseError));}
+              }else{
+                console.error("[TELEGRAM] "+pair+" ENTRY_2 delivery ambiguous; retaining deduplication claim:",String(deliveryError));
+              }
+              alerts.push({pair,direction:activityMatch[2],type:"ENTRY_2",status:"stay_confirmation_failed",reason:String(deliveryError)});
+            }
+          }else{
+            console.log("[TELEGRAM] "+pair+" "+activityMatch[2]+" ENTRY_2 confirmation already sent for closed 4H candle "+activityBarTimestamp);
+          }
+        }catch(claimError){
+          console.error("[TELEGRAM] "+pair+" ENTRY_2 confirmation claim failed:",String(claimError));
+          alerts.push({pair,direction:activityMatch[2],type:"ENTRY_2",status:"stay_confirmation_claim_failed",reason:String(claimError)});
+        }
+      }else{
+        console.log("[TELEGRAM] "+pair+" ENTRY_2 observation has no same-direction active position; no stay confirmation sent");
+      }
     }
   }
   let signal=result.signal;
