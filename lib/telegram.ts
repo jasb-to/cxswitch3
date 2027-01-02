@@ -22,12 +22,25 @@ export async function sendAlert(signal:any){
   const entry=Number(signal.price??signal.entry);
   const stop=Number(signal.stopLoss??signal.stop);
   const target=Number(signal.takeProfit2??signal.tp2??signal.takeProfit1??signal.tp1);
+  const rawReason=typeof signal.reason==="string"?signal.reason:"";
+  const reasonParts=rawReason.split("|").map((part:string)=>part.trim()).filter(Boolean);
+  const reasonDetail=reasonParts.length>1?reasonParts[1]:reasonParts[0]||"Strategy conditions confirmed";
+  const reason=reasonDetail
+    .replace(/\s*;\s*filled at next 4H open.*$/i,"")
+    .replace(/\s*;\s*\d+x ATR stop.*$/i,"")
+    .replace(/PIVOT_REJECTION/g,"pivot rejection")
+    .replace(/MACD_EXHAUSTION/g,"MACD exhaustion")
+    .replace(/\s*\+\s*/g,", ")
+    .replace(/\s+/g," ")
+    .replace(/\.$/,"")
+    .trim();
   const lines=[
     "📊 CX SWITCH — ENTRY 1",
     dir+" "+signal.symbol+" · "+signal.bias,
     "Entry: "+formatPrice(entry),
     "SL: "+formatPrice(stop),
-    "TP: "+formatPrice(target)
+    "TP: "+formatPrice(target),
+    "Why: "+reason
   ].join("\n");
 
   const response=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:lines}),signal:AbortSignal.timeout(6000)});
