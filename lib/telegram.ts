@@ -18,72 +18,27 @@ export async function sendAlert(signal:any){
   const type=signal.signalType||signal.state;
   if(type!=="ENTRY_1") throw new Error("Only ENTRY_1 alerts are permitted: "+String(type));
 
-  const emoji=signal.signalEmoji||"📊";
   const dir=signal.bias==="LONG"?"📈":"📉";
   const entry=Number(signal.price??signal.entry);
-  const rawTp1=Number(signal.takeProfit1??signal.tp1);
-  const rawTp2=Number(signal.takeProfit2??signal.tp2);
-  const singleTarget=Number.isFinite(rawTp1)&&Number.isFinite(rawTp2)&&rawTp1===rawTp2;
-  const tp1=rawTp1;
-  const tp2=rawTp2;
   const stop=Number(signal.stopLoss??signal.stop);
-  const sizeMultiplier=Number(signal.sizeMultiplier);
-  const sizeText=Number.isFinite(sizeMultiplier)?`${Math.round(sizeMultiplier*100)}%`:"—";
-
-  const jarvis=signal.jarvis;
-  const strategyReason=typeof signal.reason==="string"?signal.reason.trim():"";
-  const reasonText=strategyReason ? "Reason: "+strategyReason : "";
-  const macro=signal.marketIntelligence;
-  const context=signal.marketContext;
-  const showNumber=(value:any,digits=2)=>typeof value==="number"&&Number.isFinite(value)?value.toFixed(digits):"—";
-  const showPct=(value:any)=>typeof value==="number"&&Number.isFinite(value)?(value>=0?"+":"")+value.toFixed(2)+"%":"—";
-  const macroLine=macro? "MARKET CONTEXT · ADVISORY ONLY: "+String(macro.regime||"UNAVAILABLE")+
-    " | BTC.D "+showNumber(macro.btcDominance)+"% (scan Δ "+showPct(macro.btcDominanceChangeSincePreviousScanPct)+")"+
-    " | USDT.D "+showNumber(macro.usdtDominance)+"% (scan Δ "+showPct(macro.usdtDominanceChangeSincePreviousScanPct)+")"+
-    " | market cap 24h "+showPct(macro.marketCapChange24hPct):"";
-  const sweep=context?.sweptPreviousLowAndReclaimed?"20-bar low swept/reclaimed":
-    context?.sweptPreviousHighAndRejected?"20-bar high swept/rejected":"no 20-bar sweep";
-  const assetLine=context?"PRICE ACTION · BTC 4H "+showPct(context.btcFourHourMomentumPct)+
-    " | token 4H "+showPct(context.fourHourMomentumPct)+
-    " | rel vol "+(typeof context.relativeVolume4h==="number"?showNumber(context.relativeVolume4h)+"x":"—")+
-    " | "+String(context.latestCandleDirection||"UNAVAILABLE")+" candle, close "+showNumber(context.latestCandleCloseLocationPct,0)+"% of range"+
-    " | prev "+String(context.previousCandleDirection||"UNAVAILABLE")+" close "+showNumber(context.previousCandleCloseLocationPct,0)+"%"+
-    " | close Δ "+showPct(context.latestCandleCloseChangePct)+
-    " | BTC structure "+(context.btcLowerHighsLowerLows?"lower highs/lower lows":"no confirmed LH/LL sequence")+" | "+sweep:"";
+  const target=Number(signal.takeProfit2??signal.tp2??signal.takeProfit1??signal.tp1);
   const lines=[
-    `${emoji} CX SWITCH V${CXSWITCH_VERSION} SIMPLE — ${type}`,
-    ...(signal.testOnly===true?["🧪 TEST ONLY — NOT A TRADING SIGNAL",""]:[]),
-    `${dir} ${signal.symbol} — ${signal.bias}`,
-    `Entry: ${formatPrice(entry)} · MARKET`,
-    `SL: ${formatPrice(stop)}`,
-    singleTarget?`TP: ${formatPrice(tp1)}`:`TP1: ${formatPrice(tp1)}`,
-    ...(singleTarget?[]:[`TP2: ${formatPrice(tp2)}`]),
-    `Size: ${sizeText}`,
-    jarvis?.verdict ? `JARVIS: ${jarvis.verdict}` : "",
-    macroLine,
-    assetLine,
-    reasonText
-  ].filter(Boolean).join("\n");
-
-  // V29 SIMPLE mirrors its single executable target into tp1 and tp2 for compatibility; display it once.
+    "📊 CX SWITCH — ENTRY 1",
+    dir+" "+signal.symbol+" · "+signal.bias,
+    "Entry: "+formatPrice(entry),
+    "SL: "+formatPrice(stop),
+    "TP: "+formatPrice(target)
+  ].join("\n");
 
   const response=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chatId,text:lines}),signal:AbortSignal.timeout(6000)});
   const body=await response.text().catch(()=>"");
   let payload:any=null;
   try{payload=JSON.parse(body);}catch{}
-  if(!response.ok){
-    throw new Error(`Telegram sendMessage failed (${response.status}): ${body.slice(0,300)}`);
-  }
-  if(!payload||typeof payload!=="object"){
-    throw new Error("Telegram sendMessage returned invalid JSON; delivery status ambiguous");
-  }
-  if(payload.ok!==true){
-    throw new Error(`Telegram sendMessage rejected by API (${response.status}): ${String(payload.description||"ok=false").slice(0,300)}`);
-  }
+  if(!response.ok)throw new Error(`Telegram sendMessage failed (${response.status}): ${body.slice(0,300)}`);
+  if(!payload||typeof payload!=="object")throw new Error("Telegram sendMessage returned invalid JSON; delivery status ambiguous");
+  if(payload.ok!==true)throw new Error(`Telegram sendMessage rejected by API (${response.status}): ${String(payload.description||"ok=false").slice(0,300)}`);
   const messageId=Number(payload.result?.message_id);
-  if(!Number.isSafeInteger(messageId)||messageId<=0){
-    throw new Error("Telegram sendMessage response missing message_id; delivery status ambiguous");
-  }
+  if(!Number.isSafeInteger(messageId)||messageId<=0)throw new Error("Telegram sendMessage response missing message_id; delivery status ambiguous");
   console.log(`[TELEGRAM] accepted type=${type} message_id=${messageId}`);
   return {messageId};
 }
